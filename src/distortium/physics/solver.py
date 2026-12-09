@@ -102,6 +102,6 @@ class PhysicsSolver:
         top = box.top + PhysicsSolver.WALL_PROBE_MARGIN
         for side, x in ((1, box.right), (-1, box.left - 1)):
             probe = Rect(x, top, 1, height)
-            if any(tile.solid for _, tile in ground.solid_in(probe)):
+            if any(tile.solid and tile.grippable for _, tile in ground.solid_in(probe)):
                 return side
         return 0

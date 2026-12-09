@@ -2,8 +2,8 @@ from pygame import Rect, Surface, Vector2
 
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
+from distortium.levels.professor_appearance import ProfessorAppearance
 from distortium.shared.asset_manager import AssetManager
-from distortium.shared.graphics import Graphic
 from distortium.shared.sprite_cutter import SpriteCutter
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
@@ -74,16 +74,6 @@ class HallwayLevel:
     LIGHT_TUBE : str = PROPS_DIR + "fluorescent_tube.png"
     LIGHT_GLOW : str = PROPS_DIR + "light_glow.png"
 
-    # Jugador: una fila por estado en la hoja -> (fila, cantidad de frames, fps)
-    PLAYER_SHEET : str = "sprites/professor.png"
-    PLAYER_FRAME : tuple[int, int] = (48, 60)
-    PLAYER_ANIMATIONS : dict[str, tuple[int, int, float]] = {
-        "idle": (0, 2, 2.0),
-        "run": (1, 4, 9.0),
-        "jump": (2, 1, 0.0),
-        "fall": (3, 1, 0.0),
-    }
-
     world : World
     player : Player
     bounds : Rect
@@ -95,19 +85,8 @@ class HallwayLevel:
         background = Background(self._build_background(assets))
         self.world = World(background, ground)
 
-        self.player = Player(Vector2(self.SPAWN), self._player_graphics(assets), input_state)
+        self.player = Player(Vector2(self.SPAWN), ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
-
-    # ------------------------------------------------------------------ jugador
-
-    def _player_graphics(self, assets : AssetManager) -> dict[str, Graphic]:
-        '''Un ``Graphic`` por estado, a partir de la hoja del profesor.'''
-        width, height = self.PLAYER_FRAME
-        sheet = assets.load_sheet(self.PLAYER_SHEET, width, height)
-        return {
-            state: Graphic.from_frames(sheet[row][:count], fps)
-            for state, (row, count, fps) in self.PLAYER_ANIMATIONS.items()
-        }
 
     # ------------------------------------------------------------------ suelo
 

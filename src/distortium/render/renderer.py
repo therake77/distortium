@@ -74,7 +74,8 @@ class Renderer(ABC):
             flip_x : bool = False,
             flip_y : bool = False,
             alpha : int = 255,
-            blend : BlendMode = BlendMode.NORMAL
+            blend : BlendMode = BlendMode.NORMAL,
+            tint : Color | None = None
         ) -> None:
         '''Dibuja una imagen.
 
@@ -84,7 +85,25 @@ class Renderer(ABC):
 
         ``alpha`` (0-255) multiplica la opacidad de la imagen en todos los modos de mezcla.
         ADD y MULTIPLY respetan el alfa: un píxel transparente no suma ni oscurece nada.
+
+        ``tint`` multiplica el color de cada píxel, canal por canal (``None`` o blanco: sin
+        tinte). Sobre una máscara blanca da exactamente ese color: así se pinta cada capa de
+        silueta con el tono de su piso. Si trae alfa (RGBA), ese alfa multiplica a ``alpha``.
+        Ver ``_resolve_tint``.
         '''
+
+    @staticmethod
+    def _resolve_tint(tint : Color | None, alpha : int) -> tuple[tuple[int, int, int] | None, int]:
+        '''Normaliza los argumentos de ``draw`` para los backends: ``(rgb, alpha)`` donde ``rgb``
+        es ``None`` si no hay que teñir (sin tinte o blanco) y ``alpha`` ya incluye el alfa del
+        tinte, recortado a 0-255.'''
+        alpha = max(0, min(alpha, 255))
+        if tint is None:
+            return None, alpha
+        if len(tint) == 4:
+            alpha = (alpha * tint[3] + 127) // 255
+        rgb = (tint[0], tint[1], tint[2])
+        return (None if rgb == (255, 255, 255) else rgb), alpha
 
     @abstractmethod
     def fill_rect(self, rect : Rect, color : Color) -> None:

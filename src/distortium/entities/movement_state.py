@@ -11,3 +11,4 @@ class MovementState(StrEnum):
     JUMP = "jump"
     FALL = "fall"
     WALL_SLIDE = "wall_slide"
+    PARRY = "parry"

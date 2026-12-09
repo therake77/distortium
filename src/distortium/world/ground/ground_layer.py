@@ -1,5 +1,5 @@
 from pygame import Rect, Vector2
-from distortium.render.renderer import Renderer
+from distortium.render.renderer import Color, Renderer
 from distortium.shared.graphics import Graphic
 from distortium.world.ground.autotiling import AutoTilingHelper
 from distortium.world.ground.material import Material
@@ -16,12 +16,14 @@ class TileLayer:
     height : int
     time : float
     origin: Vector2
+    tint : Color | None     # multiplica el color de los tiles (None: sin tinte); ver Renderer.draw
     cells : list[list[Graphic | None]]
     
     def __init__(
             self,
             grid: list[str], tileset: dict[str,Material],
-            tile_size : int, origin : Vector2 | None = None, collidable : bool = True
+            tile_size : int, origin : Vector2 | None = None, collidable : bool = True,
+            tint : Color | None = None
         ) -> None:
         '''check all rows have the same amount of characters'''
         if len({len(row) for row in grid}) > 1:
@@ -34,6 +36,7 @@ class TileLayer:
         self.origin = Vector2(origin) if origin is not None else Vector2(0, 0)
         self.width, self.height = len(grid[0]), len(grid)        
         self.time = 0.0
+        self.tint = tint
 
         self.cells = [
             [self._resolve(x,y) for x in range(self.width)] for y in range(self.height)
@@ -59,7 +62,8 @@ class TileLayer:
                 g = row[x]
                 if g is not None:
                     renderer.draw(g.frame_at(self.time),
-                                  Vector2(base.x + x * self.tile_size, base.y + y * self.tile_size))
+                                  Vector2(base.x + x * self.tile_size, base.y + y * self.tile_size),
+                                  tint=self.tint)
 
 
     def tiles_in(self, rect: Rect):
@@ -87,7 +91,7 @@ class TileLayer:
 
     def _resolve(self,x:int, y:int):
         tile = self.tileset.get(self.grid[y][x])
-        if tile is None:
+        if tile is None or not tile.visible:
             return None
         return AutoTilingHelper.pick_variant(
             tile.piece_for(AutoTilingHelper.get_neighbour_mask(self.grid,x,y)),

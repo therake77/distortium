@@ -8,8 +8,9 @@ class Timer:
         self.duration = duration
         self.remaining = 0.0
 
-    def start(self) -> None:
-        self.remaining = self.duration
+    def start(self, duration : float | None = None) -> None:
+        '''Arranca la cuenta. Con ``duration`` se usa ese tiempo solo esta vez, en lugar de ``self.duration``.'''
+        self.remaining = self.duration if duration is None else duration
 
     def stop(self) -> None:
         self.remaining = 0.0

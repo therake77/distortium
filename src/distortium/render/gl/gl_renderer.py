@@ -15,7 +15,7 @@ from distortium.render.gl.render_target import RenderTarget, ScreenPass
 from distortium.render.gl.shader_program import ShaderProgram
 from distortium.render.gl.shader_sources import ShaderSources
 from distortium.render.gl.sprite_batch import SpriteBatch
-from distortium.render.gl.sprite_quad import SpriteQuad
+from distortium.render.gl.sprite_quad import SpriteQuad, Tint
 from distortium.render.renderer import Color, Renderer
 from distortium.render.texture import Texture
 from distortium.shared.config import Config
@@ -132,15 +132,16 @@ class GLRenderer(Renderer):
             flip_x : bool = False,
             flip_y : bool = False,
             alpha : int = 255,
-            blend : BlendMode = BlendMode.NORMAL
+            blend : BlendMode = BlendMode.NORMAL,
+            tint : Color | None = None
         ) -> None:
+        rgb, alpha = Renderer._resolve_tint(tint, alpha)
         if alpha <= 0:
             return
         region : TextureRegion = Texture.of(image).handle(self.BACKEND, self._textures.region_for)
-        opacity = min(alpha, 255) / 255
         quad = SpriteQuad.build(
             region, position.x, position.y, angle, scale, flip_x, flip_y,
-            (opacity, opacity, opacity, opacity)
+            GLRenderer._vertex_tint(rgb, alpha / 255)
         )
         self._batch.add(region.texture, blend, quad)
 
@@ -152,7 +153,7 @@ class GLRenderer(Renderer):
         opacity = (color[3] if len(color) == 4 else 255) / 255
         if opacity <= 0:
             return
-        tint = (color[0] / 255 * opacity, color[1] / 255 * opacity, color[2] / 255 * opacity, opacity)
+        tint = GLRenderer._vertex_tint((color[0], color[1], color[2]), opacity)
         white = self._white
         quad = SpriteQuad.axis_aligned(rect.left, rect.top, rect.right, rect.bottom, white.u0, white.v0, white.u1, white.v1, tint)
         self._batch.add(white.texture, BlendMode.NORMAL, quad)
@@ -185,6 +186,14 @@ class GLRenderer(Renderer):
         self._textures.release_all()
         # Las Texture guardan regiones de texturas que ya no existen: se olvidan
         Texture.discard_backend(self.BACKEND)
+
+    @staticmethod
+    def _vertex_tint(rgb : tuple[int, int, int] | None, opacity : float) -> Tint:
+        '''Color por vértice de un quad: ``rgb`` (0-255, ``None`` = blanco) premultiplicado por
+        ``opacity`` (0-1), la convención de todo el pipeline (ver ``ShaderSources``).'''
+        if rgb is None:
+            return (opacity, opacity, opacity, opacity)
+        return (rgb[0] / 255 * opacity, rgb[1] / 255 * opacity, rgb[2] / 255 * opacity, opacity)
 
     @staticmethod
     def _request_context(version : tuple[int, int]) -> None:

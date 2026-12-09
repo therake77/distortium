@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, override
 from distortium.entities.brain import Brain
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
+from distortium.entities.parry import Parry, ParryParams
 from distortium.input.action import Action
 from distortium.input.input_state import InputState
 from distortium.physics.body import Body
@@ -31,14 +32,21 @@ class PlayerController(Brain):
     jump_buffer : Timer        # un salto apretado justo antes de aterrizar se ejecuta al aterrizar
     drop_through : Timer       # mientras está activo se atraviesan las one-way
     wall_jump_lock : Timer     # tras un wall jump el input horizontal se ignora un momento
-    jumping : bool             # subiendo por un salto propio (para el salto variable)
+    parry : Parry              # rebatir: la mecánica vive en ``Parry``; aquí solo se inicia y se decide qué bloquea
+    jumping : bool            # subiendo por un salto propio (para el salto variable)
     wall_sliding : bool
     normal_max_fall : float | None   # max_fall original del body; el wall slide lo baja temporalmente
     state : MovementState
 
-    def __init__(self, input_state : InputState, params : MovementParams | None = None) -> None:
+    def __init__(
+            self,
+            input_state : InputState,
+            params : MovementParams | None = None,
+            parry_params : ParryParams | None = None
+        ) -> None:
         self.input = input_state
         self.params = params if params is not None else MovementParams.from_config()
+        self.parry = Parry(parry_params)
         self.coyote = Timer(self.params.coyote_time)
         self.jump_buffer = Timer(self.params.jump_buffer_time)
         self.drop_through = Timer(self.params.drop_through_time)
@@ -54,6 +62,7 @@ class PlayerController(Brain):
         if body is None:
             return
         self._tick_timers(dt, body)
+        self._parry(dt)
         self._horizontal(dt, entity, body)
         self._jump(entity, body, world)
         self._jump_cut(body)
@@ -72,18 +81,28 @@ class PlayerController(Brain):
             self.jump_buffer.start()
         body.drop_through = self.drop_through.active
 
+    def _parry(self, dt : float) -> None:
+        self.parry.update(dt)
+        if self.input.was_pressed(Action.PARRY):
+            self.parry.start()
+
+    def _parry_locks(self, body : Body) -> bool:
+        '''En el suelo, rebatir compromete al jugador: no se mueve ni salta hasta terminar.'''
+        return self.parry.busy and self.parry.params.locks_on_ground and body.contacts.down
+
     def _horizontal(self, dt : float, entity : Entity, body : Body) -> None:
         if self.wall_jump_lock.active:
             return  # conserva el impulso del wall jump
         direction = self.input.axis_x()
         accel = self.params.ground_accel if body.contacts.down else self.params.air_accel
-        target = direction * self.params.run_speed
+        target = 0.0 if self._parry_locks(body) else direction * self.params.run_speed
         body.velocity.x = PlayerController._approach(body.velocity.x, target, accel * dt)
-        if direction != 0:
+        # Mientras rebate no cambia de lado: el parry solo cubre hacia donde mira
+        if direction != 0 and not self.parry.busy:
             entity.facing = direction
 
     def _jump(self, entity : Entity, body : Body, world : World) -> None:
-        if not self.jump_buffer.active:
+        if not self.jump_buffer.active or self._parry_locks(body):
             return
 
         # Abajo + saltar sobre una plataforma one-way: bajar a través de ella
@@ -154,6 +173,8 @@ class PlayerController(Brain):
             self.state = MovementState.RUN
         else:
             self.state = MovementState.IDLE
+        if self.parry.busy:
+            self.state = MovementState.PARRY    # pisa al resto; ``Parry.phase`` dice en qué fase está
         entity.state = self.state
 
     # ------------------------------------------------------------------ ayudas

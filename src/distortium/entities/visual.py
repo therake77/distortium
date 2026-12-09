@@ -59,27 +59,52 @@ class GraphicVisual(Visual):
         renderer.draw(self.graphic.frame_at(self.time), screen_pos + self.offset, flip_x=self.flip_x)
 
 
+class StateResolver:
+    '''Traduce ``entity.state`` al estado que un visual sabe dibujar.
+
+    Si el visual no tiene ese estado se usa el de ``fallbacks`` (si lo tiene) y si no ``default``. Así
+    se pueden agregar estados nuevos al juego antes de tener su animación. Lo comparten todos los
+    visuales por estado (hoja de frames, esqueleto...), así la regla vive en un solo lugar.
+    '''
+
+    available : frozenset[str]
+    fallbacks : dict[str, str]
+    default : str
+
+    def __init__(self, available : frozenset[str], default : str, fallbacks : dict[str, str] | None = None) -> None:
+        if default not in available:
+            raise ValueError(f"[StateResolver]: el estado por defecto {default!r} no está entre {sorted(available)}")
+        self.available = available
+        self.default = default
+        self.fallbacks = dict(fallbacks) if fallbacks is not None else {}
+
+    def resolve(self, state : str) -> str:
+        if state in self.available:
+            return state
+        fallback = self.fallbacks.get(state)
+        return fallback if fallback in self.available else self.default
+
+
 class StateVisual(GraphicVisual):
     '''``GraphicVisual`` con varios ``Graphic``, uno por estado ("idle", "run", ...).
 
-    Las subclases sobrescriben ``choose_state`` para decidir el estado a partir de la entidad.
+    El ``StateResolver`` decide qué gráfico corresponde a ``entity.state``.
     Al cambiar de estado la animación arranca desde su primer cuadro.
     '''
 
     graphics : dict[str, Graphic]
+    resolver : StateResolver
     state : str
 
-    def __init__(self, graphics : dict[str, Graphic], initial : str, offset : Vector2 | None = None) -> None:
-        super().__init__(graphics[initial], offset)
+    def __init__(self, graphics : dict[str, Graphic], resolver : StateResolver, offset : Vector2 | None = None) -> None:
+        super().__init__(graphics[resolver.default], offset)
         self.graphics = graphics
-        self.state = initial
-
-    def choose_state(self, entity : Entity) -> str:
-        return self.state
+        self.resolver = resolver
+        self.state = resolver.default
 
     @override
     def update(self, dt : float, entity : Entity) -> None:
-        new_state = self.choose_state(entity)
+        new_state = self.resolver.resolve(entity.state)
         if new_state != self.state:
             self.state = new_state
             self.graphic = self.graphics[new_state]

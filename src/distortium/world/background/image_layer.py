@@ -3,11 +3,17 @@ from typing import override
 
 from pygame import Surface, Vector2
 
-from distortium.render.renderer import Renderer
+from distortium.render.renderer import Color, Renderer
 from distortium.world.background.background_layer import BackgroundLayer
 
 
 class ImageLayer(BackgroundLayer):
+    '''Capa de fondo con una imagen, con parallax, desplazamiento propio y repetición opcional.
+
+    ``tint``: color por el que se multiplica la imagen al dibujarla (``None``: sin tinte). Las
+    tiras de silueta son máscaras blancas: el tinte les da el tono de su capa y piso
+    (ver temp/estilo_siluetas.md). Se puede cambiar en cualquier momento.
+    '''
 
     image : Surface
     parallax : Vector2
@@ -15,6 +21,7 @@ class ImageLayer(BackgroundLayer):
     offset : Vector2
     repeat_x : bool
     repeat_y : bool
+    tint : Color | None
 
     def __init__(
             self,
@@ -23,7 +30,8 @@ class ImageLayer(BackgroundLayer):
             velocity : Vector2 | None = None,
             offset : Vector2 | None = None,
             repeat_x : bool = True,
-            repeat_y : bool = True
+            repeat_y : bool = True,
+            tint : Color | None = None
         ) -> None:
         super().__init__()
         self.image = image 
@@ -34,6 +42,7 @@ class ImageLayer(BackgroundLayer):
         self.repeat_x = repeat_x 
         self.repeat_y = repeat_y 
         self.scroll = Vector2(0,0)
+        self.tint = tint
     
     @override
     def update(self, dt: float) -> None:
@@ -48,4 +57,4 @@ class ImageLayer(BackgroundLayer):
         ys = range( int(origin.y % h) - h, surface_h, h ) if self.repeat_y else [int(origin.y)]
         for x in xs:
             for y in ys:
-                renderer.draw(self.image, Vector2(x, y))
+                renderer.draw(self.image, Vector2(x, y), tint=self.tint)

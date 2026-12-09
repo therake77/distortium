@@ -12,16 +12,25 @@ class World:
     '''Un nivel jugable: fondo, suelo y entidades.
 
     ``update`` avanza la simulación un paso (el que llama decide el ``dt``, normalmente fijo).
-    ``draw`` pinta en orden: fondo -> suelo -> entidades.
+    ``draw`` pinta en orden: fondo -> suelo -> entidades -> primer plano.
+    ``foreground``: capas que tapan a las entidades (siluetas negras cercanas, L0); opcional.
     '''
 
     background : Background
     ground : Ground
     entities : list[Entity]
+    foreground : Background
 
-    def __init__(self, background : Background, ground : Ground, entities : list[Entity] | None = None) -> None:
+    def __init__(
+            self,
+            background : Background,
+            ground : Ground,
+            entities : list[Entity] | None = None,
+            foreground : Background | None = None
+        ) -> None:
         self.background = background
         self.ground = ground
+        self.foreground = foreground if foreground is not None else Background([])
         # Lista propia: no comparte la que pasó quien construye el mundo
         self.entities = list(entities) if entities is not None else []
 
@@ -31,6 +40,7 @@ class World:
     def update(self, dt : float) -> None:
         self.background.update(dt)
         self.ground.update(dt)
+        self.foreground.update(dt)
         # Se itera sobre una copia: una entidad puede sumar o matar otras durante su update
         for entity in list(self.entities):
             if entity.alive:
@@ -42,3 +52,4 @@ class World:
         self.ground.draw(renderer, camera_offset)
         for entity in self.entities:
             entity.draw(renderer, camera_offset)
+        self.foreground.draw(renderer, camera_offset)

@@ -13,14 +13,24 @@ from distortium.render.pygame_view import ViewCanvas
 from distortium.render.renderer import Color, Renderer
 from distortium.render.texture import Texture
 
+RGB = tuple[int, int, int]
+
 
 class TransformCache:
-    '''Versiones preparadas (espejadas, rotadas, escaladas, listas para ADD/MULTIPLY) de una imagen.
+    '''Versiones preparadas (teñidas, espejadas, rotadas, escaladas, listas para ADD/MULTIPLY) de una imagen.
 
-    Rotar y escalar con pygame cuesta CPU, así que cada combinación se calcula una sola vez.
-    El ángulo se redondea a ``ANGLE_STEP`` grados para que una rotación continua reutilice
-    resultados. Si la caché crece más de ``MAX_ENTRIES`` se vacía (caso raro: escalas o alfas
-    animados con muchos valores distintos).
+    Teñir, rotar y escalar con pygame cuesta CPU, así que cada combinación se calcula una sola
+    vez. El ángulo se redondea a ``ANGLE_STEP`` grados para que una rotación continua reutilice
+    resultados.
+
+    Límite: se descartan primero las versiones usadas hace más tiempo (LRU) cuando hay más de
+    ``MAX_ENTRIES`` o cuando entre todas suman más de ``MAX_PIXELS`` píxeles (una tira de fondo
+    teñida de 1500x640 ya ocupa ~3.8 MB). Pasa con tintes, escalas o alfas animados con muchos
+    valores distintos: cada uno genera una versión nueva y no conviene guardarlas todas.
+
+    Tinte: es lo primero que se aplica, multiplicando una copia (``BLEND_RGBA_MULT`` con el
+    color y alfa 255, que deja el alfa intacto), igual que el color por vértice de OpenGL. Es
+    parte de la clave: cada tinte distinto es una versión más.
 
     ADD y MULTIPLY: los ``BLEND_RGB_*`` de pygame ignoran el alfa. Para que respeten el alfa por
     píxel y el global (como OpenGL), la imagen se compone antes sobre el color neutro de la
@@ -34,17 +44,20 @@ class TransformCache:
 
     ANGLE_STEP : float = 2.0
     MAX_ENTRIES : int = 512
+    MAX_PIXELS : int = 16_000_000       # ~64 MB por imagen original
     NEUTRAL_COLORS : dict[BlendMode, tuple[int, int, int]] = {
         BlendMode.ADD: (0, 0, 0),
         BlendMode.MULTIPLY: (255, 255, 255),
     }
 
     _source : weakref.ref[Surface]
-    entries : dict[tuple[bool, bool, int, float, BlendMode, int], Surface]
+    entries : dict[tuple[bool, bool, int, float, BlendMode, int, RGB | None], Surface]   # de la más vieja a la más reciente
+    _pixels : int                   # píxeles sumados de todas las entradas
 
     def __init__(self, source : Surface) -> None:
         self._source = weakref.ref(source)
         self.entries = {}
+        self._pixels = 0
 
     def get(
             self,
@@ -53,22 +66,33 @@ class TransformCache:
             angle : float,
             scale : float,
             blend : BlendMode = BlendMode.NORMAL,
-            alpha : int = 255
+            alpha : int = 255,
+            tint : RGB | None = None
         ) -> Surface:
         steps = round(angle / self.ANGLE_STEP) % round(360 / self.ANGLE_STEP)
-        key = (flip_x, flip_y, steps, round(scale, 3), blend, 255 if blend is BlendMode.NORMAL else alpha)
-        image = self.entries.get(key)
+        key = (flip_x, flip_y, steps, round(scale, 3), blend, 255 if blend is BlendMode.NORMAL else alpha, tint)
+        image = self.entries.pop(key, None)
         if image is None:
             source = self._source()
             if source is None:
                 raise ReferenceError("[TransformCache]: la imagen original ya no existe")
-            image = self._build(source, flip_x, flip_y, steps * self.ANGLE_STEP, scale, blend, alpha)
+            image = self._build(source, flip_x, flip_y, steps * self.ANGLE_STEP, scale, blend, alpha, tint)
             if image is source:
                 return image            # nada que preparar: no se cachea (la mantendría viva)
-            if len(self.entries) >= self.MAX_ENTRIES:
-                self.entries.clear()
-            self.entries[key] = image
+            self._pixels += TransformCache._area(image)
+        self.entries[key] = image       # al final del dict: es la más reciente
+        self._evict()
         return image
+
+    def _evict(self) -> None:
+        '''Descarta las entradas más viejas hasta respetar los límites (la última siempre queda).'''
+        while len(self.entries) > 1 and (len(self.entries) > self.MAX_ENTRIES or self._pixels > self.MAX_PIXELS):
+            oldest = next(iter(self.entries))
+            self._pixels -= TransformCache._area(self.entries.pop(oldest))
+
+    @staticmethod
+    def _area(image : Surface) -> int:
+        return image.get_width() * image.get_height()
 
     def _build(
             self,
@@ -78,10 +102,14 @@ class TransformCache:
             angle : float,
             scale : float,
             blend : BlendMode,
-            alpha : int
+            alpha : int,
+            tint : RGB | None
         ) -> Surface:
         '''Vecino más cercano (sin suavizado): conserva los píxeles nítidos del pixel art.'''
         image = source
+        if tint is not None:
+            image = source.copy()
+            image.fill((*tint, 255), special_flags=pygame.BLEND_RGBA_MULT)
         if flip_x or flip_y:
             image = pygame.transform.flip(image, flip_x, flip_y)
         if scale != 1:
@@ -165,17 +193,19 @@ class PygameRenderer(Renderer):
             flip_x : bool = False,
             flip_y : bool = False,
             alpha : int = 255,
-            blend : BlendMode = BlendMode.NORMAL
+            blend : BlendMode = BlendMode.NORMAL,
+            tint : Color | None = None
         ) -> None:
+        rgb, alpha = Renderer._resolve_tint(tint, alpha)
         if alpha <= 0:
             return
         texture = Texture.of(image)
         surface = texture.surface
         x, y = position.x, position.y
 
-        if flip_x or flip_y or angle != 0 or scale != 1 or blend is not BlendMode.NORMAL:
+        if flip_x or flip_y or angle != 0 or scale != 1 or blend is not BlendMode.NORMAL or rgb is not None:
             cache : TransformCache = texture.handle(self.BACKEND, TransformCache)
-            prepared = cache.get(flip_x, flip_y, angle, scale, blend, min(alpha, 255))
+            prepared = cache.get(flip_x, flip_y, angle, scale, blend, alpha, rgb)
             # Rotar o escalar cambia el tamaño: se recoloca para mantener el mismo centro
             x += (surface.get_width() - prepared.get_width()) / 2
             y += (surface.get_height() - prepared.get_height()) / 2

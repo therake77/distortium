@@ -8,5 +8,5 @@ class Action(Enum):
     UP = auto()
     DOWN = auto()
     JUMP = auto()
-    DASH = auto()
+    PARRY = auto()
     ATTACK = auto()

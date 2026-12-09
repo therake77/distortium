@@ -3,13 +3,14 @@ from pygame import Rect, Vector2
 
 from distortium.render.renderer import Renderer
 from distortium.world.ground.ground_layer import TileLayer
+from distortium.world.ground.strip_layer import StripLayer
 
 
 class Ground:
 
-    layers : list[TileLayer]
+    layers : list[TileLayer | StripLayer]     # las StripLayer solo se ven: ``collidable`` es False
 
-    def __init__(self, layers : list[TileLayer]) -> None:
+    def __init__(self, layers : list[TileLayer | StripLayer]) -> None:
         self.layers = layers 
 
     def update(self, dt : float):

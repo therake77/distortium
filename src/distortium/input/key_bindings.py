@@ -22,7 +22,7 @@ class KeyBindings:
             Action.UP: Config.KEYS_UP,
             Action.DOWN: Config.KEYS_DOWN,
             Action.JUMP: Config.KEYS_JUMP,
-            Action.DASH: Config.KEYS_DASH,
+            Action.PARRY: Config.KEYS_PARRY,
             Action.ATTACK: Config.KEYS_ATTACK,
         })
 

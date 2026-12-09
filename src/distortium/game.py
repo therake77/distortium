@@ -5,7 +5,8 @@ from pygame.time import Clock
 from distortium.camera.behaviors import CameraBounds
 from distortium.camera.camera import Camera
 from distortium.input.input_state import InputState
-from distortium.levels.hallway import HallwayLevel
+from distortium.levels.level import Level
+from distortium.levels.level_registry import LevelRegistry
 from distortium.render.renderer import Renderer
 from distortium.render.renderer_factory import RendererFactory
 from distortium.shared.asset_manager import AssetManager
@@ -14,7 +15,7 @@ from distortium.shared.config import Config
 
 class Game:
 
-    CAPTION : str = "Distortium - pasillo de prueba | Flechas o A/D: mover | Espacio o Z: saltar | Abajo + saltar: bajar de plataforma | Esc: salir"
+    CAPTION : str = "Distortium | Flechas o A/D: mover | Arriba, W o Z: saltar | Espacio: parry | Abajo + Z: bajar de plataforma | Esc: salir"
     CLEAR_COLOR : tuple[int, int, int] = (12, 10, 14)
 
     running : bool
@@ -22,7 +23,7 @@ class Game:
     renderer : Renderer         # crea la ventana; el backend sale de Config.RENDER_BACKEND
     assets : AssetManager
     input : InputState          # se actualiza una vez por paso fijo, antes del mundo
-    level : HallwayLevel        # escena de prueba; cuando haya más niveles se elige otra
+    level : Level               # escena actual; sale de Config.START_LEVEL
     camera : Camera
     accumulator : float         # tiempo real pendiente de simular (s)
 
@@ -35,7 +36,7 @@ class Game:
         # El AssetManager convierte las imágenes con convert_alpha(): necesita la ventana ya creada
         self.assets = AssetManager(Config.ASSETS_DIR)
         self.input = InputState()
-        self.level = HallwayLevel(self.assets, self.input)
+        self.level = LevelRegistry.create(Config.START_LEVEL, self.assets, self.input)
         self.camera = Camera(
             Vector2(Config.W_WIDTH, Config.W_HEIGHT),
             bounds=CameraBounds(self.level.bounds)

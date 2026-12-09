@@ -13,6 +13,8 @@ class Material:
     one_way: bool = False
     autotile : bool = True
     props : dict[str,Any] = field(default_factory=dict)
+    visible : bool = True       # False: colisiona igual pero no se dibuja (el suelo lo dibuja otra capa)
+    grippable : bool = True     # False: bloquea, pero no se puede deslizar ni saltar desde ella (barreras invisibles)
 
     #Validation if i do a mistake
     def __post_init__(self):
