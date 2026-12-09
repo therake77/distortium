@@ -114,7 +114,7 @@ class Skeleton:
         self.draw_order = sorted(range(len(bones)), key=lambda index: bones[index].spec.z)
         self.origin = Vector2(0, 0)
         # Origen del modelo: en el suelo (el contacto más bajo de la pose de reposo) y centrado en la silueta
-        rest = self.solve(Pose(grounded=0.0))
+        rest = [placement for placement in self.solve(Pose(grounded=0.0)) if placement.bone.spec.measured]
         box = Skeleton._box(rest)
         ground = self._lowest_contact(rest)
         floor = ground if ground is not None else box.bottom

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
+
 from pygame import Vector2
 
 from distortium.entities.base import Entity
@@ -8,48 +10,98 @@ from distortium.world.background.base import Background
 from distortium.world.ground.ground import Ground
 
 
+class WorldSystem(ABC):
+    '''Lógica de escena que no es una entidad: el director de una pelea de jefe, un evento scripteado...
+
+    El ``World`` la actualiza en cada paso, después de las entidades. Puede agregar o quitar entidades
+    y cambiar el suelo (activar la colisión de un pilar, por ejemplo).
+    '''
+
+    @abstractmethod
+    def update(self, dt : float, world : World) -> None:
+        pass
+
+
 class World:
     '''Un nivel jugable: fondo, suelo y entidades.
 
     ``update`` avanza la simulación un paso (el que llama decide el ``dt``, normalmente fijo).
-    ``draw`` pinta en orden: fondo -> suelo -> entidades -> primer plano.
+    ``draw`` pinta en orden: fondo -> suelo -> entidades (por ``Entity.DRAW_LAYER``) -> primer plano -> hud.
     ``foreground``: capas que tapan a las entidades (siluetas negras cercanas, L0); opcional.
+    ``hud``: capas de interfaz en coordenadas de pantalla (ignoran la cámara); opcional.
+    ``systems``: lógica de escena (``WorldSystem``) que corre después de las entidades.
+    ``trauma``: temblor de pantalla pedido por lo que pasa en el mundo (un rugido, un aterrizaje); el
+    juego lo pasa a la cámara con ``take_trauma``.
+    ``freeze``: congela la simulación un instante (*hit stop* al acertar un golpe); el dibujo sigue.
     '''
 
     background : Background
     ground : Ground
     entities : list[Entity]
     foreground : Background
+    hud : Background
+    systems : list[WorldSystem]
+    trauma : float
+    frozen : float          # s que quedan de congelamiento
 
     def __init__(
             self,
             background : Background,
             ground : Ground,
             entities : list[Entity] | None = None,
-            foreground : Background | None = None
+            foreground : Background | None = None,
+            hud : Background | None = None
         ) -> None:
         self.background = background
         self.ground = ground
         self.foreground = foreground if foreground is not None else Background([])
+        self.hud = hud if hud is not None else Background([])
         # Lista propia: no comparte la que pasó quien construye el mundo
         self.entities = list(entities) if entities is not None else []
+        self.systems = []
+        self.trauma = 0.0
+        self.frozen = 0.0
 
     def add(self, entity : Entity) -> None:
         self.entities.append(entity)
 
+    def add_system(self, system : WorldSystem) -> None:
+        self.systems.append(system)
+
+    def freeze(self, duration : float) -> None:
+        '''Congela entidades, sistemas y capas durante ``duration`` s (no se acumula: manda el más largo).'''
+        self.frozen = max(self.frozen, duration)
+
+    def shake(self, amount : float) -> None:
+        '''Pide temblor de pantalla (0..1, se acumula).'''
+        self.trauma += amount
+
+    def take_trauma(self) -> float:
+        '''El temblor pedido desde la última vez (y lo deja en 0).'''
+        amount, self.trauma = self.trauma, 0.0
+        return amount
+
     def update(self, dt : float) -> None:
+        if self.frozen > 0:
+            self.frozen = max(0.0, self.frozen - dt)
+            return
         self.background.update(dt)
         self.ground.update(dt)
         self.foreground.update(dt)
+        self.hud.update(dt)
         # Se itera sobre una copia: una entidad puede sumar o matar otras durante su update
         for entity in list(self.entities):
             if entity.alive:
                 entity.update(dt, self)
+        for system in list(self.systems):
+            system.update(dt, self)
         self.entities = [entity for entity in self.entities if entity.alive]
 
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         self.background.draw(renderer, camera_offset)
         self.ground.draw(renderer, camera_offset)
-        for entity in self.entities:
+        # sorted es estable: a igual capa se respeta el orden en que se agregaron
+        for entity in sorted(self.entities, key=lambda e: e.DRAW_LAYER):
             entity.draw(renderer, camera_offset)
         self.foreground.draw(renderer, camera_offset)
+        self.hud.draw(renderer, camera_offset)

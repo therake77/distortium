@@ -15,7 +15,7 @@ from distortium.shared.config import Config
 
 class Game:
 
-    CAPTION : str = "Distortium | Flechas o A/D: mover | Arriba, W o Z: saltar | Espacio: parry | Abajo + Z: bajar de plataforma | Esc: salir"
+    CAPTION : str = "Distortium | Flechas o A/D: mover | Arriba, W o Z: saltar | Espacio: parry | X o J: atacar | Abajo + Z: bajar de plataforma | Esc: salir"
     CLEAR_COLOR : tuple[int, int, int] = (12, 10, 14)
 
     running : bool
@@ -77,6 +77,7 @@ class Game:
         while self.accumulator >= Config.FIXED_DT:
             self.input.update()                     # pressed/released se calculan respecto al paso anterior
             self.level.world.update(Config.FIXED_DT)
+            self.camera.shake.add(self.level.world.take_trauma())
             self.camera.update(Config.FIXED_DT)     # después del mundo: sigue la posición ya resuelta
             self.accumulator -= Config.FIXED_DT
             steps += 1

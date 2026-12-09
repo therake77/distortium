@@ -22,20 +22,30 @@ class SkeletonVisual(Visual):
 
     ``ground`` es dónde va el origen del modelo (el suelo bajo el personaje) respecto de la esquina
     superior izquierda de la hitbox: normalmente el centro de su borde inferior, así los pies quedan
-    apoyados en la base de la hitbox.
+    apoyados en la base de la hitbox. ``forward``: px que el modelo se corre hacia donde mira (sirve
+    cuando la silueta no está centrada en el cuerpo, como un cuadrúpedo con una cola larga).
     '''
 
     skeleton : Skeleton
     animator : Animator
     resolver : StateResolver
     ground : Vector2
+    forward : float
     flip_x : bool
 
-    def __init__(self, skeleton : Skeleton, animator : Animator, resolver : StateResolver, ground : Vector2) -> None:
+    def __init__(
+            self,
+            skeleton : Skeleton,
+            animator : Animator,
+            resolver : StateResolver,
+            ground : Vector2,
+            forward : float = 0.0
+        ) -> None:
         self.skeleton = skeleton
         self.animator = animator
         self.resolver = resolver
         self.ground = Vector2(ground)
+        self.forward = forward
         self.flip_x = False
 
     @override
@@ -46,4 +56,5 @@ class SkeletonVisual(Visual):
 
     @override
     def draw(self, renderer : Renderer, screen_pos : Vector2) -> None:
-        self.skeleton.draw(renderer, screen_pos + self.ground, self.animator.pose, flip_x=self.flip_x)
+        shift = Vector2(-self.forward if self.flip_x else self.forward, 0)
+        self.skeleton.draw(renderer, screen_pos + self.ground + shift, self.animator.pose, flip_x=self.flip_x, alpha=self.alpha)

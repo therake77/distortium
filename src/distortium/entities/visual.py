@@ -17,7 +17,10 @@ class Visual(ABC):
 
     ``update`` recibe la entidad para leer lo que necesite (``facing``, contactos, velocidad...).
     ``draw`` recibe la posición en pantalla de la esquina superior izquierda de la hitbox.
+    ``alpha`` (0-255): opacidad con la que se dibuja; la entidad la cambia (parpadeo, desvanecerse).
     '''
+
+    alpha : int = 255
 
     @abstractmethod
     def update(self, dt : float, entity : Entity) -> None:
@@ -56,7 +59,7 @@ class GraphicVisual(Visual):
     @override
     def draw(self, renderer : Renderer, screen_pos : Vector2) -> None:
         # El espejado lo resuelve (y cachea) el renderer, en vez de crear una imagen nueva cada frame
-        renderer.draw(self.graphic.frame_at(self.time), screen_pos + self.offset, flip_x=self.flip_x)
+        renderer.draw(self.graphic.frame_at(self.time), screen_pos + self.offset, flip_x=self.flip_x, alpha=self.alpha)
 
 
 class StateResolver:

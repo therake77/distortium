@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from distortium.input.input_state import InputState
+from distortium.levels.boss_one_arena import BossOneArenaLevel
 from distortium.levels.floor_one import FloorOneLevel
 from distortium.levels.hallway import HallwayLevel
 from distortium.levels.level import Level
@@ -19,6 +20,7 @@ class LevelRegistry:
     LEVELS : dict[str, LevelFactory] = {
         "pasillo": HallwayLevel,        # el pasillo real, antes de la niebla
         "piso1": FloorOneLevel,         # piso 1 del mundo distorsionado
+        "jefe1": BossOneArenaLevel,     # arena del jefe 1: el tigre y los tres que susurran
     }
 
     @classmethod

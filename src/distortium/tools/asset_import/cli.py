@@ -25,7 +25,7 @@ class AssetImportCli:
         "mask": lambda levels: MaskKeyer(levels),
         "chroma-green": lambda levels: ChromaKeyer(ChromaKeyer.GREEN, levels),
         "chroma-magenta": lambda levels: ChromaKeyer(ChromaKeyer.MAGENTA, levels),
-        "alpha": lambda levels: PassthroughKeyer(),
+        "alpha": lambda levels: PassthroughKeyer(levels),
     }
 
     EPILOG : str = '''tipos de original (--keyer):
@@ -33,7 +33,8 @@ class AssetImportCli:
                   (PNG de Inkscape). Guarda NOMBRE.png y, si hay cian, NOMBRE_accent.png
   chroma-green    ilustración a color sobre croma verde #00FF00 (niveles 1 y 3, personajes)
   chroma-magenta  ilustración a color sobre croma magenta #FF00FF (nivel 2)
-  alpha           PNG que ya trae transparencia y se deja tal cual (a color)
+  alpha           PNG que ya trae transparencia y se deja tal cual (a color). Con --levels
+                  se aplica una rampa al alfa (p. ej. --levels 16 24 borra píxeles sueltos casi invisibles)
 
 ejemplos:
   tira repetible (no se recorta en horizontal):

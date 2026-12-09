@@ -29,6 +29,8 @@ class BoneSpec:
       para que las piernas no se muevan cuando el torso (la raíz) se inclina.
     - ``contacts``: puntos de la pieza que pueden tocar el suelo (suela: talón y punta). Con ellos el
       esqueleto apoya los pies en el piso (ver ``Pose.grounded``).
+    - ``measured``: si es False la pieza no cuenta para la silueta de reposo (el alto y el centrado del
+      personaje). Sirve para lo que se lleva en la mano, como un arma larga.
 
     Ángulos: grados, antihorario en pantalla (como ``Renderer.draw``), relativos al padre. Con el
     personaje mirando a la derecha, en una pieza que cuelga (brazo, pierna, faldón) un ángulo
@@ -46,3 +48,4 @@ class BoneSpec:
     rest_angle : float = 0.0
     inherit_rotation : bool = True
     contacts : tuple[Point, ...] = ()
+    measured : bool = True

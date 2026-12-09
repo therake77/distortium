@@ -44,11 +44,23 @@ class Keyer(ABC):
 
 
 class PassthroughKeyer(Keyer):
-    '''Para originales que ya vienen sobre transparencia y deben quedar tal cual (a color).'''
+    '''Para originales que ya vienen sobre transparencia y deben quedar tal cual (a color).
+
+    ``levels`` (opcional) es una rampa sobre el alfa: las IA suelen dejar píxeles sueltos casi
+    invisibles (alfa 1-10) lejos de la figura, que agrandan el recorte. Subir el primer nivel
+    los elimina. Sin ``levels`` el alfa queda intacto.
+    '''
+
+    _alpha_table : bytes | None
+
+    def __init__(self, levels : tuple[int, int] | None = None) -> None:
+        self._alpha_table = LookupTable.ramp(*levels) if levels is not None else None
 
     @override
     def _extract(self, image : RgbaImage) -> KeyedImage:
-        return KeyedImage(image.to_surface())
+        if self._alpha_table is None:
+            return KeyedImage(image.to_surface())
+        return KeyedImage(RgbaImage(image.r, image.g, image.b, image.a.lookup(self._alpha_table)).to_surface())
 
 
 class MaskKeyer(Keyer):

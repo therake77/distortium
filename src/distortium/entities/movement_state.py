@@ -12,3 +12,7 @@ class MovementState(StrEnum):
     FALL = "fall"
     WALL_SLIDE = "wall_slide"
     PARRY = "parry"
+    ATTACK = "attack"          # estocada horizontal del diapasón
+    ATTACK_UP = "attack_up"    # estocada hacia arriba
+    ATTACK_DOWN = "attack_down"    # estocada hacia abajo en el aire (rebota al acertar)
+    HURT = "hurt"              # empujado (golpe recibido, onda): el control no responde

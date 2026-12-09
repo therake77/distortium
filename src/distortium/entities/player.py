@@ -1,20 +1,30 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, override
+
 from pygame import Vector2
 
 from distortium.entities.appearance import Appearance
+from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
+from distortium.entities.combat import Team
+from distortium.entities.health import Health
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryParams
 from distortium.entities.player_controller import PlayerController
 from distortium.entities.visual import StateResolver
+from distortium.entities.weapon import TuningFork
 from distortium.input.input_state import InputState
 from distortium.physics.body import Body
+from distortium.shared.config import Config
+
+if TYPE_CHECKING:
+    from distortium.world.base import World
 
 
 class Player(Entity):
-    '''El jugador: ``Entity`` armada con cuerpo, cerebro (``PlayerController``) y un visual.
+    '''El jugador: ``Entity`` armada con cuerpo, cerebro (``PlayerController``), vida y un visual.
 
     El aspecto se inyecta desde afuera como un ``Appearance`` (patrón Strategy): una hoja de frames o
     un esqueleto por piezas, el jugador no lo distingue. Debe cubrir al menos los estados de
@@ -22,17 +32,27 @@ class Player(Entity):
     pueden agregar estados nuevos antes de tener su animación. Se dibuja mirando a la derecha,
     centrado sobre la hitbox y apoyado en su borde inferior.
 
+    Combate: rebate con su parry (``deflects``), los empujes pasan por el controlador (``knock_back``)
+    y tras recibir daño parpadea mientras es invulnerable. El diapasón se dibuja como parte del
+    esqueleto (``ProfessorRig.WEAPON``).
+
     ``input_state`` es el que actualiza ``Game`` en cada paso fijo.
     '''
 
+    DRAW_LAYER : int = 30
     BODY_WIDTH : int = 24
     BODY_HEIGHT : int = 54
     STATES : tuple[str, ...] = (MovementState.IDLE, MovementState.RUN, MovementState.JUMP, MovementState.FALL)
     FALLBACKS : dict[str, str] = {
         MovementState.WALL_SLIDE: MovementState.FALL,
+        MovementState.HURT: MovementState.FALL,
+        MovementState.ATTACK_UP: MovementState.ATTACK,
+        MovementState.ATTACK_DOWN: MovementState.ATTACK,
     }
+    BLINK_ALPHA : int = 70          # opacidad en la mitad "apagada" del parpadeo
 
     controller : PlayerController
+    _blink : float
 
     def __init__(
             self,
@@ -40,7 +60,8 @@ class Player(Entity):
             appearance : Appearance,
             input_state : InputState,
             params : MovementParams | None = None,
-            parry_params : ParryParams | None = None
+            parry_params : ParryParams | None = None,
+            weapon : TuningFork | None = None
         ) -> None:
         missing = [state for state in self.STATES if state not in appearance.states]
         if missing:
@@ -48,15 +69,61 @@ class Player(Entity):
 
         body = Body(size=Vector2(self.BODY_WIDTH, self.BODY_HEIGHT))
         resolver = StateResolver(appearance.states, MovementState.IDLE, self.FALLBACKS)
-        self.controller = PlayerController(input_state, params, parry_params)
+        self.controller = PlayerController(input_state, params, parry_params, weapon)
+        self._blink = 0.0
         super().__init__(
             position,
             body=body,
             brain=self.controller,
-            visual=appearance.build(Vector2(self.BODY_WIDTH, self.BODY_HEIGHT), resolver)
+            visual=appearance.build(Vector2(self.BODY_WIDTH, self.BODY_HEIGHT), resolver),
+            health=Health(Config.PLAYER_MAX_HEALTH, Config.PLAYER_INVULNERABILITY),
+            team=Team.PLAYER
         )
 
     @property
     def parry(self) -> Parry:
         '''El parry del jugador: los ataques enemigos llaman ``parry.try_deflect`` y la UI se suscribe a sus eventos.'''
         return self.controller.parry
+
+    @property
+    def weapon(self) -> TuningFork:
+        return self.controller.weapon
+
+    @override
+    def update(self, dt : float, world : World) -> None:
+        super().update(dt, world)
+        self._update_blink(dt)
+
+    @override
+    def deflects(self, attack : Attack) -> bool:
+        return self.parry.try_deflect(attack, self)
+
+    @override
+    def knock_back(self, velocity : Vector2, duration : float) -> None:
+        assert self.body is not None
+        self.controller.push(self.body, velocity, duration)
+
+    def respawn(self, position : Vector2, facing : int = 1) -> None:
+        '''Vuelve a empezar en ``position``: vida llena, quieto y con control.'''
+        assert self.body is not None and self.health is not None
+        self.position = Vector2(position)
+        self.facing = facing
+        self.body.velocity = Vector2(0, 0)
+        self.health.reset()
+        self.controller.reset()
+        self.alive = True
+        if self.visual is not None:
+            self.visual.alpha = 255
+
+    def _update_blink(self, dt : float) -> None:
+        '''Mientras es invulnerable tras un golpe, el profesor parpadea.'''
+        if self.visual is None or self.health is None:
+            return
+        if not self.health.invulnerability.active or not self.health.alive:
+            self._blink = 0.0
+            if self.health.alive:
+                self.visual.alpha = 255
+            return
+        self._blink += dt
+        on = int(self._blink / Config.PLAYER_BLINK_PERIOD) % 2 == 0
+        self.visual.alpha = 255 if on else self.BLINK_ALPHA

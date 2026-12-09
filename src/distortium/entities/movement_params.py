@@ -25,6 +25,7 @@ class MovementParams:
     wall_jump_velocity : Vector2
     wall_jump_lock : float
     drop_through_time : float
+    pogo_speed : float
 
     @classmethod
     def from_config(cls) -> MovementParams:
@@ -42,4 +43,5 @@ class MovementParams:
             wall_jump_velocity=Vector2(Config.PLAYER_WALL_JUMP_VELOCITY),
             wall_jump_lock=Config.PLAYER_WALL_JUMP_LOCK,
             drop_through_time=Config.PLAYER_DROP_THROUGH_TIME,
+            pogo_speed=Config.WEAPON_POGO_SPEED,
         )

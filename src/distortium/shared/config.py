@@ -7,7 +7,7 @@ class Config:
     W_HEIGHT = 720
     W_WIDTH = 1280
     FPS = 60
-    START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("pasillo" | "piso1")
+    START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("pasillo" | "piso1" | "jefe1")
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
     GL_ERROR_CHECKING = True     # solo OpenGL: PyOpenGL verifica errores tras cada llamada (más lento); False al publicar
@@ -43,6 +43,41 @@ class Config:
     PARRY_RECOVERY_SUCCESS = 0.08        # s de recuperación tras rebatir: casi inmediata, para contraatacar
     PARRY_FRONTAL_ONLY = True            # solo se rebaten ataques que vienen del lado al que mira
     PARRY_LOCKS_ON_GROUND = True         # en el suelo, mientras dura el parry no se mueve ni salta
+
+    # Vida y daño del jugador
+    PLAYER_MAX_HEALTH = 5                # golpes que aguanta
+    PLAYER_INVULNERABILITY = 1.0         # s invulnerable (parpadeando) después de recibir daño
+    PLAYER_BLINK_PERIOD = 0.1            # s de cada parpadeo mientras es invulnerable
+
+    # Diapasón (arma del jugador): estocada horizontal básica
+    WEAPON_DAMAGE = 1
+    WEAPON_KNOCKBACK = 0.0               # empuje a lo golpeado (los jefes lo ignoran)
+    WEAPON_MOVE_FACTOR = 0.35            # en el suelo, la velocidad se multiplica por esto mientras ataca
+    WEAPON_THRUST_REACH = 58.0           # px que la punta pasa del borde delantero de la hitbox (alcance de lanza)
+    WEAPON_THRUST_WIDTH = 26             # alto del área de golpe
+    WEAPON_THRUST_LINE = 15              # px desde el borde superior de la hitbox hasta la línea de la estocada (la mano)
+    WEAPON_THRUST_WINDUP = 0.06          # s antes de que la punta dañe
+    WEAPON_THRUST_ACTIVE = 0.10          # s en que daña
+    WEAPON_THRUST_RECOVERY = 0.20        # s hasta poder volver a atacar
+    WEAPON_UP_REACH = 46.0               # estocada arriba: px que la punta pasa por encima de la cabeza
+    WEAPON_DOWN_REACH = 28.0             # estocada abajo (en el aire): px que la punta pasa por debajo de los pies
+    WEAPON_VERTICAL_WIDTH = 26           # ancho del área de las estocadas arriba y abajo
+    WEAPON_DOWN_ACTIVE = 0.22            # s en que daña la estocada abajo (más larga: hay que acertar cayendo)
+    WEAPON_POGO_SPEED = 640.0            # px/s hacia arriba al rebotar con la estocada abajo
+    PARRY_BONUS_DAMAGE = 1               # daño extra de la estocada que sigue a un parry exitoso
+
+    # Resonancia y retroalimentación de los golpes
+    RESONANCE_HITS = 3                   # al golpe número N de una cadena sale la onda
+    RESONANCE_WINDOW = 1.5               # s máximos entre golpes para que la cadena siga
+    RESONANCE_RADIUS = 80.0              # px alrededor del profesor que alcanza la onda
+    RESONANCE_DAMAGE = 1
+    HIT_STOP = 0.05                      # s que se congela el mundo al acertar
+    HIT_SHAKE = 0.12                     # temblor de cámara al acertar (trauma 0..1)
+
+    # Sonido (generado por código, ver audio/tone_synth.py)
+    AUDIO_ENABLED = True
+    TONE_BASE = 440.0                    # La: la nota del primer golpe
+    TONE_VOLUME = 0.25
 
     # Controles: cada acción acepta varias teclas
     KEYS_LEFT = (pygame.K_LEFT, pygame.K_a)
