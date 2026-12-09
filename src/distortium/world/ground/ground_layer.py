@@ -1,5 +1,6 @@
 from pygame import Rect, Surface, Vector2
-from distortium.world.ground.autotiling import AutoTillingHelper
+from distortium.shared.graphics import Graphic
+from distortium.world.ground.autotiling import AutoTilingHelper
 from distortium.world.ground.material import Material
 
 
@@ -14,8 +15,8 @@ class TileLayer:
     height : int
     time : float
     origin: Vector2
-    images : list[list[Surface | None]]
-
+    cells : list[list[Graphic | None]]
+    
     def __init__(
             self,
             grid: list[str], tileset: dict[str,Material],
@@ -87,8 +88,8 @@ class TileLayer:
         tile = self.tileset.get(self.grid[y][x])
         if tile is None:
             return None
-        return AutoTillingHelper.pick_variant(
-            tile.piece_for(AutoTillingHelper.get_neighbour_mask(self.grid,x,y)),
+        return AutoTilingHelper.pick_variant(
+            tile.piece_for(AutoTilingHelper.get_neighbour_mask(self.grid,x,y)),
             x, y
         )
          

@@ -4,7 +4,7 @@ from pygame import Surface
 from distortium.shared.graphics import Graphic
 
 
-class AutoTillingHelper:
+class AutoTilingHelper:
 
 
     @staticmethod

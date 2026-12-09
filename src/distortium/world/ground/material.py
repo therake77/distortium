@@ -17,7 +17,7 @@ class Material:
     #Validation if i do a mistake
     def __post_init__(self):
         if not self.pieces.get(15):
-            raise ValueError("[Material]: Autotiling requiere al menos 15 piezas como failback")
+            raise ValueError("[Material]: Autotiling requiere al menos 16 piezas como failback")
 
     def piece_for(self, mask:int):
         if not self.autotile:

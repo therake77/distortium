@@ -24,11 +24,11 @@ class Animation(Graphic):
 
     def __post_init__(self):
         if len(self.frames) < 2:
-            raise ValueError("[Animation]: Animación vacía")
+            raise ValueError("[Animation]: No hay frames")
 
     @override
     def frame_at(self, time: float):
-        if self.fps <= 0 or len(self.frames) == 1:
+        if self.fps <= 0:
             return self.frames[0]
         return self.frames[int(time*self.fps) % len(self.frames)]
 
