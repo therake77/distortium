@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pygame import Rect, Surface, Vector2
+from pygame import Rect, Vector2
 
 from distortium.physics.body import Body
 from distortium.physics.solver import PhysicsSolver
@@ -10,6 +10,7 @@ from distortium.physics.solver import PhysicsSolver
 if TYPE_CHECKING:
     from distortium.entities.brain import Brain
     from distortium.entities.visual import Visual
+    from distortium.render.renderer import Renderer
     from distortium.world.base import World
 
 
@@ -77,12 +78,12 @@ class Entity:
         if self.visual is not None:
             self.visual.update(dt, self)
 
-    def draw(self, surface : Surface, camera_offset : Vector2) -> None:
+    def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         if self.visual is None:
             return
         screen_pos = self.position - camera_offset
         # Posición entera en pantalla: evita que el sprite tiemble medio píxel respecto a los tiles
-        self.visual.draw(surface, Vector2(round(screen_pos.x), round(screen_pos.y)))
+        self.visual.draw(renderer, Vector2(round(screen_pos.x), round(screen_pos.y)))
 
     def kill(self) -> None:
         '''Marca la entidad como muerta. El World la retira al terminar el paso de update.'''

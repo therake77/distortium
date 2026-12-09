@@ -1,7 +1,7 @@
 import pygame
 from pygame import Rect, Surface
 
-from distortium.art.colors import Color
+Color = tuple[int, int, int]
 
 
 class SpriteCutter:

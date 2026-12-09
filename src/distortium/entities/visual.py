@@ -3,9 +3,9 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, override
 
-import pygame
-from pygame import Surface, Vector2
+from pygame import Vector2
 
+from distortium.render.renderer import Renderer
 from distortium.shared.graphics import Graphic
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ class Visual(ABC):
         pass
 
     @abstractmethod
-    def draw(self, surface : Surface, screen_pos : Vector2) -> None:
+    def draw(self, renderer : Renderer, screen_pos : Vector2) -> None:
         pass
 
 
@@ -54,11 +54,9 @@ class GraphicVisual(Visual):
         self.flip_x = entity.facing < 0
 
     @override
-    def draw(self, surface : Surface, screen_pos : Vector2) -> None:
-        frame = self.graphic.frame_at(self.time)
-        if self.flip_x:
-            frame = pygame.transform.flip(frame, True, False)
-        surface.blit(frame, screen_pos + self.offset)
+    def draw(self, renderer : Renderer, screen_pos : Vector2) -> None:
+        # El espejado lo resuelve (y cachea) el renderer, en vez de crear una imagen nueva cada frame
+        renderer.draw(self.graphic.frame_at(self.time), screen_pos + self.offset, flip_x=self.flip_x)
 
 
 class StateVisual(GraphicVisual):

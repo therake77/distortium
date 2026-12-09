@@ -7,6 +7,9 @@ class Config:
     W_HEIGHT = 600
     W_WIDTH = 800 
     FPS = 60
+    RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
+    TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
+    GL_ERROR_CHECKING = True     # solo OpenGL: PyOpenGL verifica errores tras cada llamada (más lento); False al publicar
 
     # Recursos: <raíz del proyecto>/assets (este archivo está en <raíz>/src/distortium/shared)
     ASSETS_DIR : Path = Path(__file__).resolve().parents[3] / "assets"

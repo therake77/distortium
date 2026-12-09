@@ -1,7 +1,9 @@
 
 from abc import ABC, abstractmethod
 
-from pygame import Surface, Vector2
+from pygame import Vector2
+
+from distortium.render.renderer import Renderer
 
 
 class BackgroundLayer(ABC):
@@ -11,5 +13,5 @@ class BackgroundLayer(ABC):
         pass
 
     @abstractmethod
-    def draw(self, surface : Surface, camera_offset : Vector2) -> None:
+    def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         pass

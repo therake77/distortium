@@ -1,4 +1,5 @@
-from pygame import Rect, Surface, Vector2
+from pygame import Rect, Vector2
+from distortium.render.renderer import Renderer
 from distortium.shared.graphics import Graphic
 from distortium.world.ground.autotiling import AutoTilingHelper
 from distortium.world.ground.material import Material
@@ -46,8 +47,8 @@ class TileLayer:
         bound = Rect(self.origin,wh )
         return bound
 
-    def draw(self, surface: Surface, camera_offset: Vector2):
-        view = Rect(camera_offset,surface.get_size())
+    def draw(self, renderer: Renderer, camera_offset: Vector2):
+        view = Rect(camera_offset, renderer.size)
         if not self.get_bounds().colliderect(view):
             return
         xs,ys = self._cell_range(view)
@@ -57,8 +58,8 @@ class TileLayer:
             for x in xs:
                 g = row[x]
                 if g is not None:
-                    surface.blit(g.frame_at(self.time),
-                                 (base.x + x * self.tile_size, base.y + y * self.tile_size))
+                    renderer.draw(g.frame_at(self.time),
+                                  Vector2(base.x + x * self.tile_size, base.y + y * self.tile_size))
 
 
     def tiles_in(self, rect: Rect):

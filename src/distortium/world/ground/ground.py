@@ -1,6 +1,7 @@
 
-from pygame import Rect, Surface, Vector2
+from pygame import Rect, Vector2
 
+from distortium.render.renderer import Renderer
 from distortium.world.ground.ground_layer import TileLayer
 
 
@@ -15,9 +16,9 @@ class Ground:
         for layer in self.layers:
             layer.update(dt)
 
-    def draw(self, surface : Surface, camera_offset : Vector2):
+    def draw(self, renderer : Renderer, camera_offset : Vector2):
         for layer in self.layers:
-            layer.draw(surface, camera_offset)
+            layer.draw(renderer, camera_offset)
 
     def solid_in(self, rect: Rect):
         return [

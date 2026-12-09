@@ -1,7 +1,8 @@
 
 
-from pygame import Surface, Vector2
+from pygame import Vector2
 
+from distortium.render.renderer import Renderer
 from distortium.world.background.background_layer import BackgroundLayer
 
 
@@ -17,7 +18,7 @@ class Background:
         for layer in self.layers:
             layer.update(dt)
 
-    def draw(self, surface : Surface, camera_offset : Vector2):
+    def draw(self, renderer : Renderer, camera_offset : Vector2):
         for layer in self.layers:
-            layer.draw(surface,camera_offset)
+            layer.draw(renderer, camera_offset)
 

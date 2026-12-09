@@ -1,12 +1,10 @@
 from pygame import Rect, Surface, Vector2
 
-from distortium.art.hallway_props import HallwayProps
-from distortium.art.hallway_tiles import HallwayTiles
-from distortium.art.professor_painter import ProfessorPainter
-from distortium.art.sprite_cutter import SpriteCutter
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
 from distortium.shared.asset_manager import AssetManager
+from distortium.shared.graphics import Graphic
+from distortium.shared.sprite_cutter import SpriteCutter
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
 from distortium.world.background.image_layer import ImageLayer
@@ -22,8 +20,8 @@ class HallwayLevel:
     Arma un ``World`` con la pared de ladrillo como fondo, el piso y las plataformas como suelo
     y al jugador. Expone ``world``, ``player`` y ``bounds`` (tamaño del nivel en píxeles).
 
-    Arte: lo que existe como asset gratuito sale de ``assets/props`` (CC0, ver assets/CREDITS.md)
-    y el resto se dibuja en código (``art/``).
+    Arte: todo sale de ``assets/``. Los tilesets descargados (CC0, ver assets/CREDITS.md) se
+    recortan al cargar; el resto son PNG propios (pared, tiles, props y el profesor provisional).
     '''
 
     TILE_SIZE : int = 32
@@ -67,6 +65,25 @@ class HallwayLevel:
     OFFICE_COOLER : tuple[int, int, int, int] = (99, 67, 11, 28)
     OFFICE_WALL_GREY : tuple[int, int, int] = (148, 148, 148)    # fondo liso de esa hoja, se vuelve transparente
 
+    # Arte propio del nivel
+    WALL_IMAGE : str = "backgrounds/hallway_wall.png"
+    FLOOR_SHEET : str = "tiles/hallway_floor.png"           # hojas de autotiling: 4x4 piezas por variante
+    CONCRETE_SHEET : str = "tiles/hallway_concrete.png"
+    PLANKS_SHEET : str = "tiles/hallway_planks.png"
+    PROPS_DIR : str = "props/hallway/"
+    LIGHT_TUBE : str = PROPS_DIR + "fluorescent_tube.png"
+    LIGHT_GLOW : str = PROPS_DIR + "light_glow.png"
+
+    # Jugador: una fila por estado en la hoja -> (fila, cantidad de frames, fps)
+    PLAYER_SHEET : str = "sprites/professor.png"
+    PLAYER_FRAME : tuple[int, int] = (48, 60)
+    PLAYER_ANIMATIONS : dict[str, tuple[int, int, float]] = {
+        "idle": (0, 2, 2.0),
+        "run": (1, 4, 9.0),
+        "jump": (2, 1, 0.0),
+        "fall": (3, 1, 0.0),
+    }
+
     world : World
     player : Player
     bounds : Rect
@@ -74,21 +91,33 @@ class HallwayLevel:
     def __init__(self, assets : AssetManager, input_state : InputState) -> None:
         self.bounds = Rect(0, 0, len(self.GRID[0]) * self.TILE_SIZE, len(self.GRID) * self.TILE_SIZE)
 
-        ground = Ground([TileLayer(list(self.GRID), self._build_tileset(), self.TILE_SIZE)])
+        ground = Ground([TileLayer(list(self.GRID), self._build_tileset(assets), self.TILE_SIZE)])
         background = Background(self._build_background(assets))
         self.world = World(background, ground)
 
-        self.player = Player(Vector2(self.SPAWN), ProfessorPainter.graphics(), input_state)
+        self.player = Player(Vector2(self.SPAWN), self._player_graphics(assets), input_state)
         self.world.add(self.player)
+
+    # ------------------------------------------------------------------ jugador
+
+    def _player_graphics(self, assets : AssetManager) -> dict[str, Graphic]:
+        '''Un ``Graphic`` por estado, a partir de la hoja del profesor.'''
+        width, height = self.PLAYER_FRAME
+        sheet = assets.load_sheet(self.PLAYER_SHEET, width, height)
+        return {
+            state: Graphic.from_frames(sheet[row][:count], fps)
+            for state, (row, count, fps) in self.PLAYER_ANIMATIONS.items()
+        }
 
     # ------------------------------------------------------------------ suelo
 
-    def _build_tileset(self) -> dict[str, Material]:
-        '''Un Material por carácter del mapa. Las piezas salen de las celdas de ``HallwayTiles``.'''
+    def _build_tileset(self, assets : AssetManager) -> dict[str, Material]:
+        '''Un Material por carácter del mapa, cada uno con su hoja de autotiling.'''
+        ts = self.TILE_SIZE
         return {
-            "#": Material.load_material(HallwayTiles.floor_cells(), solid=True),
-            "C": Material.load_material(HallwayTiles.concrete_cells(), solid=True),
-            "=": Material.load_material(HallwayTiles.plank_cells(), one_way=True),
+            "#": Material.load_material(assets.load_sheet(self.FLOOR_SHEET, ts, ts), solid=True),
+            "C": Material.load_material(assets.load_sheet(self.CONCRETE_SHEET, ts, ts), solid=True),
+            "=": Material.load_material(assets.load_sheet(self.PLANKS_SHEET, ts, ts), one_way=True),
         }
 
     # ------------------------------------------------------------------ fondo
@@ -99,12 +128,12 @@ class HallwayLevel:
         Todo se mueve con la cámara (parallax 1): es la pared que está justo detrás del jugador.
         '''
         floor_y = self.FLOOR_ROW * self.TILE_SIZE
-        wall = HallwayTiles.wall(self.bounds.height, floor_y, self.TILE_SIZE)
+        wall = assets.load_image(self.WALL_IMAGE)
         layers : list[BackgroundLayer] = [
             ImageLayer(wall, parallax=Vector2(1, 1), repeat_x=True, repeat_y=False)
         ]
         layers += self._wall_props(assets, floor_y)
-        layers += self._lights()
+        layers += self._lights(assets)
         return layers
 
     def _wall_props(self, assets : AssetManager, floor_y : int) -> list[BackgroundLayer]:
@@ -123,34 +152,38 @@ class HallwayLevel:
 
         # (imagen, x, borde inferior). Los objetos de piso apoyan en floor_y; el resto cuelga de la pared
         placements : list[tuple[Surface, int, int]] = [
-            (HallwayProps.galaxy_poster(), 100, 476),
-            (HallwayProps.grille_door(), 250, floor_y),
-            (HallwayProps.display_case(0), 600, 470),
+            (self._prop(assets, "galaxy_poster"), 100, 476),
+            (self._prop(assets, "grille_door"), 250, floor_y),
+            (self._prop(assets, "display_case_0"), 600, 470),
             (lockers, 900, floor_y),
             (office_door, 1060, floor_y),
-            (HallwayProps.exit_sign(), 1066, floor_y - office_door.get_height() - 8),
+            (self._prop(assets, "exit_sign"), 1066, floor_y - office_door.get_height() - 8),
             (cabinets, 1170, floor_y),
             (painting, 1262, 470),
             (window, 1450, 430),
-            (HallwayProps.display_case(1), 1570, 470),
-            (HallwayProps.fire_extinguisher(), 1700, floor_y - 40),
+            (self._prop(assets, "display_case_1"), 1570, 470),
+            (self._prop(assets, "fire_extinguisher"), 1700, floor_y - 40),
             (cooler, 1780, floor_y),
             (school_door, 1850, floor_y),
-            (HallwayProps.grille_door(), 1915, floor_y),
-            (HallwayProps.galaxy_poster(), 2180, 380),
+            (self._prop(assets, "grille_door"), 1915, floor_y),
+            (self._prop(assets, "galaxy_poster"), 2180, 380),
             (lockers, 2372, floor_y),
         ]
         return [self._layer(image, x, bottom - image.get_height()) for image, x, bottom in placements]
 
-    def _lights(self) -> list[BackgroundLayer]:
+    def _lights(self, assets : AssetManager) -> list[BackgroundLayer]:
         '''Tubos fluorescentes bajo el techo, con su halo frío.'''
-        tube = HallwayProps.fluorescent_tube()
-        glow = HallwayProps.light_glow()
+        tube = assets.load_image(self.LIGHT_TUBE)
+        glow = assets.load_image(self.LIGHT_GLOW)
         ceiling = self.TILE_SIZE
         xs = range(160, self.bounds.width, 320)
         glows = [self._layer(glow, x - glow.get_width() // 2, ceiling) for x in xs]
         tubes = [self._layer(tube, x - tube.get_width() // 2, ceiling) for x in xs]
         return glows + tubes
+
+    def _prop(self, assets : AssetManager, name : str) -> Surface:
+        '''Un prop propio del pasillo, por nombre de archivo (sin extensión).'''
+        return assets.load_image(self.PROPS_DIR + name + ".png")
 
     @staticmethod
     def _layer(image : Surface, x : int, y : int) -> ImageLayer:

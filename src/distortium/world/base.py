@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from pygame import Surface, Vector2
+from pygame import Vector2
 
 from distortium.entities.base import Entity
+from distortium.render.renderer import Renderer
 from distortium.world.background.base import Background
 from distortium.world.ground.ground import Ground
 
@@ -36,8 +37,8 @@ class World:
                 entity.update(dt, self)
         self.entities = [entity for entity in self.entities if entity.alive]
 
-    def draw(self, surface : Surface, camera_offset : Vector2) -> None:
-        self.background.draw(surface, camera_offset)
-        self.ground.draw(surface, camera_offset)
+    def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
+        self.background.draw(renderer, camera_offset)
+        self.ground.draw(renderer, camera_offset)
         for entity in self.entities:
-            entity.draw(surface, camera_offset)
+            entity.draw(renderer, camera_offset)

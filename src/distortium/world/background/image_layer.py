@@ -3,6 +3,7 @@ from typing import override
 
 from pygame import Surface, Vector2
 
+from distortium.render.renderer import Renderer
 from distortium.world.background.background_layer import BackgroundLayer
 
 
@@ -39,12 +40,12 @@ class ImageLayer(BackgroundLayer):
         self.scroll += self.velocity*dt
 
     @override
-    def draw(self, surface: Surface, camera_offset: Vector2) -> None:
+    def draw(self, renderer: Renderer, camera_offset: Vector2) -> None:
         w,h = self.image.get_size()
-        surface_w, surface_h = surface.get_size()
+        surface_w, surface_h = int(renderer.size.x), int(renderer.size.y)
         origin = self.offset + self.scroll - camera_offset.elementwise() * self.parallax
         xs = range( int(origin.x % w) - w, surface_w, w ) if self.repeat_x else [int(origin.x)]
         ys = range( int(origin.y % h) - h, surface_h, h ) if self.repeat_y else [int(origin.y)]
         for x in xs:
             for y in ys:
-                surface.blit(self.image, (x,y))
+                renderer.draw(self.image, Vector2(x, y))

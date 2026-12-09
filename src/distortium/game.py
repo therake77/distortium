@@ -1,11 +1,13 @@
 import pygame
-from pygame import Surface, Vector2
+from pygame import Vector2
 from pygame.time import Clock
 
 from distortium.camera.behaviors import CameraBounds
 from distortium.camera.camera import Camera
 from distortium.input.input_state import InputState
 from distortium.levels.hallway import HallwayLevel
+from distortium.render.renderer import Renderer
+from distortium.render.renderer_factory import RendererFactory
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 
@@ -17,7 +19,7 @@ class Game:
 
     running : bool
     clock : Clock
-    screen : Surface
+    renderer : Renderer         # crea la ventana; el backend sale de Config.RENDER_BACKEND
     assets : AssetManager
     input : InputState          # se actualiza una vez por paso fijo, antes del mundo
     level : HallwayLevel        # escena de prueba; cuando haya más niveles se elige otra
@@ -29,8 +31,7 @@ class Game:
         self.clock = Clock()
         self.accumulator = 0.0
         pygame.init()
-        self.screen = pygame.display.set_mode((Config.W_WIDTH, Config.W_HEIGHT))
-        pygame.display.set_caption(self.CAPTION)
+        self.renderer = RendererFactory.create(Config.RENDER_BACKEND, Config.W_WIDTH, Config.W_HEIGHT, self.CAPTION)
         # El AssetManager convierte las imágenes con convert_alpha(): necesita la ventana ya creada
         self.assets = AssetManager(Config.ASSETS_DIR)
         self.input = InputState()
@@ -51,6 +52,8 @@ class Game:
                 self.update(frame_time)
                 self.draw()
         finally:
+            # Antes de pygame.quit: liberar la GPU necesita la ventana (y su contexto) vivos
+            self.renderer.close()
             pygame.quit()
 
     def handle_events(self) -> None:
@@ -80,7 +83,7 @@ class Game:
 
     def draw(self) -> None:
         '''Dibuja una vez por frame, con el estado del último paso de simulación.'''
-        self.screen.fill(self.CLEAR_COLOR)
+        self.renderer.begin_frame(self.CLEAR_COLOR)
         # camera.offset ya viene en enteros: fondo, suelo y entidades se redondean igual
-        self.level.world.draw(self.screen, self.camera.offset)
-        pygame.display.flip()
+        self.level.world.draw(self.renderer, self.camera.offset)
+        self.renderer.end_frame()
