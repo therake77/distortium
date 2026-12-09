@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, override
+
+import pygame
+from pygame import Surface, Vector2
+
+from distortium.shared.graphics import Graphic
+
+if TYPE_CHECKING:
+    from distortium.entities.base import Entity
+
+
+class Visual(ABC):
+    '''Componente que sabe dibujar una entidad.
+
+    ``update`` recibe la entidad para leer lo que necesite (``facing``, contactos, velocidad...).
+    ``draw`` recibe la posición en pantalla de la esquina superior izquierda de la hitbox.
+    '''
+
+    @abstractmethod
+    def update(self, dt : float, entity : Entity) -> None:
+        pass
+
+    @abstractmethod
+    def draw(self, surface : Surface, screen_pos : Vector2) -> None:
+        pass
+
+
+class GraphicVisual(Visual):
+    '''Visual que envuelve un ``Graphic`` (imagen fija o animación).
+
+    El dibujo se asume mirando a la derecha y se refleja cuando ``entity.facing`` es -1.
+    ``offset`` desplaza el dibujo respecto de la esquina de la hitbox (útil si el sprite
+    es más grande que la hitbox).
+    '''
+
+    graphic : Graphic
+    offset : Vector2
+    time : float
+    flip_x : bool
+
+    def __init__(self, graphic : Graphic, offset : Vector2 | None = None) -> None:
+        self.graphic = graphic
+        # Copia propia: evita compartir (y modificar) un mismo Vector2 entre visuales
+        self.offset = Vector2(offset) if offset is not None else Vector2(0, 0)
+        self.time = 0.0
+        self.flip_x = False
+
+    @override
+    def update(self, dt : float, entity : Entity) -> None:
+        self.time += dt
+        self.flip_x = entity.facing < 0
+
+    @override
+    def draw(self, surface : Surface, screen_pos : Vector2) -> None:
+        frame = self.graphic.frame_at(self.time)
+        if self.flip_x:
+            frame = pygame.transform.flip(frame, True, False)
+        surface.blit(frame, screen_pos + self.offset)
+
+
+class StateVisual(GraphicVisual):
+    '''``GraphicVisual`` con varios ``Graphic``, uno por estado ("idle", "run", ...).
+
+    Las subclases sobrescriben ``choose_state`` para decidir el estado a partir de la entidad.
+    Al cambiar de estado la animación arranca desde su primer cuadro.
+    '''
+
+    graphics : dict[str, Graphic]
+    state : str
+
+    def __init__(self, graphics : dict[str, Graphic], initial : str, offset : Vector2 | None = None) -> None:
+        super().__init__(graphics[initial], offset)
+        self.graphics = graphics
+        self.state = initial
+
+    def choose_state(self, entity : Entity) -> str:
+        return self.state
+
+    @override
+    def update(self, dt : float, entity : Entity) -> None:
+        new_state = self.choose_state(entity)
+        if new_state != self.state:
+            self.state = new_state
+            self.graphic = self.graphics[new_state]
+            self.time = 0.0
+        super().update(dt, entity)

@@ -13,6 +13,8 @@ class PhysicsSolver:
     ``position`` es la esquina superior izquierda de la hitbox y se modifica en el lugar.
     '''
 
+    WALL_PROBE_MARGIN : int = 2   # px que la detección de pared ignora arriba y abajo de la hitbox
+
     @staticmethod
     def hitbox(position: Vector2, body: Body) -> Rect:
         '''Rect entero que cubre por completo la hitbox (que puede estar en coordenadas no enteras).'''
@@ -64,21 +66,42 @@ class PhysicsSolver:
         prev_bottom = position.y + body.size.y
         position.y += body.velocity.y * dt
         hits = [
-            tile_rect
+            (tile_rect, tile)
             for tile_rect, tile in ground.solid_in(PhysicsSolver.hitbox(position, body))
             if tile.solid or PhysicsSolver._lands_on_one_way(body, prev_bottom, tile_rect)
         ]
         if not hits:
             return
         if body.velocity.y > 0:
-            position.y = min(r.top for r in hits) - body.size.y
+            top = min(r.top for r, _ in hits)
+            position.y = top - body.size.y
             body.contacts.down = True
+            # Si apoya a la vez en un sólido y en una one-way, el piso cuenta como sólido
+            supporting = [tile for r, tile in hits if r.top == top]
+            body.contacts.floor = next((t for t in supporting if t.solid), supporting[0])
         elif body.velocity.y < 0:
-            position.y = max(r.bottom for r in hits)
+            position.y = max(r.bottom for r, _ in hits)
             body.contacts.up = True
         body.velocity.y = 0
 
     @staticmethod
     def _lands_on_one_way(body: Body, prev_bottom: float, tile_rect: Rect) -> bool:
-        '''Una one-way solo bloquea si el cuerpo cae y en el paso anterior estaba encima.'''
-        return body.velocity.y > 0 and prev_bottom <= tile_rect.top
+        '''Una one-way solo bloquea si el cuerpo cae, venía de encima y no está bajando a propósito.'''
+        return not body.drop_through and body.velocity.y > 0 and prev_bottom <= tile_rect.top
+
+    @staticmethod
+    def wall_side(position: Vector2, body: Body, ground: Ground) -> int:
+        '''¿Hay una pared sólida pegada al cuerpo? 1 = a la derecha, -1 = a la izquierda, 0 = ninguna.
+
+        A diferencia de ``contacts.left/right``, no requiere que el cuerpo empuje contra la pared.
+        Revisa una franja de 1 px a cada lado, recortada arriba y abajo para no confundir
+        el piso o el techo con una pared.
+        '''
+        box = PhysicsSolver.hitbox(position, body)
+        height = max(1, box.height - 2 * PhysicsSolver.WALL_PROBE_MARGIN)
+        top = box.top + PhysicsSolver.WALL_PROBE_MARGIN
+        for side, x in ((1, box.right), (-1, box.left - 1)):
+            probe = Rect(x, top, 1, height)
+            if any(tile.solid for _, tile in ground.solid_in(probe)):
+                return side
+        return 0
