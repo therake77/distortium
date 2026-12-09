@@ -62,7 +62,7 @@ class TileLayer:
 
 
     def tiles_in(self, rect: Rect):
-        out = []
+        out : list[tuple[Rect,Material]] = []
         xs, ys = self._cell_range(rect)
         for y in ys:
             for x in xs:
