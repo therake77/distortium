@@ -8,6 +8,7 @@ class Config:
     W_WIDTH = 1280
     FPS = 60
     START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("pasillo" | "piso1" | "jefe1")
+    LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último se vuelve al primero
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
     GL_ERROR_CHECKING = True     # solo OpenGL: PyOpenGL verifica errores tras cada llamada (más lento); False al publicar
@@ -16,6 +17,13 @@ class Config:
     # Recursos: <raíz del proyecto>/assets (este archivo está en <raíz>/src/distortium/shared)
     ASSETS_DIR : Path = Path(__file__).resolve().parents[3] / "assets"
     ASSET_MARGIN = 2         # px de margen transparente alrededor de cada asset importado (ver temp/estilo_siluetas.md)
+
+    # Transiciones entre escenas (FadeTransition): se cubre la pantalla, se cambia de escena y se descubre
+    FADE_COLOR = (0, 0, 0)               # fundido normal (pasar de piso)
+    DEATH_FADE_COLOR = (232, 226, 214)   # al morir: el profesor "cede a la niebla" (pálida, como la niebla del piso 1)
+    FADE_OUT_TIME = 0.6                  # s cubriéndose
+    FADE_HOLD_TIME = 0.25                # s con la pantalla cubierta (la escena nueva ya corre detrás)
+    FADE_IN_TIME = 0.7                   # s descubriéndose
 
     # Física
     GRAVITY = 2000.0         # px/s²
@@ -79,11 +87,19 @@ class Config:
     TONE_BASE = 440.0                    # La: la nota del primer golpe
     TONE_VOLUME = 0.25
 
-    # Controles: cada acción acepta varias teclas
+    # Controles: cada acción acepta varias teclas y botones del mouse. Dos esquemas a la vez:
+    #   mouse + teclado: A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry
+    #   solo teclado:    flechas mover y apuntar, Z saltar, X atacar, C parry
+    # Arriba NO salta: así "arriba + atacar" es la estocada hacia arriba sin saltar.
     KEYS_LEFT = (pygame.K_LEFT, pygame.K_a)
     KEYS_RIGHT = (pygame.K_RIGHT, pygame.K_d)
     KEYS_UP = (pygame.K_UP, pygame.K_w)
     KEYS_DOWN = (pygame.K_DOWN, pygame.K_s)
-    KEYS_JUMP = (pygame.K_UP, pygame.K_w, pygame.K_z)
-    KEYS_PARRY = (pygame.K_SPACE,)
-    KEYS_ATTACK = (pygame.K_x, pygame.K_j)
+    KEYS_JUMP = (pygame.K_SPACE, pygame.K_z)
+    KEYS_PARRY = (pygame.K_c,)
+    KEYS_ATTACK = (pygame.K_x,)
+    # Botones del mouse: índices de pygame.mouse.get_pressed() (0 izquierdo, 1 medio, 2 derecho)
+    MOUSE_LEFT = 0
+    MOUSE_RIGHT = 2
+    MOUSE_ATTACK = (MOUSE_LEFT,)
+    MOUSE_PARRY = (MOUSE_RIGHT,)

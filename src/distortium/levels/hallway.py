@@ -2,7 +2,9 @@ from pygame import Rect, Surface, Vector2
 
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
+from distortium.levels.level_events import LevelEvents
 from distortium.levels.professor_appearance import ProfessorAppearance
+from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.sprite_cutter import SpriteCutter
 from distortium.world.background.background_layer import BackgroundLayer
@@ -18,7 +20,8 @@ class HallwayLevel:
     '''Escena de prueba: el pasillo de la facultad (piso 1: blanco, ceniza y acento rojo).
 
     Arma un ``World`` con la pared de ladrillo como fondo, el piso y las plataformas como suelo
-    y al jugador. Expone ``world``, ``player`` y ``bounds`` (tamaño del nivel en píxeles).
+    y al jugador. Expone ``world``, ``player``, ``bounds`` (tamaño del nivel en píxeles) y ``events``
+    (acá solo puede pasar ``PlayerDied``). Si la sesión trae un checkpoint, el jugador aparece ahí.
 
     Arte: todo sale de ``assets/``. Los tilesets descargados (CC0, ver assets/CREDITS.md) se
     recortan al cargar; el resto son PNG propios (pared, tiles, props y el profesor provisional).
@@ -77,16 +80,20 @@ class HallwayLevel:
     world : World
     player : Player
     bounds : Rect
+    events : LevelEvents
 
-    def __init__(self, assets : AssetManager, input_state : InputState) -> None:
+    def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
+        self.events = LevelEvents()
         self.bounds = Rect(0, 0, len(self.GRID[0]) * self.TILE_SIZE, len(self.GRID) * self.TILE_SIZE)
 
         ground = Ground([TileLayer(list(self.GRID), self._build_tileset(assets), self.TILE_SIZE)])
         background = Background(self._build_background(assets))
         self.world = World(background, ground)
 
-        self.player = Player(Vector2(self.SPAWN), ProfessorAppearance.load(assets), input_state)
+        spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
+        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
+        self.events.watch_player(self.player)
 
     # ------------------------------------------------------------------ suelo
 

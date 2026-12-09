@@ -77,6 +77,32 @@ class CameraBounds:
         return max(start, min(pos, start + length - view))
 
 
+class CameraPan:
+    '''Paneo suave de la cámara hacia un destino que puede moverse (al cambiar los límites, p. ej. al
+    encerrarse en una arena). Arranca en ``start`` y llega al destino en ``duration`` s, con una curva
+    suave (smoothstep) en vez del seguimiento normal, que con saltos grandes resulta brusco.'''
+
+    start: Vector2
+    duration: float
+    elapsed: float
+
+    def __init__(self, start: Vector2, duration: float) -> None:
+        self.start = Vector2(start)
+        self.duration = max(duration, 1e-6)
+        self.elapsed = 0.0
+
+    @property
+    def active(self) -> bool:
+        return self.elapsed < self.duration
+
+    def step(self, dt: float, destination: Vector2) -> Vector2:
+        '''Avanza ``dt`` y devuelve la posición de la cámara camino a ``destination``.'''
+        self.elapsed = min(self.elapsed + dt, self.duration)
+        k = self.elapsed / self.duration
+        k = k * k * (3 - 2 * k)
+        return self.start + (Vector2(destination) - self.start) * k
+
+
 class ScreenShake:
     '''Temblor de pantalla basado en "trauma": se acumula con los golpes y decae con el tiempo.'''
 

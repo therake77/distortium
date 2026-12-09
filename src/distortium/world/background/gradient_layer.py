@@ -23,13 +23,15 @@ class GradientLayer(BackgroundLayer):
     siempre cubre la pantalla entera, así que no tiene parallax horizontal.
 
     La imagen se construye la primera vez que se dibuja, al ancho del renderer, y se reconstruye
-    solo si ese ancho cambia.
+    solo si ese ancho cambia. ``alpha`` (0-255) multiplica la opacidad de toda la banda (para que
+    aparezca o se desvanezca, ver ``GloomLayer``).
     '''
 
     stops : list[tuple[float, tuple[int, int, int, int]]]
     height : int
     top : float
     parallax_y : float
+    alpha : int
     _strip : Surface | None
 
     def __init__(
@@ -48,6 +50,7 @@ class GradientLayer(BackgroundLayer):
         self.height = height
         self.top = top
         self.parallax_y = parallax_y
+        self.alpha = 255
         self._strip = None
 
     @override
@@ -56,13 +59,15 @@ class GradientLayer(BackgroundLayer):
 
     @override
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
+        if self.alpha <= 0:
+            return
         width = int(renderer.size.x)
         if self._strip is None or self._strip.get_width() != width:
             self._strip = self._build(width)
         y = self.top - camera_offset.y * self.parallax_y
         if y >= renderer.size.y or y + self.height <= 0:
             return
-        renderer.draw(self._strip, Vector2(0, int(y)))
+        renderer.draw(self._strip, Vector2(0, int(y)), alpha=self.alpha)
 
     def color_at(self, t : float) -> tuple[int, int, int, int]:
         '''Color del degradado en la posición ``t`` (0 arriba, 1 abajo).'''

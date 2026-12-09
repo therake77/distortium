@@ -16,15 +16,14 @@ class BossReadout(Protocol):
     @property
     def phase(self) -> str: ...
 
-    fade : float                                # niebla que tapa la pantalla, 0..1
-
 
 class ProvisionalHud(BackgroundLayer):
-    '''HUD PROVISIONAL, solo para probar: vida del jugador, barra del jefe y la niebla al morir.
+    '''HUD PROVISIONAL, solo para probar: vida del jugador y barra del jefe.
 
     Todo son rectángulos (``Renderer.fill_rect``), sin arte ni texto, en coordenadas de pantalla (ignora
     la cámara). Vive aparte del juego (paquete ``ui``) y se engancha como capa ``World.hud``: para
-    reemplazarlo basta con pasar otra capa. ``boss`` es opcional (escenas sin jefe).
+    reemplazarlo basta con pasar otra capa. ``boss`` es opcional (escenas sin jefe). La niebla al morir
+    ya no es suya: es el fundido de la escena (``FadeTransition``).
 
     En la fase de susurros la barra del jefe cambia de color: lo que sube es la regeneración. La
     marca vertical señala ``threshold`` (la mitad, donde cae el tigre).
@@ -40,7 +39,6 @@ class ProvisionalHud(BackgroundLayer):
     OUTLINE : Color = (12, 10, 14)
     BOSS : Color = (226, 220, 212)
     REGEN : Color = (196, 52, 52)
-    FOG : tuple[int, int, int] = (232, 226, 214)
     REGEN_PHASES : frozenset[str] = frozenset({"susurros", "regeneracion"})
 
     health : Health
@@ -61,9 +59,6 @@ class ProvisionalHud(BackgroundLayer):
         self._draw_health(renderer)
         if self.boss is not None:
             self._draw_boss(renderer, self.boss)
-            if self.boss.fade > 0:
-                alpha = round(255 * min(self.boss.fade, 1.0))
-                renderer.fill_rect(Rect(0, 0, int(renderer.size.x), int(renderer.size.y)), (*self.FOG, alpha))
 
     def _draw_health(self, renderer : Renderer) -> None:
         for index in range(round(self.health.maximum)):

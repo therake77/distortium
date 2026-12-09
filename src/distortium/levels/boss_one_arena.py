@@ -1,24 +1,18 @@
-import random
-
 import pygame
 from pygame import Rect, Surface, Vector2
 
-from distortium.animation.skeleton import Skeleton
-from distortium.bosses.rigged_creature import ArenaBounds
-from distortium.bosses.tiger.floor_mark import FloorMark
-from distortium.bosses.tiger.pillar import Pillar, PillarSprite
 from distortium.bosses.tiger.tiger_fight import TigerFight
-from distortium.bosses.tiger.tiger_rig import TigerRig
-from distortium.bosses.tiger.tiger_tuning import TigerTuning
-from distortium.bosses.tiger.whisperer_rig import WhispererRig
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
+from distortium.levels.boss_encounter import BossEncounter
 from distortium.levels.floor_one import FloorOneLevel as F
+from distortium.levels.level_events import LevelEvents
 from distortium.levels.professor_appearance import ProfessorAppearance
+from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
+from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
-from distortium.ui.provisional_hud import ProvisionalHud
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
 from distortium.world.background.gradient_layer import GradientLayer
@@ -32,29 +26,28 @@ from distortium.world.ground.strip_layer import StripLayer
 
 
 class BossOneArenaLevel:
-    '''Arena del jefe 1 (三人成虎, temp/jefes.md): una sala amplia y oscura del piso 1.
+    '''Arena del jefe 1 (三人成虎, temp/jefes.md) sola, para probar la pelea: una sala amplia y oscura.
+
+    En el juego la arena está al final del piso 1 (``FloorOneLevel``); esta escena ("jefe1") la arma
+    con el mismo ``TigerArenaBuilder`` en x = 0, con el jugador ya adentro: el encuentro lo encierra en
+    el primer paso. Ganar o morir sigue el flujo normal (``LevelEvents``).
 
     Reutiliza las capas de ``FloorOneLevel`` (cielo en degradado, casilleros L4, niebla, tigres de la
     niebla, pasillo en ola L3, muro L2, oscuridad, suelo en tira, primer plano L0) con la paleta más
     oscura y una banda negra arriba, para que se sienta cerrada. Las rutas de arte salen de
     ``FloorOneLevel``: si cambia el arte del piso, la arena lo sigue.
 
-    Contenido: suelo corrido con barreras invisibles a los lados, tres marcas en el suelo donde después
-    suben los pilares, los tres pilares (abajo), el jugador, el director de la pelea (``TigerFight``) y
-    el HUD provisional. Expone ``world``, ``player``, ``bounds`` y ``fight``.
+    Contenido: suelo corrido con barreras invisibles a los lados y la arena del builder (marcas, pilares,
+    muro de entrada y, al encerrar, la pelea y el HUD provisional). Expone ``world``, ``player``,
+    ``bounds``, ``events``, ``arena``, ``encounter`` y ``fight`` (``None`` hasta el primer paso).
     '''
 
     TILE_SIZE : int = 32
-    COLUMNS : int = 48                      # 1536 px: un poco más ancha que la pantalla
+    COLUMNS : int = TigerArenaBuilder.COLUMNS
     ROWS : int = 23
     FLOOR_ROW : int = 20                    # el suelo empieza en y = 640
     BARRIER_COLUMNS : int = 2
     BARRIER_EXTRA_ROWS : int = 20
-    PLAYER_SPAWN_X : int = 220
-    TIGER_SPAWN_X : int = 1180
-    PILLAR_XS : tuple[int, int, int] = (338, 768, 1198)     # centros de los pilares (y de las marcas)
-    PILLAR_HEIGHT : int = 500
-    PILLAR_TINT : Color = (30, 26, 34)      # casi negro como el suelo, apenas levantado para que el profesor (negro) se lea encima
     RANDOM_SEED : int | None = None         # fijo: la pelea se repite igual (pruebas)
 
     # Paleta: la del piso 1, oscurecida
@@ -75,38 +68,36 @@ class BossOneArenaLevel:
     world : World
     player : Player
     bounds : Rect
-    fight : TigerFight
+    events : LevelEvents
+    arena : TigerArena
+    encounter : BossEncounter
 
-    def __init__(self, assets : AssetManager, input_state : InputState) -> None:
+    def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         ts = self.TILE_SIZE
         self.bounds = Rect(0, 0, self.COLUMNS * ts, self.ROWS * ts)
+        self.events = LevelEvents()
         floor_y = self.FLOOR_ROW * ts
-        arena = ArenaBounds(0, self.bounds.width, floor_y)
+        self.arena = (TigerArenaBuilder(assets).at(0, floor_y).with_height(self.bounds.height)
+                      .with_seed(self.RANDOM_SEED).build())
 
-        sprite = PillarSprite(assets, self.PILLAR_HEIGHT)
-        pillars = [Pillar(sprite, x, floor_y, self.PILLAR_TINT) for x in self.PILLAR_XS]
-        marks = [FloorMark(x, floor_y) for x in self.PILLAR_XS]
-
-        layers : list[TileLayer | StripLayer] = [self._floor_layer(), *self._barriers()]
-        layers += [pillar.layer for pillar in pillars]
+        layers : list[TileLayer | StripLayer] = [self._floor_layer(), *self._barriers(), *self.arena.ground_layers]
         layers.append(self._ground_strip(assets, floor_y))
         self.world = World(Background(self._background(assets, floor_y)), Ground(layers),
                            foreground=Background(self._foreground(assets)))
+        self.arena.populate(self.world)
 
-        spawn = Vector2(self.PLAYER_SPAWN_X, floor_y - Player.BODY_HEIGHT)
+        spawn = session.checkpoint if session is not None and session.checkpoint is not None else self.arena.player_spawn
         self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
-        for entity in (*marks, *pillars, self.player):
-            self.world.add(entity)
+        self.world.add(self.player)
+        self.events.watch_player(self.player)
 
-        self.fight = TigerFight(
-            self.world, self.player, arena, spawn, self.TIGER_SPAWN_X,
-            Skeleton.load(TigerRig.spec(), assets, TigerTuning.HEIGHT),
-            Skeleton.load(WhispererRig.spec(), assets, TigerTuning.FIGURE_REST_HEIGHT),
-            pillars, marks, random.Random(self.RANDOM_SEED),
-        )
-        self.world.add_system(self.fight)
-        assert self.player.health is not None
-        self.world.hud = Background([ProvisionalHud(self.player.health, self.fight, TigerTuning.PHASE_TWO_AT)])
+        self.encounter = self.arena.encounter(self.player, self.events)
+        self.world.add_system(self.encounter)
+
+    @property
+    def fight(self) -> TigerFight | None:
+        '''La pelea, desde que el encuentro encierra al jugador (en el primer paso).'''
+        return self.arena.fight
 
     # ------------------------------------------------------------------ suelo
 

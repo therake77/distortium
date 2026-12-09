@@ -3,7 +3,7 @@ from typing import Protocol
 
 from pygame import Vector2
 
-from distortium.camera.behaviors import CameraBounds, DeadZone, LookAhead, ScreenShake
+from distortium.camera.behaviors import CameraBounds, CameraPan, DeadZone, LookAhead, ScreenShake
 
 
 class CameraTarget(Protocol):
@@ -26,6 +26,7 @@ class Camera:
     look_ahead: LookAhead
     bounds: CameraBounds | None
     shake: ScreenShake
+    pan: CameraPan | None      # paneo en curso tras cambiar los límites (``change_bounds``)
 
     def __init__(
             self,
@@ -44,6 +45,7 @@ class Camera:
         self.look_ahead = look_ahead if look_ahead is not None else LookAhead()
         self.bounds = bounds
         self.shake = shake if shake is not None else ScreenShake()
+        self.pan = None
 
     def follow(self, target: CameraTarget | None, snap: bool = True) -> None:
         '''Cambia el objetivo. Con ``snap`` la cámara salta a él en vez de viajar.'''
@@ -57,12 +59,26 @@ class Camera:
             return
         self.position = self._clamp(self._focus_point() - self.viewport / 2)
 
+    def change_bounds(self, bounds: CameraBounds | None, pan_time: float = 0.0) -> None:
+        '''Cambia los límites (encerrarse en una arena, pasar de sala). Con ``pan_time`` la cámara
+        viaja a su nuevo lugar con un paneo suave de esa duración; sin él, salta.'''
+        self.bounds = bounds
+        if pan_time > 0:
+            self.pan = CameraPan(self.position, pan_time)
+        else:
+            self.pan = None
+            self.snap_to_target()
+
     def update(self, dt: float) -> None:
         if self.target is not None:
             self.look_ahead.update(dt, self.target.facing)
             desired = self.dead_zone.apply(self.position, self._focus_point(), self.viewport)
             desired = self._clamp(desired)   # antes de suavizar: los cambios de sala se ven graduales
-            if self.smoothing <= 0:
+            if self.pan is not None:
+                self.position = self.pan.step(dt, desired)
+                if not self.pan.active:
+                    self.pan = None
+            elif self.smoothing <= 0:
                 self.position = desired
             else:
                 self.position += (desired - self.position) * (1 - math.exp(-self.smoothing * dt))

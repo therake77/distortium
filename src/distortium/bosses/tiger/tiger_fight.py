@@ -6,6 +6,7 @@ from typing import override
 from pygame import Vector2
 
 from distortium.animation.skeleton import Skeleton
+from distortium.bosses.boss_fight import BossFight
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.bosses.tiger.floor_mark import FloorMark
 from distortium.bosses.tiger.pillar import Pillar
@@ -13,14 +14,13 @@ from distortium.bosses.tiger.tiger import Tiger
 from distortium.bosses.tiger.tiger_events import TigerEvent
 from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.bosses.tiger.whisperer import Whisperer, WhisperWave
-from distortium.entities.effects import MistEffect, RingEffect, ShockwaveEffect
 from distortium.entities.player import Player
 from distortium.entities.state_machine import State, StateMachine
-from distortium.world.base import World, WorldSystem
+from distortium.world.base import World
 
 
-class TigerFight(WorldSystem):
-    '''Director de la pelea del jefe 1 (三人成虎): fases, transición, regeneración, final y reinicio.
+class TigerFight(BossFight):
+    '''Director de la pelea del jefe 1 (三人成虎): fases, transición, regeneración y final.
 
     Es una máquina de estados de fases (patrón State):
 
@@ -31,21 +31,17 @@ class TigerFight(WorldSystem):
       si el tigre se llena -> ``RegrowPhase``.
     - ``RegrowPhase``: las figuras desaparecen, los pilares bajan y el tigre se levanta -> fase 1 (la
       transición se repite al volver a la mitad).
-    - ``VictoryPhase``: el tigre se deshace en niebla. Fin de la pelea.
-    - ``DefeatPhase``: el jugador murió: "cede a la niebla" y la pelea se reinicia (provisional).
+    - ``VictoryPhase``: el tigre se deshace en niebla. Fin de la pelea (``cleared`` cuando terminó).
 
-    El jugador es siempre el mismo objeto (la cámara lo sigue): al reiniciar solo reaparece. El tigre y
-    las figuras se crean de nuevo. ``fade`` (0..1) es la niebla que tapa la pantalla al morir: la dibuja
-    el HUD.
+    La arena puede estar en cualquier lugar del mundo: todo se ubica respecto de ``arena`` (bordes y
+    suelo) y de las posiciones absolutas de los pilares y del tigre. La crea ``BossEncounter`` al
+    encerrar al jugador (ver ``TigerArenaBuilder``). La muerte del jugador no es asunto de la pelea:
+    el jugador cede a la niebla y la escena reconstruye el nivel (``DeathPolicy``).
     '''
-
-    DEFEAT_TIME : float = 1.6
-    FADE_IN_TIME : float = 0.8
 
     world : World
     player : Player
     arena : ArenaBounds
-    player_spawn : Vector2
     tiger_spawn_x : float
     tiger_skeleton : Skeleton
     figure_skeleton : Skeleton
@@ -56,16 +52,14 @@ class TigerFight(WorldSystem):
     figures : list[Whisperer]
     events : set[TigerEvent]
     machine : StateMachine[TigerFight]
-    fade : float
-    attempts : int                  # cuántas veces se (re)empezó la pelea
-    elapsed : float                 # s desde el último (re)inicio
+    attempts : int                  # cuántos tigres se crearon en esta pelea
+    elapsed : float                 # s desde que empezó la pelea
 
     def __init__(
             self,
             world : World,
             player : Player,
             arena : ArenaBounds,
-            player_spawn : Vector2,
             tiger_spawn_x : float,
             tiger_skeleton : Skeleton,
             figure_skeleton : Skeleton,
@@ -76,7 +70,6 @@ class TigerFight(WorldSystem):
         self.world = world
         self.player = player
         self.arena = arena
-        self.player_spawn = Vector2(player_spawn)
         self.tiger_spawn_x = tiger_spawn_x
         self.tiger_skeleton = tiger_skeleton
         self.figure_skeleton = figure_skeleton
@@ -85,7 +78,6 @@ class TigerFight(WorldSystem):
         self.rng = rng if rng is not None else random.Random()
         self.figures = []
         self.events = set()
-        self.fade = 0.0
         self.attempts = 0
         self.elapsed = 0.0
         self.tiger = self._spawn_tiger()
@@ -108,7 +100,14 @@ class TigerFight(WorldSystem):
 
     @property
     def finished(self) -> bool:
+        '''Cayó la última voz (el tigre puede estar deshaciéndose todavía).'''
         return self.machine.is_in(VictoryPhase)
+
+    @property
+    @override
+    def cleared(self) -> bool:
+        '''El tigre terminó de deshacerse en niebla.'''
+        return self.finished and not self.tiger.alive
 
     # ------------------------------------------------------------------ simulación
 
@@ -116,36 +115,13 @@ class TigerFight(WorldSystem):
     def update(self, dt : float, world : World) -> None:
         self.world = world
         self.elapsed += dt
-        if not self.machine.is_in(DefeatPhase):
-            self.fade = max(0.0, self.fade - dt / self.FADE_IN_TIME)
         self.machine.update(dt)
-
-    def reset(self) -> None:
-        '''Reinicia la pelea: fuera tigre, figuras y efectos; pilares abajo; el jugador reaparece.'''
-        doomed = (Tiger, Whisperer, WhisperWave, RingEffect, MistEffect, ShockwaveEffect)
-        for entity in self.world.entities:
-            if isinstance(entity, doomed):
-                entity.kill()
-        self.figures = []
-        for pillar in self.pillars:
-            pillar.snap_down()
-        for mark in self.marks:
-            mark.visible = True
-            mark.agitation = 0.0
-        self.player.respawn(self.player_spawn, facing=1)
-        self.tiger = self._spawn_tiger()
-        self.elapsed = 0.0
-        self.machine.change(TigerPhase())
 
     def clear_waves(self) -> None:
         '''Los susurros en vuelo se deshacen (cuando callan las voces).'''
         for entity in self.world.entities:
             if isinstance(entity, WhisperWave):
                 entity.kill()
-
-    def player_dead(self) -> bool:
-        health = self.player.health
-        return health is not None and not health.alive
 
     def spawn_figures(self) -> None:
         '''Una figura en la cima de cada pilar, inclinada hacia el tigre, con los susurros escalonados.'''
@@ -171,22 +147,13 @@ class TigerFight(WorldSystem):
 
 
 class FightPhase(State[TigerFight]):
-    '''Base de las fases: todas (menos la derrota) pasan a ``DefeatPhase`` si el jugador muere.'''
+    '''Base de las fases: al entrar se olvidan los avisos del tigre de la fase anterior.'''
 
     NAME : str = "fase"
 
     @override
     def enter(self, owner : TigerFight, machine : StateMachine[TigerFight]) -> None:
         owner.events.clear()
-
-    @override
-    def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
-        if owner.player_dead():
-            return DefeatPhase()
-        return self.step(owner, machine, dt)
-
-    def step(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
-        return None
 
 
 class TigerPhase(FightPhase):
@@ -195,7 +162,7 @@ class TigerPhase(FightPhase):
     NAME = "tigre"
 
     @override
-    def step(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
+    def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
         health = owner.tiger.health
         assert health is not None
         threshold = health.maximum * T.PHASE_TWO_AT
@@ -220,7 +187,7 @@ class TransitionPhase(FightPhase):
         self.roar_time = None
 
     @override
-    def step(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
+    def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
         if self.roar_time is None and TigerEvent.ROARED in owner.events:
             self.roar_time = machine.time
             owner.spawn_figures()
@@ -240,7 +207,7 @@ class WhisperPhase(FightPhase):
     NAME = "susurros"
 
     @override
-    def step(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
+    def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
         voices = owner.voices
         if voices == 0 and all(not figure.alive or figure.dying for figure in owner.figures):
             return VictoryPhase()
@@ -269,7 +236,7 @@ class RegrowPhase(FightPhase):
         owner.tiger.rise()
 
     @override
-    def step(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
+    def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
         if all(pillar.is_down for pillar in owner.pillars) and TigerEvent.RISEN in owner.events:
             owner.figures = []
             for mark in owner.marks:
@@ -291,24 +258,4 @@ class VictoryPhase(FightPhase):
 
     @override
     def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
-        return None         # ya no se puede perder
-
-
-class DefeatPhase(State[TigerFight]):
-    '''El jugador murió: pierde el control, se desvanece ("cede a la niebla") y la pelea se reinicia.'''
-
-    NAME = "derrota"
-
-    @override
-    def enter(self, owner : TigerFight, machine : StateMachine[TigerFight]) -> None:
-        owner.player.controller.enabled = False
-
-    @override
-    def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
-        k = min(machine.time / owner.DEFEAT_TIME, 1.0)
-        owner.fade = k
-        if owner.player.visual is not None:
-            owner.player.visual.alpha = round(255 * (1 - k) / 15) * 15
-        if k >= 1.0:
-            owner.reset()       # cambia la fase a ``TigerPhase``
-        return None
+        return None         # el final: ``cleared`` cuando el tigre termina de deshacerse

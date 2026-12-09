@@ -8,7 +8,8 @@ from distortium.entities.appearance import Appearance
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import Team
-from distortium.entities.health import Health
+from distortium.entities.health import Health, HealthEvent
+from distortium.entities.mist_yield import MistYield
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryParams
@@ -36,7 +37,10 @@ class Player(Entity):
     y tras recibir daño parpadea mientras es invulnerable. El diapasón se dibuja como parte del
     esqueleto (``ProfessorRig.WEAPON``).
 
-    ``input_state`` es el que actualiza ``Game`` en cada paso fijo.
+    Muerte: al quedarse sin vida pierde el control y "cede a la niebla" (``mist_yield``); al terminar,
+    ``mist_yield`` avisa a sus suscriptores (el nivel emite ``PlayerDied``).
+
+    ``input_state`` es el que actualiza la escena de juego (``GameplayScene``) en cada paso fijo.
     '''
 
     DRAW_LAYER : int = 30
@@ -52,6 +56,7 @@ class Player(Entity):
     BLINK_ALPHA : int = 70          # opacidad en la mitad "apagada" del parpadeo
 
     controller : PlayerController
+    mist_yield : MistYield
     _blink : float
 
     def __init__(
@@ -79,6 +84,9 @@ class Player(Entity):
             health=Health(Config.PLAYER_MAX_HEALTH, Config.PLAYER_INVULNERABILITY),
             team=Team.PLAYER
         )
+        self.mist_yield = MistYield()
+        assert self.health is not None
+        self.health.subscribe(self._on_health)
 
     @property
     def parry(self) -> Parry:
@@ -93,6 +101,7 @@ class Player(Entity):
     def update(self, dt : float, world : World) -> None:
         super().update(dt, world)
         self._update_blink(dt)
+        self.mist_yield.update(dt, self, world)
 
     @override
     def deflects(self, attack : Attack) -> bool:
@@ -111,9 +120,16 @@ class Player(Entity):
         self.body.velocity = Vector2(0, 0)
         self.health.reset()
         self.controller.reset()
+        self.mist_yield.reset()
         self.alive = True
         if self.visual is not None:
             self.visual.alpha = 255
+
+    def _on_health(self, event : HealthEvent, amount : float) -> None:
+        '''Al morir: sin control (el cuerpo sigue cayendo y frenando) y empieza a ceder a la niebla.'''
+        if event == HealthEvent.DIED:
+            self.controller.enabled = False
+            self.mist_yield.start()
 
     def _update_blink(self, dt : float) -> None:
         '''Mientras es invulnerable tras un golpe, el profesor parpadea.'''

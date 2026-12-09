@@ -3,8 +3,12 @@ from pygame import Rect, Surface, Vector2
 
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
+from distortium.levels.boss_encounter import BossEncounter
+from distortium.levels.level_events import LevelEvents
 from distortium.levels.professor_appearance import ProfessorAppearance
+from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
+from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 from distortium.world.background.background_layer import BackgroundLayer
@@ -12,6 +16,7 @@ from distortium.world.background.base import Background
 from distortium.world.background.gradient_layer import GradientLayer
 from distortium.world.background.image_layer import ImageLayer
 from distortium.world.background.presence_layer import PresenceLayer
+from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
@@ -20,7 +25,14 @@ from distortium.world.ground.strip_layer import StripLayer
 
 
 class FloorOneLevel:
-    '''Escena de prueba del piso 1 en el mundo distorsionado: el pasillo que se repite.
+    '''Piso 1 del mundo distorsionado: el pasillo que se repite y, al final, la arena del tigre.
+
+    El jugador aparece a la izquierda y avanza; el extremo derecho del mapa es la arena del jefe 1
+    (``TigerArenaBuilder``, pegada a la derecha de ``GRID`` con el suelo continuo). Al cruzar su
+    entrada queda encerrado (``BossEncounter``): muro invisible detrás, la cámara limitada a la arena,
+    checkpoint, la sala se oscurece (``GloomLayer``), el techo L0 sube y aparecen el tigre y el HUD del jefe. Cuando el
+    tigre se deshace, el nivel emite ``LevelCompleted``. Si la sesión trae el checkpoint de la arena, el
+    jugador reaparece ahí y el encierro es inmediato.
 
     Prueba la dirección de arte de temp/contexto_gemini.md: capas de silueta teñidas con la paleta
     del piso, niebla entre capas, negro como estructura y tigres que solo se ven de lejos.
@@ -30,6 +42,9 @@ class FloorOneLevel:
       -> L3 pasillo en ola -> oscuridad que sube desde el suelo -> suelo L1 (tiles teñidos)
       -> jugador -> L0 primer plano negro (cuelga del techo, tapa al jugador).
 
+    Las barreras invisibles del borde están solo a la izquierda del todo y a la derecha del todo (al
+    final de la arena).
+
     Pendiente: L2 (muro cercano) y la viñeta todavía no existen.
     Las posiciones verticales están pensadas para la ventana actual de 800x600.
     '''
@@ -37,7 +52,8 @@ class FloorOneLevel:
     TILE_SIZE : int = 32
     SPAWN : tuple[int, int] = (192, 400)    # esquina de la hitbox del jugador: arranca en el aire y cae
 
-    # Mapa del suelo. # = piso (sólido), C = muro (sólido), = = tablón one-way, . = vacío
+    # Mapa del pasillo (la arena se pega a su derecha). # = piso (sólido), C = muro (sólido), = = tablón
+    # one-way, . = vacío. Los muros C solo van a la izquierda: con EDGE_WALLS se repiten al final de la arena
     GRID : list[str] = [
         "................................................................................",  # 0
         "................................................................................",  # 1
@@ -47,16 +63,16 @@ class FloorOneLevel:
         "................................................................................",  # 5
         "................................................................................",  # 6
         "................................................................................",  # 7
-        "CC............................................................................CC",  # 8
-        "CC............................................................................CC",  # 9
-        "CC..................................====......................................CC",  # 10
-        "CC............................................................................CC",  # 11
-        "CC.............................====........====.........................====..CC",  # 12
-        "CC............................................................................CC",  # 13
-        "CC.........................====...................====...............====.....CC",  # 14
-        "CC............................................................................CC",  # 15
-        "CC..............##.....====...........................====.......####.........CC",  # 16
-        "CC.............###...........................................######...........CC",  # 17
+        "CC..............................................................................",  # 8
+        "CC..............................................................................",  # 9
+        "CC..................................====........................................",  # 10
+        "CC..............................................................................",  # 11
+        "CC.............................====........====.........................====....",  # 12
+        "CC..............................................................................",  # 13
+        "CC.........................====...................====...............====.......",  # 14
+        "CC..............................................................................",  # 15
+        "CC..............##.....====...........................====.......####...........",  # 16
+        "CC.............###...........................................######.............",  # 17
         "################################################################################",  # 18
         "################################################################################",  # 19
     ]
@@ -87,6 +103,7 @@ class FloorOneLevel:
     WALL_PARALLAX : float = 0.7
     NEAR_HEIGHT : int = 240                 # alto en pantalla de la tira del primer plano (L0)
     NEAR_PARALLAX : Vector2 = Vector2(1.3, 1.0)     # > 1 en x: pasa más rápido que el jugador
+    CEILING_LIFT : int = 200                # px que sube L0 al encerrarse en la arena: no tapa la cima de los pilares
 
     # Arte
     FAR_STRIP : str = "layers/piso1/n1_l4_horizonte.png"
@@ -104,6 +121,8 @@ class FloorOneLevel:
         (2, 690, True),
         (5, 960, False),
         (3, 1180, True),
+        (4, 1460, True),            # sobre la arena
+        (2, 1760, False),
     ]
     # Suelo: una tira de imagen repetida (None: se dibujan los tiles de FLOOR_SHEET). Para probar otro
     # suelo basta cambiar el archivo; la colisión sale siempre de GRID.
@@ -115,41 +134,68 @@ class FloorOneLevel:
     FLOOR_SHEET : str = "tiles/hallway_floor.png"           # hojas de autotiling: 4x4 piezas por variante
     WALL_SHEET : str = "tiles/hallway_concrete.png"
     PLANKS_SHEET : str = "tiles/hallway_planks.png"
+    ARENA_SEED : int | None = None  # azar de la pelea (fijo: se repite igual, para pruebas)
 
     world : World
     player : Player
     bounds : Rect
+    events : LevelEvents
+    arena : TigerArena
+    encounter : BossEncounter
+    ceiling : SlidingLayer          # L0, lo que cuelga del techo
 
-    def __init__(self, assets : AssetManager, input_state : InputState) -> None:
+    def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
+        self.events = LevelEvents()
         grid = self._grid()
-        self.bounds = Rect(0, 0, len(grid[0]) * self.TILE_SIZE, len(grid) * self.TILE_SIZE)
+        ts = self.TILE_SIZE
+        self.bounds = Rect(0, 0, len(grid[0]) * ts, len(grid) * ts)
+        self.ceiling = self._build_foreground(assets)
+        self.arena = (TigerArenaBuilder(assets).at(len(self.GRID[0]) * ts, self._floor_row() * ts)
+                      .with_height(self.bounds.height).with_seed(self.ARENA_SEED)
+                      .with_gloom().with_ceiling(self.ceiling, self.CEILING_LIFT).build())
 
         # El suelo es la capa L1: los tiles se tiñen con el tono sombra y quedan como una masa oscura
         layers : list[TileLayer | StripLayer] = [
-            TileLayer(grid, self._build_tileset(assets), self.TILE_SIZE, tint=self.SHADOW),
-            *self._build_barriers(grid)
+            TileLayer(grid, self._build_tileset(assets), ts, tint=self.SHADOW),
+            *self._build_barriers(grid),
+            *self.arena.ground_layers,
         ]
         strip = self._build_ground_strip(assets)
         if strip is not None:
             layers.append(strip)
         ground = Ground(layers)
-        self.world = World(Background(self._build_background(assets)), ground,
-                           foreground=Background(self._build_foreground(assets)))
+        background = self._build_background(assets)
+        if self.arena.gloom is not None:
+            background.append(self.arena.gloom)     # al final del fondo: oscurece todo menos suelo y entidades
+        self.world = World(Background(background), ground, foreground=Background([self.ceiling]))
+        self.arena.populate(self.world)
 
-        self.player = Player(Vector2(self.SPAWN), ProfessorAppearance.load(assets), input_state)
+        spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
+        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
+        self.events.watch_player(self.player)
+
+        self.encounter = self.arena.encounter(self.player, self.events)
+        self.world.add_system(self.encounter)
 
     # ------------------------------------------------------------------ suelo
 
     def _grid(self) -> list[str]:
-        '''``GRID`` sin lo que las opciones apagan: los muros ``C`` de los bordes (``EDGE_WALLS``) y las
-        plataformas y bloques sueltos sobre el suelo corrido (``PLATFORMS``).'''
-        grid = list(self.GRID)
+        '''El mapa entero: ``GRID`` (el pasillo) con la arena pegada a su derecha (mismo suelo).
+
+        Del pasillo se quita lo que las opciones apagan: los muros ``C`` (``EDGE_WALLS``) y las plataformas
+        y bloques sueltos sobre el suelo corrido (``PLATFORMS``). Con ``EDGE_WALLS``, el muro de la
+        izquierda se repite al final de la arena.'''
+        hall = list(self.GRID)
         if not self.EDGE_WALLS:
-            grid = [row.replace("C", ".") for row in grid]
+            hall = [row.replace("C", ".") for row in hall]
+        floor = self._floor_row()
         if not self.PLATFORMS:
-            floor = self._floor_row()
-            grid = [row.replace("=", ".").replace("#", ".") if y < floor else row for y, row in enumerate(grid)]
+            hall = [row.replace("=", ".").replace("#", ".") if y < floor else row for y, row in enumerate(hall)]
+        arena = TigerArenaBuilder.grid(len(hall), floor)
+        grid = [left + right for left, right in zip(hall, arena)]
+        if self.EDGE_WALLS:
+            grid = [row[:-2] + "CC" if row.startswith("CC") else row for row in grid]
         return grid
 
     def _build_barriers(self, grid : list[str]) -> list[TileLayer]:
@@ -236,13 +282,12 @@ class FloorOneLevel:
         ]
         return layers
 
-    def _build_foreground(self, assets : AssetManager) -> list[BackgroundLayer]:
-        '''L0: lámparas, cables y una puerta colgando del techo, en negro puro delante del jugador.'''
+    def _build_foreground(self, assets : AssetManager) -> SlidingLayer:
+        '''L0: lámparas, cables y una puerta colgando del techo, en negro puro delante del jugador. Puede
+        subir (``SlidingLayer``): en la arena se corre hacia arriba para no tapar los pilares.'''
         near = self._scaled(assets.load_image(self.NEAR_STRIP), self.NEAR_HEIGHT)
-        return [
-            ImageLayer(near, parallax=self.NEAR_PARALLAX, offset=Vector2(0, 0),
-                       repeat_x=True, repeat_y=False, tint=self.BLACK),
-        ]
+        return SlidingLayer(ImageLayer(near, parallax=self.NEAR_PARALLAX, offset=Vector2(0, 0),
+                                       repeat_x=True, repeat_y=False, tint=self.BLACK))
 
     def _tigers(self, assets : AssetManager) -> list[BackgroundLayer]:
         '''Tigres en la niebla: parados en el horizonte, desaparecen cuando el jugador se acerca.'''
