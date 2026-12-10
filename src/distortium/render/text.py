@@ -42,6 +42,11 @@ class TextCache:
         self._fonts = {}
         self._images = OrderedDict()
 
+    @classmethod
+    def from_config(cls) -> TextCache:
+        '''Con la fuente de ``Config.UI_FONT`` (o la de pygame si no hay).'''
+        return cls(Config.ASSETS_DIR / Config.UI_FONT if Config.UI_FONT is not None else None)
+
     def image(self, text : str, size : int) -> Surface:
         '''La imagen (blanca, con alfa) de ``text`` a ``size`` px.'''
         key = (text, size)

@@ -56,7 +56,7 @@ def test_riposte_comes_out_right_after_the_recovery(assets, sounds):
     step(inp, player, world, pressed=[Action.ATTACK])
     assert player.controller.weapon.busy
     assert recoil_left > 0                          # el retroceso no bloquea el contragolpe
-    assert player.controller.weapon.bonus == Config.PARRY_BONUS_DAMAGE
+    assert player.controller.parry_bonus.amount == Config.PARRY_BONUS_DAMAGE
 
 
 def test_push_and_dash_cut_the_recoil(assets, sounds):

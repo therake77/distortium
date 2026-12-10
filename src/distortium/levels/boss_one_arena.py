@@ -12,6 +12,7 @@ from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
+from distortium.ui.hud import Hud
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
@@ -72,6 +73,7 @@ class BossOneArenaLevel:
 
     world : World
     player : Player
+    hud : Hud                       # vida, resonancia, Armonía, dash y, en la pelea, la barra del jefe
     bounds : Rect
     events : LevelEvents
     vfx : VfxLibrary
@@ -98,8 +100,10 @@ class BossOneArenaLevel:
         self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
         self.events.watch_player(self.player)
+        self.hud = Hud.for_player(self.player, assets)
+        self.world.hud.layers.append(self.hud)
 
-        self.encounter = self.arena.encounter(self.player, self.events)
+        self.encounter = self.arena.encounter(self.player, self.events, self.hud)
         self.world.add_system(self.encounter)
 
     @property

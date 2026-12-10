@@ -95,9 +95,11 @@ class Tiger(RiggedCreature):
         self._lock()
         self.machine.change(Dissolve())
 
+    @override
     def stun(self, duration : float) -> None:
         self.machine.change(Stunned(duration))
 
+    @override
     def stagger(self, duration : float) -> None:
         '''Un golpe fuerte de lejos (la onda afinada) lo aturde un instante, solo si está de pie peleando
         en el suelo (no en el aire, ni tendido, ni ya aturdido, ni en una transición).'''
@@ -149,7 +151,9 @@ class Tiger(RiggedCreature):
         self.strike.reset()
 
     def warn(self, parryable : bool) -> None:
-        '''El aviso de un ataque: un destello en el ojo, dorado si se puede rebatir y rojo si no.'''
+        '''El aviso de un ataque: un destello en el ojo, dorado si se puede rebatir y rojo si no. Avisa
+        también con un evento (``WARNED_PARRY`` o ``WARNED_DANGER``): el sonido lo pone ``TigerAudio``.'''
+        self.emit(TigerEvent.WARNED_PARRY if parryable else TigerEvent.WARNED_DANGER)
         if self.world is None:
             return
         color = T.GLINT_PARRY if parryable else T.GLINT_DANGER

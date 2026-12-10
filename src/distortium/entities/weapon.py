@@ -19,6 +19,7 @@ from distortium.shared.timer import Timer
 
 if TYPE_CHECKING:
     from distortium.entities.base import Entity
+    from distortium.entities.damage_modifier import DamageModifier
     from distortium.world.base import World
 
 
@@ -172,7 +173,9 @@ class TuningFork:
     Un toque durante otro ataque se ignora (no se encola). Al impactar suelta anillos de vibración del
     color de acento del piso (``impact_color``) y avisa a los suscriptores con un ``WeaponHit``.
 
-    ``empower`` deja el próximo golpe con daño extra (lo pide el parry: rebatir carga la estocada).
+    El daño de cada golpe pasa por ``modifiers`` (``DamageModifier``, patrón Strategy encadenado): primero
+    los que suman (el bonus del parry) y después los que multiplican (el diapasón afinado). El arma no
+    sabe de dónde vienen: el controlador los agrega con ``add_modifier``.
 
     El golpe se ve como una estela que aparece al entrar en ``ACTIVE``: recta para las estocadas
     (``StabTrail``) o un arco para los barridos (``SweepTrail``). El arma no se dibuja mientras ataca
@@ -188,7 +191,7 @@ class TuningFork:
     timer : Timer
     strike : Strike
     impact_color : Color
-    bonus : int                     # daño extra del próximo golpe que acierte
+    modifiers : list[DamageModifier]    # en orden de aplicación (``ModifierStage``)
     SWEEP_TRAIL_RADIUS : float = 0.85      # radio del arco respecto del alcance del área de golpe
 
     listeners : list[Callable[[WeaponHit], None]]
@@ -202,7 +205,7 @@ class TuningFork:
         self.timer = Timer(0.0)
         self.strike = Strike(Team.PLAYER, self._attack)
         self.impact_color = impact_color
-        self.bonus = 0
+        self.modifiers = []
         self.listeners = []
         self.trail = None
         self._owner = None
@@ -225,8 +228,17 @@ class TuningFork:
     def subscribe(self, listener : Callable[[WeaponHit], None]) -> None:
         self.listeners.append(listener)
 
-    def empower(self, bonus : int) -> None:
-        self.bonus = max(self.bonus, bonus)
+    def add_modifier(self, modifier : DamageModifier) -> None:
+        '''Suma un modificador de daño; quedan ordenados por etapa (los que suman antes que los que multiplican).'''
+        self.modifiers.append(modifier)
+        self.modifiers.sort(key=lambda m: m.STAGE)
+
+    def damage_of(self, move : WeaponMove) -> int:
+        '''El daño de ``move`` con todos los modificadores aplicados en orden.'''
+        damage = move.damage
+        for modifier in self.modifiers:
+            damage = modifier.apply(move, damage)
+        return damage
 
     def start(self, name : str = "thrust") -> bool:
         '''Empieza el ataque ``name`` si está libre. Devuelve si arrancó.'''
@@ -327,7 +339,7 @@ class TuningFork:
         return Attack(
             origin=owner.center if owner is not None else None,
             source=owner,
-            damage=move.damage + self.bonus,
+            damage=self.damage_of(move),
             knockback=Vector2(move.knockback, 0),
         )
 
@@ -336,7 +348,8 @@ class TuningFork:
         for target, result in self.strike.sweep(area, world):
             point = TuningFork._contact(area, target, TuningFork.axis(entity, move))
             if result.landed:
-                self.bonus = 0
+                for modifier in self.modifiers:
+                    modifier.landed()
                 for ring in RingEffect.impact(world.vfx, point, self.impact_color):
                     world.add(ring)
             elif result is HitResult.IGNORED:

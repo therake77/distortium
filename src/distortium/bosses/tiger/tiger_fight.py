@@ -12,6 +12,7 @@ from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.bosses.tiger.floor_mark import FloorMark
 from distortium.bosses.tiger.pillar import Pillar
 from distortium.bosses.tiger.tiger import Tiger
+from distortium.bosses.tiger.tiger_audio import TigerAudio
 from distortium.bosses.tiger.tiger_events import TigerEvent
 from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.bosses.tiger.whisperer import Whisperer, WhisperWave
@@ -115,6 +116,7 @@ class TigerFight(BossFight):
         return health.fraction if health is not None and self.tiger.alive else 0.0
 
     @property
+    @override
     def pending_fraction(self) -> float:
         '''La vida (0..1) que le devolverían las figuras vivas si la fase 2 terminara ahora (para el HUD).'''
         if not self.machine.is_in(WhisperPhase):
@@ -122,6 +124,7 @@ class TigerFight(BossFight):
         return self.voices * T.RESTORE_PER_VOICE
 
     @property
+    @override
     def timer_fraction(self) -> float:
         '''Cuánto queda de la fase 2 (1 al empezar, 0 al terminar); 0 fuera de ella.'''
         if not self.machine.is_in(WhisperPhase):
@@ -172,6 +175,7 @@ class TigerFight(BossFight):
         position = Vector2(self.tiger_spawn_x - size.x / 2, self.arena.floor_y - size.y)
         tiger = Tiger(position, self.tiger_skeleton, self.player, self.arena, self.rng)
         tiger.subscribe(self.events.add)
+        TigerAudio().bind(tiger)
         self.world.add(tiger)
         self.attempts += 1
         return tiger

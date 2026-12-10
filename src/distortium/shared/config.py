@@ -54,7 +54,7 @@ class Config:
     MAX_FRAME_TIME = 0.25    # tope de tiempo acumulado por frame, evita la "espiral de la muerte"
 
     # Movimiento del jugador (game feel)
-    PLAYER_RUN_SPEED = 240.0             # px/s
+    PLAYER_RUN_SPEED = 270.0             # px/s (combate-rápido: antes 240)
     PLAYER_GROUND_ACCEL = 3000.0         # px/s²: llega a velocidad máxima en ~0.08 s (casi instantáneo)
     PLAYER_AIR_ACCEL = 2000.0            # px/s²: control en el aire, un poco menos brusco
     PLAYER_JUMP_SPEED = 680.0            # px/s hacia arriba: con GRAVITY = 2000 salta ~115 px
@@ -72,7 +72,7 @@ class Config:
     PLAYER_DASH_TIME = 0.15              # s que dura: ~100 px, lo justo para salir del zarpazo del tigre
     PLAYER_DASH_COOLDOWN = 0.45          # s de espera desde que termina un dash hasta poder hacer otro
     PLAYER_AIR_DASHES = 1                # dashes por salto (se recuperan al tocar el suelo)
-    PLAYER_DASH_BUFFER = 0.25            # s que se recuerda un dash que no puede salir (cubre anticipación + daño del golpe más lento, 0,24 s)
+    PLAYER_DASH_BUFFER = 0.25            # s que se recuerda un dash que no puede salir (cubre anticipación + daño del golpe más lento, 0,19 s)
 
     # Parry (rebatir): durante la ventana, un ataque que llega se rebate; fallar deja al jugador expuesto
     PARRY_WINDOW = 0.26                  # s de ventana activa
@@ -84,12 +84,33 @@ class Config:
     PARRY_RECOIL_DISTANCE = 28.0         # px que el impacto de un golpe rebatido empuja al profesor hacia atrás
     PARRY_RECOIL_TIME = 0.12             # s en que recorre esa distancia, frenando (no bloquea el contragolpe)
     PARRY_SOUND = "sounds/parry.mp3"     # suena al rebatir (en assets/)
+    PARRY_HEAL = 1                       # vida que devuelve rebatir (``ParryRewards``)
     PARRY_SOUND_VOLUME = 0.5             # el archivo viene muy fuerte (pico al máximo)
 
     # Vida y daño del jugador
-    PLAYER_MAX_HEALTH = 5                # golpes que aguanta
+    PLAYER_MAX_HEALTH = 7                # golpes que aguanta (combate-rápido: antes 5)
     PLAYER_INVULNERABILITY = 1.0         # s invulnerable (parpadeando) después de recibir daño
     PLAYER_BLINK_PERIOD = 0.1            # s de cada parpadeo mientras es invulnerable
+    LOW_HEALTH_THRESHOLD = 2             # con esta vida o menos, los cuadros de vida del HUD laten en rojo
+    HURT_FLASH_TIME = 0.25               # s que se ve el borde rojo de la pantalla al recibir daño
+    HURT_FREEZE = 0.06                   # s que se congela el mundo al recibir daño
+    HURT_SHAKE = 0.3                     # temblor de cámara al recibir daño (trauma 0..1)
+
+    # Buffers de entrada (``ActionBuffer``): cuánto se recuerda cada acción apretada que todavía no pudo salir.
+    # Atacar usa ``WEAPON_BUFFER``, rebatir ``PARRY_BUFFER`` y el dash ``PLAYER_DASH_BUFFER``.
+    CHORD_BUFFER = 0.15                  # s que se recuerda el acorde apretado mientras no puede salir
+
+    # Armonía y acorde perfecto: la Armonía sube al golpear, rebatir y recibir daño; llena, el acorde
+    # (``Action.CHORD``) suelta una onda en círculo que golpea todo alrededor
+    HARMONY_MAX = 16
+    HARMONY_PER_HIT = 1                  # por golpe del diapasón que daña
+    HARMONY_PER_PARRY = 3                # por parry exitoso
+    HARMONY_PER_HURT = 2                 # por golpe recibido (perder también afina)
+    CHORD_DAMAGE = 6
+    CHORD_RADIUS = 220.0                 # px desde el centro del profesor
+    CHORD_STUN = 1.5                     # s que aturde a lo que daña
+    CHORD_SHIELD = 0.6                   # s de invulnerabilidad al lanzarlo (sin parpadeo: no es un golpe recibido)
+    TUNED_MELEE_MULTIPLIER = 2           # con el diapasón afinado, los golpes cuerpo a cuerpo hacen el doble
 
     # Diapasón (arma del jugador): estocada horizontal básica
     WEAPON_DAMAGE = 1
@@ -98,9 +119,9 @@ class Config:
     WEAPON_THRUST_REACH = 58.0           # px que la punta pasa del borde delantero de la hitbox (alcance de lanza)
     WEAPON_THRUST_WIDTH = 26             # alto del área de golpe
     WEAPON_THRUST_LINE = 15              # px desde el borde superior de la hitbox hasta la línea de la estocada (la mano)
-    WEAPON_THRUST_WINDUP = 0.06          # s antes de que la punta dañe
-    WEAPON_THRUST_ACTIVE = 0.10          # s en que daña
-    WEAPON_THRUST_RECOVERY = 0.20        # s hasta poder volver a atacar
+    WEAPON_THRUST_WINDUP = 0.048         # s antes de que la punta dañe
+    WEAPON_THRUST_ACTIVE = 0.08          # s en que daña
+    WEAPON_THRUST_RECOVERY = 0.16        # s hasta poder volver a atacar
     WEAPON_UP_REACH = 46.0               # estocada arriba: px que la punta pasa por encima de la cabeza
     WEAPON_DOWN_REACH = 28.0             # estocada abajo (en el aire): px que la punta pasa por debajo de los pies
     WEAPON_VERTICAL_WIDTH = 26           # ancho del área de las estocadas arriba y abajo
@@ -108,32 +129,33 @@ class Config:
     WEAPON_TRAIL_TIME = 0.10             # s que tarda en desvanecerse la estela de la estocada (el arma no se ve al atacar)
     WEAPON_TRAIL_DULL_LENGTH = 0.6       # largo de la estela de un golpe que suena opaco, respecto del alcance
     WEAPON_POGO_SPEED = 640.0            # px/s hacia arriba al rebotar con la estocada abajo
-    PARRY_BONUS_DAMAGE = 1               # daño extra de la estocada que sigue a un parry exitoso
+    PARRY_BONUS_DAMAGE = 1               # daño extra del golpe que sigue a un parry exitoso (``ParryBonus``)
 
     # Combo horizontal: barrido, contrabarrido, golpe descendente y estocada final. Con arriba o abajo
-    # el ataque es siempre la estocada (``WEAPON_THRUST_*``), sin combo.
+    # el ataque es siempre la estocada (``WEAPON_THRUST_*``), sin combo. Los tiempos de cada golpe
+    # (anticipación, daño, recuperación) son los de antes x0,8: el combo de combate-rápido, ~20 % más rápido.
     WEAPON_COMBO = ("sweep", "counter_sweep", "slam", "thrust")
     WEAPON_COMBO_WINDOW = 0.35           # s tras terminar un golpe del combo para seguir con el siguiente
     WEAPON_BUFFER = 0.3                  # s que se recuerda un ataque apretado mientras el anterior termina (cubre la recuperación del golpe descendente)
     WEAPON_SWEEP_REACH = 64.0            # barridos: px que el arco pasa del borde delantero de la hitbox
     WEAPON_SWEEP_LINE = 22               # centro de la franja de golpe, desde el borde superior de la hitbox
     WEAPON_SWEEP_WIDTH = 70              # alto de la franja: de encima de la cabeza a los pies
-    WEAPON_SWEEP_WINDUP = 0.07
-    WEAPON_SWEEP_ACTIVE = 0.09
-    WEAPON_SWEEP_RECOVERY = 0.16
+    WEAPON_SWEEP_WINDUP = 0.056
+    WEAPON_SWEEP_ACTIVE = 0.072
+    WEAPON_SWEEP_RECOVERY = 0.128
     WEAPON_SWEEP_FADE = 0.14             # s que tarda en apagarse el arco tras dibujarse
     WEAPON_SLAM_REACH = 60.0             # golpe descendente: de arriba de la cabeza al suelo, adelante
     WEAPON_SLAM_LINE = 20
     WEAPON_SLAM_WIDTH = 80
-    WEAPON_SLAM_WINDUP = 0.14            # más lento: el peso del asta
-    WEAPON_SLAM_ACTIVE = 0.10
-    WEAPON_SLAM_RECOVERY = 0.26
+    WEAPON_SLAM_WINDUP = 0.112           # más lento: el peso del asta
+    WEAPON_SLAM_ACTIVE = 0.08
+    WEAPON_SLAM_RECOVERY = 0.208
     WEAPON_SLAM_FADE = 0.22
     WEAPON_SLAM_SHAKE = 0.16             # temblor al dar contra el suelo (acierte o no)
     WEAPON_FINISH_REACH = 90.0           # estocada final: la de más alcance
-    WEAPON_FINISH_WINDUP = 0.08
-    WEAPON_FINISH_ACTIVE = 0.10
-    WEAPON_FINISH_RECOVERY = 0.26
+    WEAPON_FINISH_WINDUP = 0.064
+    WEAPON_FINISH_ACTIVE = 0.08
+    WEAPON_FINISH_RECOVERY = 0.208
     WEAPON_FINISH_DAMAGE = 2
     WEAPON_FINISH_LUNGE = 150.0          # px/s hacia adelante mientras daña (un paso de ~15 px)
 
@@ -179,8 +201,9 @@ class Config:
     MUSIC_DUCK_FACTOR = 0.35             # fracción del volumen mientras está bajada
 
     # Controles: cada acción acepta varias teclas y botones del mouse. Dos esquemas a la vez:
-    #   mouse + teclado: A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry, Shift izq. dash
-    #   solo teclado:    flechas mover y apuntar, Z saltar, X atacar, C parry, V dash
+    #   mouse + teclado: A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry, Shift izq. dash,
+    #                    E o clic del medio acorde perfecto
+    #   solo teclado:    flechas mover y apuntar, Z saltar, X atacar, C parry, V dash, B acorde perfecto
     # Arriba NO salta: así "arriba + atacar" es la estocada hacia arriba sin saltar.
     KEYS_LEFT = (pygame.K_LEFT, pygame.K_a)
     KEYS_RIGHT = (pygame.K_RIGHT, pygame.K_d)
@@ -190,12 +213,15 @@ class Config:
     KEYS_PARRY = (pygame.K_c,)
     KEYS_ATTACK = (pygame.K_x,)
     KEYS_DASH = (pygame.K_LSHIFT, pygame.K_v)
+    KEYS_CHORD = (pygame.K_e, pygame.K_b)
     # Menús: confirmar con Enter, Espacio o Z (o clic izquierdo sobre un botón); Esc vuelve (en el juego, pausa)
     KEYS_CONFIRM = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_z)
     KEYS_BACK = (pygame.K_ESCAPE,)
     # Botones del mouse: índices de pygame.mouse.get_pressed() (0 izquierdo, 1 medio, 2 derecho)
     MOUSE_LEFT = 0
+    MOUSE_MIDDLE = 1
     MOUSE_RIGHT = 2
     MOUSE_ATTACK = (MOUSE_LEFT,)
     MOUSE_PARRY = (MOUSE_RIGHT,)
+    MOUSE_CHORD = (MOUSE_MIDDLE,)
     MOUSE_CONFIRM = (MOUSE_LEFT,)

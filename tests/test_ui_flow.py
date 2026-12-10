@@ -10,6 +10,7 @@ import pygame
 import pytest
 from pygame import Vector2
 
+from distortium.bosses.tiger.tiger_tuning import TigerTuning
 from distortium.challenges.records import ChallengeRecords
 from distortium.entities.attack import Attack
 from distortium.game import Game
@@ -120,6 +121,7 @@ def test_challenge_won(driver):
     scene = driver.scene
     assert isinstance(driver.game.flow.session.mode, ChallengeMode)
     player = scene.level.player
+    player.health.locked = True                     # el tigre ataca rápido: solo cuenta el golpe de la prueba
     min_vy = 0.0
     for _ in range(60):
         driver.steps()
@@ -136,6 +138,7 @@ def test_challenge_won(driver):
     assert recorder is not None and recorder.started and recorder.fight is fight
 
     player.health.invulnerability.stop()
+    player.health.locked = False
     player.receive_hit(Attack(origin=Vector2(player.center.x + 50, player.center.y), damage=1))
     player.health.locked = True                     # el tigre ataca de verdad: el resto de los golpes no cuentan
     driver.steps(130)
@@ -156,7 +159,7 @@ def test_challenge_won(driver):
     assert abs(stats.time - time_before) < 0.1
     assert stats.damage_taken == 1 and stats.hits_taken == 1
     assert stats.parries == 1 and stats.dashes == 1
-    assert stats.damage_dealt >= 64 and stats.boss_remaining == 0.0
+    assert stats.damage_dealt >= TigerTuning.MAX_HEALTH and stats.boss_remaining == 0.0
     assert "tigre" in stats.phase_times
     assert result.update_info.best_time and result.update_info.least_damage
     data = driver.stored()

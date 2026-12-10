@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from pygame import Vector2
 
+from distortium.entities.harmony import HarmonyEvent
 from distortium.entities.parry import ParryEvent
 from distortium.vfx.particles.particle_tuning import BurstSpec, ParticleTuning
 
@@ -24,18 +25,24 @@ class CombatParticles:
 
     - un golpe del diapasón que daña -> ``ParticleTuning.HIT`` en el punto de impacto;
     - rebatir -> ``ParticleTuning.PARRY`` en las púas del diapasón (``tines``, lo da el ``Player``);
-    - la onda afinada -> ``ParticleTuning.WAVE`` donde golpeó el pomo, con el color del acento.
+    - la onda afinada -> ``ParticleTuning.WAVE`` donde golpeó el pomo, con el color del acento;
+    - el acorde perfecto (la Armonía se gasta) -> ``ParticleTuning.WAVE`` en dorado, desde el profesor
+      (``center``, lo da el ``Player``).
 
     Los eventos llegan cuando ocurren (un parry, durante el ``update`` del enemigo que atacó) y las ráfagas
     salen en el siguiente ``update``, que trae el mundo, igual que ``ParryFeedback``.
     '''
 
+    CHORD_TINT : tuple[int, int, int] = (242, 206, 116)     # el dorado del acorde perfecto
+
     tines : Callable[[], Vector2]
+    center : Callable[[], Vector2]
     accent : Color
     pending : list[tuple[BurstSpec, Callable[[], Vector2], Color | None]]
 
-    def __init__(self, tines : Callable[[], Vector2], accent : Color) -> None:
+    def __init__(self, tines : Callable[[], Vector2], accent : Color, center : Callable[[], Vector2] | None = None) -> None:
         self.tines = tines
+        self.center = center if center is not None else tines
         self.accent = accent
         self.pending = []
 
@@ -45,6 +52,7 @@ class CombatParticles:
         controller.weapon.subscribe(self._on_hit)
         controller.parry.subscribe(self._on_parry)
         controller.charge.subscribe(self._on_wave)
+        controller.harmony.subscribe(self._on_harmony)
 
     def update(self, world : World) -> None:
         bursts, self.pending = self.pending, []
@@ -62,6 +70,10 @@ class CombatParticles:
     def _on_parry(self, event : ParryEvent) -> None:
         if event == ParryEvent.SUCCEEDED:
             self.pending.append((ParticleTuning.PARRY, self.tines, None))
+
+    def _on_harmony(self, event : HarmonyEvent) -> None:
+        if event == HarmonyEvent.SPENT:
+            self.pending.append((ParticleTuning.WAVE, self.center, self.CHORD_TINT))
 
     def _on_wave(self, fired : WaveFired) -> None:
         if fired.tuned:

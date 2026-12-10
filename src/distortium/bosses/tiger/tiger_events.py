@@ -7,3 +7,5 @@ class TigerEvent(StrEnum):
     DOWN = "down"               # quedó tendido después de rugir: pueden activarse los pilares
     RISEN = "risen"             # terminó de levantarse: vuelve la fase 1
     DISSOLVED = "dissolved"     # terminó de deshacerse en niebla
+    WARNED_PARRY = "warned_parry"       # destelló dorado: el golpe que viene se puede rebatir
+    WARNED_DANGER = "warned_danger"     # destelló rojo: el golpe que viene hay que esquivarlo

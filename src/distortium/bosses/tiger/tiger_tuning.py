@@ -2,14 +2,17 @@ class TigerTuning:
     '''Números de balance del jefe 1 (三人成虎), todos juntos para ajustarlos sin buscar en el código.
 
     Tiempos en segundos, distancias en píxeles del mundo, velocidades en px/s. Duración objetivo de
-    la pelea: 60-90 s (temp/jefes.md, Alcance). Con estos valores la fase 1 pide 32 de daño (~24
-    estocadas: cada tercer golpe encadenado suma la onda de la resonancia) y en la fase 2 el tigre tarda
-    WHISPER_TIME s para acabar con las tres figuras: ~6 s por pilar. Un bot que juega solo gana en ~50-65 s;
-    una persona, más cauta, debería tardar 60-90 s.
+    la pelea: 60-90 s (temp/jefes.md, Alcance).
+
+    Ritmo de combate-rápido (a prueba): menos vida (40), acecho más corto y anticipaciones ~20 % más
+    rápidas, igual que la transición; las figuras aguantan 2 golpes. La hitbox sigue siendo la de main
+    (``BODY_SIZE`` 210 de ancho): la de la rama (136) estaba medida para su arte nuevo del tigre, que no
+    se usa. Con el aviso del ojo (``GLINT_LEAD``) casi tan largo como la anticipación del zarpazo, el
+    destello sale apenas el tigre empieza a alzarse.
     '''
 
     # ------------------------------------------------------------------ tigre: vida
-    MAX_HEALTH : int = 64
+    MAX_HEALTH : int = 40                   # combate-rápido (antes 64)
     PHASE_TWO_AT : float = 0.5              # fracción de vida en la que cae y empieza la transición
     HURT_FLICKER : float = 0.18             # s que parpadea (se deshace) al recibir un golpe
 
@@ -18,11 +21,11 @@ class TigerTuning:
     BODY_SIZE : tuple[int, int] = (210, 140)   # hitbox de física y de daño (de pie)
     LYING_HURTBOX_HEIGHT : int = 70
     WALK_SPEED : float = 120.0
-    STALK_TIME : tuple[float, float] = (0.55, 1.1)  # pausa (acechando) entre ataques, al azar en el rango
+    STALK_TIME : tuple[float, float] = (0.35, 0.7)  # pausa (acechando) entre ataques, al azar en el rango (antes 0,55-1,1)
 
     # ------------------------------------------------------------------ ataque: zarpazo
     SWIPE_RANGE : float = 200.0             # distancia horizontal entre centros para elegir el zarpazo
-    SWIPE_WINDUP : float = 0.55             # anticipación: se alza con la garra arriba y la boca abierta
+    SWIPE_WINDUP : float = 0.45             # anticipación: se alza con la garra arriba y la boca abierta (antes 0,55)
     SWIPE_ACTIVE : float = 0.14
     SWIPE_RECOVER : float = 0.7             # ventana para castigar
     SWIPE_REACH : tuple[int, int] = (155, 130)   # hitbox delante del tigre (ancho, alto); 60 px se meten en el cuerpo
@@ -31,7 +34,7 @@ class TigerTuning:
 
     # ------------------------------------------------------------------ ataque: embestida
     CHARGE_MIN_DISTANCE : float = 380.0     # más lejos que esto, prefiere embestir
-    CHARGE_WINDUP : float = 0.75            # se agacha, cola arriba, temblando
+    CHARGE_WINDUP : float = 0.6             # se agacha, cola arriba, temblando (antes 0,75)
     CHARGE_SPEED : float = 640.0
     CHARGE_MAX_TIME : float = 1.8
     CHARGE_OVERSHOOT : float = 260.0        # sigue de largo esta distancia después de pasar al jugador
@@ -42,7 +45,7 @@ class TigerTuning:
     CHARGE_KNOCKBACK : tuple[float, float] = (520.0, 360.0)
 
     # ------------------------------------------------------------------ ataque: salto
-    POUNCE_WINDUP : float = 0.6
+    POUNCE_WINDUP : float = 0.48            # antes 0,6
     POUNCE_JUMP_SPEED : float = 950.0       # velocidad vertical al despegar
     POUNCE_RECOVER : float = 0.6
     POUNCE_DAMAGE : int = 1
@@ -63,14 +66,14 @@ class TigerTuning:
 
     # ------------------------------------------------------------------ transición
     RETREAT_JUMP_SPEED : float = 800.0      # salto al centro de la arena al llegar a la mitad
-    COLLAPSE_TIME : float = 1.1
-    ROAR_DELAY : float = 0.35
-    ROAR_TIME : float = 1.4                 # mientras dura, empuja al jugador hacia el borde
+    COLLAPSE_TIME : float = 0.77            # antes 1,1
+    ROAR_DELAY : float = 0.25               # antes 0,35
+    ROAR_TIME : float = 0.98                # mientras dura, empuja al jugador hacia el borde (antes 1,4)
     ROAR_PUSH_SPEED : float = 720.0
     ROAR_WAVE_SPEED : float = 1300.0         # velocidad del frente de la onda: empuja al jugador cuando lo alcanza
-    PILLAR_RISE_DELAY : float = 0.6         # desde el inicio del rugido
-    PILLAR_RISE_TIME : float = 1.8
-    PILLAR_STAGGER : float = 0.35           # cada pilar empieza un poco después del anterior
+    PILLAR_RISE_DELAY : float = 0.42        # desde el inicio del rugido (antes 0,6)
+    PILLAR_RISE_TIME : float = 1.26         # antes 1,8
+    PILLAR_STAGGER : float = 0.25           # cada pilar empieza un poco después del anterior (antes 0,35)
 
     # ------------------------------------------------------------------ fase 2
     # El tigre queda rendido e inerte (no ataca). La fase dura WHISPER_TIME s; al terminar, cada figura que
@@ -80,7 +83,7 @@ class TigerTuning:
     RESTORE_PER_VOICE : float = 1 / 6
 
     # ------------------------------------------------------------------ figuras que susurran
-    FIGURE_HEALTH : int = 3
+    FIGURE_HEALTH : int = 2                 # golpes que aguanta cada figura (antes 3)
     FIGURE_REST_HEIGHT : float = 68.0       # alto de la figura erguida (pose de reposo); agachada mide ~50, algo menos que el profesor (~58)
     FIGURE_BODY : tuple[int, int] = (34, 46)
     WAVE_INTERVAL : float = 4.5             # s entre susurros de una misma figura

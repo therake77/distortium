@@ -12,7 +12,7 @@ from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.bosses.tiger.whisperer_clips import WhispererClips as C
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
-from distortium.entities.combat import HitResult, Strike, Team
+from distortium.entities.combat import HitResult, Strike, Team, WaveReaction
 from distortium.entities.effects import FlareEffect, RingEffect
 from distortium.entities.health import Health, HealthEvent
 from distortium.physics.body import Body
@@ -149,8 +149,8 @@ class WhisperWave(Entity):
     '''Un susurro: onda lenta y visible que viaja hacia donde estaba el jugador al soltarla.
 
     No daña (``WAVE_DAMAGE`` 0 por defecto): empuja, y puede tirar al jugador del pilar. Se puede
-    rebatir con el parry (el diapasón "corta" el susurro) y la onda sonora del diapasón la deshace
-    (``dispel``). Como los ataques del tigre que se rebaten, avisa con un destello dorado ``GLINT_LEAD``
+    rebatir con el parry (el diapasón "corta" el susurro) y las ondas del diapasón (la onda sonora, el
+    acorde perfecto) la deshacen (``react_to_wave``). Como los ataques del tigre que se rebaten, avisa con un destello dorado ``GLINT_LEAD``
     s antes de alcanzar al jugador (calculado con la distancia y su velocidad). Se deshace al tocar al jugador o al
     agotar su vida. Se dibuja con los cuadros de arcos concéntricos de la ``VfxLibrary``
     (``assets/vfx/susurro.png``), girados hacia donde va y teñidos con ``COLOR``.
@@ -233,9 +233,11 @@ class WhisperWave(Entity):
         world.add(FlareEffect(world.vfx, lambda: Vector2(self.position), T.GLINT_SIZE * 0.6, T.GLINT_TIME,
                               T.GLINT_PARRY))
 
-    def dispel(self, world : World) -> None:
-        '''La onda sonora del diapasón la alcanzó: dos ondas que se encuentran se cancelan.'''
+    @override
+    def react_to_wave(self, attack : Attack, world : World) -> WaveReaction:
+        '''Una onda del diapasón la alcanzó: dos ondas que se encuentran se cancelan.'''
         self._burst(world)
+        return WaveReaction.CANCELED
 
     def _burst(self, world : World) -> None:
         world.add(RingEffect(world.vfx, Vector2(self.position), 6, 30, 0.3, self.COLOR, width=2, frames=6))

@@ -11,11 +11,13 @@ from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import Team
 from distortium.entities.health import Health, HealthEvent
+from distortium.entities.hurt_feedback import HurtFeedback
 from distortium.entities.mist_yield import MistYield
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryParams
 from distortium.entities.parry_feedback import ParryFeedback
+from distortium.entities.parry_rewards import ParryRewards
 from distortium.entities.player_controller import PlayerController
 from distortium.entities.skeleton_visual import SkeletonVisual
 from distortium.entities.visual import StateResolver
@@ -47,9 +49,13 @@ class Player(Entity):
     suma los brillos, el destello y la cámara lenta (``ParryFeedback``). El impacto de lo rebatido lo hace
     retroceder un poco (``PlayerController.recoil``).
 
+    Recompensas y golpes recibidos: ``rewards`` (``ParryRewards``) cura y carga el próximo golpe al
+    rebatir; ``hurt_feedback`` (``HurtFeedback``) congela, sacude y enciende el borde rojo al recibir daño.
+    La Armonía del controlador también escucha la vida (perder afina).
+
     Sonido y partículas: ``audio`` (``CombatAudio``, con los efectos de ``sounds``) y ``particles``
-    (``CombatParticles``) escuchan los eventos del parry, el arma, la onda, la vida y el movimiento; el
-    jugador solo los conecta al crearse.
+    (``CombatParticles``) escuchan los eventos del parry, el arma, la onda, la Armonía, la vida y el
+    movimiento; el jugador solo los conecta al crearse.
 
     Muerte: al quedarse sin vida pierde el control y "cede a la niebla" (``mist_yield``); al terminar,
     ``mist_yield`` avisa a sus suscriptores (el nivel emite ``PlayerDied``).
@@ -83,6 +89,8 @@ class Player(Entity):
     guard_part : str | None         # la misma arma en la mano (solo se ve al rebatir)
     guard_ends : tuple[tuple[float, float], tuple[float, float]] | None
     parry_feedback : ParryFeedback
+    rewards : ParryRewards
+    hurt_feedback : HurtFeedback
     audio : CombatAudio
     particles : CombatParticles
     _blink : float
@@ -118,14 +126,17 @@ class Player(Entity):
         )
         self.mist_yield = MistYield()
         self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color)
+        assert self.health is not None
+        self.rewards = ParryRewards(self.parry, self.controller.parry_bonus, self.health)
+        self.hurt_feedback = HurtFeedback(self.health)
+        self.controller.harmony.watch(self.health)
         self.audio = CombatAudio(sounds)
         self.audio.bind(self)
-        self.particles = CombatParticles(self.fork_tip, self.weapon.impact_color)
+        self.particles = CombatParticles(self.fork_tip, self.weapon.impact_color, lambda: Vector2(self.center))
         self.particles.bind(self)
         self.controller.charge.fork = self.spear
         self.controller.charge.tip = self.fork_tip
         self._update_weapon_visibility()
-        assert self.health is not None
         self.health.subscribe(self._on_health)
 
     @property
@@ -142,6 +153,7 @@ class Player(Entity):
         super().update(dt, world)
         self._update_weapon_visibility()
         self.parry_feedback.update(world)
+        self.hurt_feedback.update(dt, world)
         self.particles.update(world)
         self._update_blink(dt)
         self.mist_yield.update(dt, self, world)
@@ -168,6 +180,7 @@ class Player(Entity):
         self.health.reset()
         self.controller.reset()
         self.parry_feedback.reset()
+        self.hurt_feedback.reset()
         self.particles.reset()
         self.mist_yield.reset()
         self.alive = True
