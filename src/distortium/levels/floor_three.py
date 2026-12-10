@@ -21,6 +21,7 @@ from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 from distortium.ui.hud import Hud
 from distortium.ui.hud_sprites import HudSprites
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.backdrops import ProceduralBackdrop, ProceduralTiles
 from distortium.world.background.sliding_layer import SlidingLayer
@@ -96,6 +97,7 @@ class FloorThreeLevel:
             gate,
         ]
         self.world = World(background, Ground(layers), foreground=foreground, vfx=self.vfx)
+        foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 3))
 
         self.frog_skeleton = Skeleton.load(FrogRig.spec(), assets, FrogTuning.HEIGHT)
         raw_tongue = assets.load_image(self.TONGUE_SPRITE_PATH)
