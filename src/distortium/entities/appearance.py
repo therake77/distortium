@@ -30,8 +30,17 @@ class Appearance(ABC):
 
     @property
     def weapon_part(self) -> str | None:
-        '''Nombre de la pieza que dibuja el arma, para esconderla mientras se ataca (``None``: no hay pieza
-        propia del arma; por ejemplo, una hoja de frames donde el arma va dentro del dibujo).'''
+        '''Nombre de la pieza que dibuja el arma a la espalda (``None`` si no tiene).'''
+        return None
+
+    @property
+    def weapon_hand_part(self) -> str | None:
+        '''Nombre de la pieza que dibuja el arma en la mano (``None`` si no tiene).'''
+        return None
+
+    @property
+    def weapon_glow_part(self) -> str | None:
+        '''Nombre de la pieza que dibuja el brillo del arma afinada (``None`` si no tiene).'''
         return None
 
     @abstractmethod
@@ -75,6 +84,8 @@ class SkeletonAppearance(Appearance):
     assets : AssetManager
     height_ratio : float
     weapon : str | None
+    weapon_hand : str | None
+    weapon_glow : str | None
 
     def __init__(
             self,
@@ -82,18 +93,32 @@ class SkeletonAppearance(Appearance):
             clips : dict[str, AnimationClip],
             assets : AssetManager,
             height_ratio : float = 1.0,
-            weapon : str | None = None
+            weapon : str | None = None,
+            weapon_hand : str | None = None,
+            weapon_glow : str | None = None
         ) -> None:
         self.rig = rig
         self.clips = clips
         self.assets = assets
         self.height_ratio = height_ratio
         self.weapon = weapon
+        self.weapon_hand = weapon_hand
+        self.weapon_glow = weapon_glow
 
     @property
     @override
     def weapon_part(self) -> str | None:
         return self.weapon
+
+    @property
+    @override
+    def weapon_hand_part(self) -> str | None:
+        return self.weapon_hand
+
+    @property
+    @override
+    def weapon_glow_part(self) -> str | None:
+        return self.weapon_glow
 
     @property
     @override

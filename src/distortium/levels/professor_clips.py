@@ -1,251 +1,373 @@
+from __future__ import annotations
+
 from distortium.animation.clip import AnimationClip, Keyframe
-from distortium.animation.pose import Pose
+from distortium.animation.pose_library import PoseLibrary
 from distortium.entities.movement_state import MovementState
 from distortium.levels.professor_rig import ProfessorRig as R
 from distortium.shared.config import Config
 
 
 class ProfessorClips:
-    '''Animaciones del profesor: un clip por cada estado visual del ``Player``.
+    '''Animaciones del profesor adaptadas al rig de 15 huesos mediante ``PoseLibrary``.'''
 
-    Cada pose son ángulos en grados por hueso (ver nombres en ``ProfessorRig``) sumados al reposo
-    (de pie, brazos y piernas rectos). Con el personaje mirando a la derecha:
+    IDLE_PERIOD : float = 3.2
+    RUN_PERIOD : float = 0.56
+    PARRY_HIT : float = 0.05
+    PARRY_HOLD : float = 0.18
+    PARRY_END : float = 0.58
 
-    - brazo, antebrazo, muslo, pierna, faldón (cuelgan): positivo = hacia adelante.
-      Codo: antebrazo positivo = se dobla bien. Rodilla: pierna NEGATIVO = se dobla bien.
-    - torso, cabeza (suben desde su pivote): positivo = hacia atrás; negativo = se inclina adelante.
-
-    ``grounded`` 1 apoya las suelas en la base de la hitbox (en el suelo); 0 deja el cuerpo donde lo
-    pone la pose (en el aire, con las piernas recogidas los pies suben).
-
-    Para retocar una animación se cambian estos números; los tiempos están en segundos.
-    '''
-
-    # Postura base de pie: un poco encorvado, brazos apenas adelante, piernas levemente abiertas
-    STAND : dict[str, float] = {
-        R.TORSO: -2, R.HEAD: -2,
-        R.ARM_NEAR: 4, R.FOREARM_NEAR: 8, R.ARM_FAR: 12, R.FOREARM_FAR: 10,
-        R.THIGH_NEAR: 5, R.SHIN_NEAR: -2, R.THIGH_FAR: -5, R.SHIN_FAR: -1,
-        R.SKIRT: 1,
-    }
-    IDLE_PERIOD : float = 3.2           # una respiración
-    RUN_PERIOD : float = 0.56           # dos pasos (con PLAYER_RUN_SPEED = 240 px/s, ~67 px por paso)
-    PARRY_HIT : float = 0.05            # s hasta la pose de rebatir (bien dentro de PARRY_WINDOW)
-    PARRY_HOLD : float = 0.18           # s que se sostiene (= PARRY_WINDOW)
-    PARRY_END : float = 0.58            # s hasta volver a la guardia (= ventana + recuperación por fallo)
+    @classmethod
+    def library(cls) -> PoseLibrary:
+        return PoseLibrary(R.pack())
 
     @classmethod
     def all(cls) -> dict[str, AnimationClip]:
-        clips = [cls.idle(), cls.run(), cls.jump(), cls.fall(), cls.wall_slide(), cls.parry(), cls.attack(),
-                 cls.attack_up(), cls.attack_down(), cls.hurt()]
+        lib = cls.library()
+        clips = [
+            cls.idle(lib),
+            cls.run(lib),
+            cls.jump(lib),
+            cls.fall(lib),
+            cls.wall_slide(lib),
+            cls.parry(lib),
+            cls.attack(lib),
+            cls.attack_up(lib),
+            cls.attack_down(lib),
+            cls.hurt(lib),
+            cls.combo_1(lib),
+            cls.combo_2(lib),
+            cls.combo_3(lib),
+            cls.combo_4(lib),
+            cls.carga_onda(lib),
+        ]
         return {clip.name: clip for clip in clips}
 
     @classmethod
-    def _pose(
-            cls,
-            grounded : float = 1.0,
-            offset : tuple[float, float] = (0.0, 0.0),
-            **angles : float
-        ) -> Pose:
-        '''La postura base con algunos ángulos cambiados. Las claves son los nombres de los huesos.'''
-        return Pose({**cls.STAND, **angles}, offset, grounded)
-
-    # ------------------------------------------------------------------ en el suelo
+    def idle(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        exhale = poses.pose("idle")
+        inhale = exhale.with_angles(**{
+            R.TORSO: 1.0,
+            R.HEAD: -1.0,
+            R.ARM_NEAR: 11.0,
+            R.FOREARM_NEAR: -12.0,
+            R.ARM_FAR: 21.0,
+            R.THIGH_NEAR: 10.0,
+            R.SHIN_NEAR: -7.0,
+            R.SKIRT: 5.0,
+        })
+        return AnimationClip(
+            MovementState.IDLE,
+            [Keyframe(0.0, exhale), Keyframe(cls.IDLE_PERIOD / 2, inhale)],
+            cls.IDLE_PERIOD,
+            loop=True,
+            blend_in=0.15,
+        )
 
     @classmethod
-    def idle(cls) -> AnimationClip:
-        '''Respiración: el torso se endereza al inhalar y los brazos acompañan; las rodillas apenas ceden.'''
-        exhale = cls._pose()
-        inhale = cls._pose(**{R.TORSO: 1, R.HEAD: -4, R.ARM_NEAR: 2, R.ARM_FAR: 10, R.FOREARM_NEAR: 10,
-                              R.THIGH_NEAR: 7, R.SHIN_NEAR: -5, R.THIGH_FAR: -3, R.SHIN_FAR: -4})
-        half = cls.IDLE_PERIOD / 2
-        return AnimationClip(MovementState.IDLE, [Keyframe(0.0, exhale), Keyframe(half, inhale)],
-                             cls.IDLE_PERIOD, loop=True, blend_in=0.15)
-
-    @classmethod
-    def run(cls) -> AnimationClip:
-        '''Ciclo de carrera: contacto, paso, contacto con la otra pierna, paso. Brazos opuestos a las
-        piernas, codos doblados, el torso inclinado hacia adelante y el faldón que se balancea atrás.'''
-        contact_near = cls._pose(**{
-            R.TORSO: -10, R.HEAD: 8,
-            R.THIGH_NEAR: 24, R.SHIN_NEAR: -10, R.THIGH_FAR: -34, R.SHIN_FAR: -30,
-            R.ARM_NEAR: -32, R.FOREARM_NEAR: 70, R.ARM_FAR: 38, R.FOREARM_FAR: 75,
-            R.SKIRT: -4,
+    def run(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        contact_a = poses.pose("correr_a")
+        passing_a = contact_a.with_angles(**{
+            R.TORSO: -14.0,
+            R.THIGH_NEAR: -8.0,
+            R.SHIN_NEAR: -14.0,
+            R.THIGH_FAR: 10.0,
+            R.SHIN_FAR: -78.0,
+            R.ARM_NEAR: 14.0,
+            R.FOREARM_NEAR: 46.0,
+            R.ARM_FAR: 16.0,
+            R.FOREARM_FAR: 44.0,
+            R.SKIRT: -24.0,
         })
-        passing_near = cls._pose(**{
-            R.TORSO: -12, R.HEAD: 8,
-            R.THIGH_NEAR: -10, R.SHIN_NEAR: -12, R.THIGH_FAR: 6, R.SHIN_FAR: -85,
-            R.ARM_NEAR: 2, R.FOREARM_NEAR: 80, R.ARM_FAR: 4, R.FOREARM_FAR: 80,
-            R.SKIRT: -11,
-        })
-        contact_far = cls._pose(**{
-            R.TORSO: -10, R.HEAD: 8,
-            R.THIGH_FAR: 24, R.SHIN_FAR: -10, R.THIGH_NEAR: -34, R.SHIN_NEAR: -30,
-            R.ARM_FAR: -32, R.FOREARM_FAR: 70, R.ARM_NEAR: 38, R.FOREARM_NEAR: 75,
-            R.SKIRT: -4,
-        })
-        passing_far = cls._pose(**{
-            R.TORSO: -12, R.HEAD: 8,
-            R.THIGH_FAR: -10, R.SHIN_FAR: -12, R.THIGH_NEAR: 6, R.SHIN_NEAR: -85,
-            R.ARM_FAR: 2, R.FOREARM_FAR: 80, R.ARM_NEAR: 4, R.FOREARM_NEAR: 80,
-            R.SKIRT: -11,
+        contact_b = poses.pose("correr_b")
+        passing_b = contact_b.with_angles(**{
+            R.TORSO: -14.0,
+            R.THIGH_FAR: -8.0,
+            R.SHIN_FAR: -14.0,
+            R.THIGH_NEAR: 10.0,
+            R.SHIN_NEAR: -78.0,
+            R.ARM_FAR: 14.0,
+            R.FOREARM_FAR: 46.0,
+            R.ARM_NEAR: 16.0,
+            R.FOREARM_NEAR: 44.0,
+            R.SKIRT: -26.0,
         })
         quarter = cls.RUN_PERIOD / 4
-        return AnimationClip(MovementState.RUN, [
-            Keyframe(0.0, contact_near),
-            Keyframe(quarter, passing_near),
-            Keyframe(2 * quarter, contact_far),
-            Keyframe(3 * quarter, passing_far),
-        ], cls.RUN_PERIOD, loop=True, blend_in=0.08)
+        return AnimationClip(
+            MovementState.RUN,
+            [
+                Keyframe(0.0, contact_a),
+                Keyframe(quarter, passing_a),
+                Keyframe(2 * quarter, contact_b),
+                Keyframe(3 * quarter, passing_b),
+            ],
+            cls.RUN_PERIOD,
+            loop=True,
+            blend_in=0.08,
+        )
 
     @classmethod
-    def parry(cls) -> AnimationClip:
-        '''Rebatir: el brazo cercano sale hacia adelante y arriba, el cuerpo se
-        afirma; se sostiene mientras dura la ventana y después baja despacio (la recuperación).'''
-        guard = cls._pose(**{R.TORSO: -4, R.ARM_NEAR: 20, R.FOREARM_NEAR: 40})
-        strike = cls._pose(**{
-            R.TORSO: -8, R.HEAD: 2,
-            R.ARM_NEAR: 96, R.FOREARM_NEAR: 46, R.ARM_FAR: -26, R.FOREARM_FAR: 40,
-            R.THIGH_NEAR: 28, R.SHIN_NEAR: -28, R.THIGH_FAR: -18, R.SHIN_FAR: 0,
-            R.SKIRT: 8,
+    def jump(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        rising = poses.pose("salto", grounded=0.0)
+        takeoff = rising.with_angles(**{
+            R.TORSO: -8.0,
+            R.THIGH_NEAR: 28.0,
+            R.SHIN_NEAR: -44.0,
+            R.ARM_NEAR: 58.0,
+            R.SKIRT: -8.0,
         })
-        held = strike.with_angles(**{R.ARM_NEAR: 90, R.FOREARM_NEAR: 50, R.SKIRT: 4})
-        return AnimationClip(MovementState.PARRY, [
-            Keyframe(0.0, guard),
-            Keyframe(cls.PARRY_HIT, strike),
-            Keyframe(cls.PARRY_HOLD, held),
-            Keyframe(cls.PARRY_END, cls._pose()),
-        ], cls.PARRY_END, loop=False, blend_in=0.04)
+        crest = rising.with_angles(**{R.SKIRT: -18.0})
+        return AnimationClip(
+            MovementState.JUMP,
+            [Keyframe(0.0, takeoff), Keyframe(0.14, rising), Keyframe(0.22, crest)],
+            0.22,
+            loop=False,
+            blend_in=0.06,
+        )
 
     @classmethod
-    def attack(cls) -> AnimationClip:
-        '''Estocada: recoge el brazo cercano (anticipación) y lo dispara recto hacia adelante a
-        la altura del pecho, con el cuerpo en estocada (pierna cercana adelante, lejana atrás). Los tiempos
-        son los de ``Config.WEAPON_THRUST_*``, así el brazo sale cuando el golpe empieza a dañar. El arma no se dibuja al atacar: se ve su estela (``StabTrail``).'''
+    def fall(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        base = poses.pose("caida", grounded=0.0)
+        flutter = base.with_angles(**{
+            R.ARM_NEAR: 100.0,
+            R.FOREARM_NEAR: 26.0,
+            R.ARM_FAR: -22.0,
+            R.FOREARM_FAR: 26.0,
+            R.THIGH_NEAR: 16.0,
+            R.SHIN_NEAR: -22.0,
+            R.SKIRT: -32.0,
+        })
+        return AnimationClip(
+            MovementState.FALL,
+            [Keyframe(0.0, base), Keyframe(0.3, flutter)],
+            0.6,
+            loop=True,
+            blend_in=0.15,
+        )
+
+    @classmethod
+    def wall_slide(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        a = poses.pose("caida", grounded=0.0).with_angles(**{
+            R.TORSO: 8.0,
+            R.HEAD: -6.0,
+            R.ARM_NEAR: 84.0,
+            R.FOREARM_NEAR: 22.0,
+            R.ARM_FAR: 50.0,
+            R.FOREARM_FAR: 50.0,
+            R.THIGH_NEAR: 48.0,
+            R.SHIN_NEAR: -40.0,
+            R.THIGH_FAR: 6.0,
+            R.SHIN_FAR: -30.0,
+            R.SKIRT: -22.0,
+        })
+        b = a.with_angles(**{R.ARM_NEAR: 88.0, R.FOREARM_NEAR: 18.0, R.SKIRT: -28.0})
+        return AnimationClip(
+            MovementState.WALL_SLIDE,
+            [Keyframe(0.0, a), Keyframe(0.2, b)],
+            0.4,
+            loop=True,
+            blend_in=0.08,
+        )
+
+    @classmethod
+    def parry(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        rest = poses.pose("idle")
+        guard = rest.with_angles(**{
+            R.TORSO: -4.0,
+            R.ARM_NEAR: 28.0,
+            R.FOREARM_NEAR: 40.0,
+            R.WEAPON_HAND: -25.0,
+            R.SKIRT: 4.0,
+        })
+        strike = poses.pose("parry").with_angles(**{
+            R.WEAPON_HAND: -35.0,
+            R.SKIRT: 12.0,
+        })
+        held = strike.with_angles(**{
+            R.ARM_NEAR: 90.0,
+            R.FOREARM_NEAR: 42.0,
+            R.SKIRT: 6.0,
+        })
+        return AnimationClip(
+            MovementState.PARRY,
+            [
+                Keyframe(0.0, guard),
+                Keyframe(cls.PARRY_HIT, strike),
+                Keyframe(cls.PARRY_HOLD, held),
+                Keyframe(cls.PARRY_END, rest),
+            ],
+            cls.PARRY_END,
+            loop=False,
+            blend_in=0.04,
+        )
+
+    @classmethod
+    def attack(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
         windup = Config.WEAPON_THRUST_WINDUP
         active = Config.WEAPON_THRUST_ACTIVE
         end = windup + active + Config.WEAPON_THRUST_RECOVERY
-        drawn = cls._pose(**{
-            R.TORSO: 2, R.HEAD: -2,
-            R.ARM_NEAR: 30, R.FOREARM_NEAR: 100, R.ARM_FAR: -10, R.FOREARM_FAR: 30,
-            R.THIGH_NEAR: 10, R.SHIN_NEAR: -10, R.THIGH_FAR: -8, R.SHIN_FAR: -4,
-        })
-        lunge = cls._pose(**{
-            R.TORSO: -12, R.HEAD: 8,
-            R.ARM_NEAR: 88, R.FOREARM_NEAR: 4, R.ARM_FAR: -34, R.FOREARM_FAR: 36,
-            R.THIGH_NEAR: 30, R.SHIN_NEAR: -16, R.THIGH_FAR: -26, R.SHIN_FAR: -6,
-            R.SKIRT: -8,
-        })
-        held = lunge.with_angles(**{R.ARM_NEAR: 86, R.FOREARM_NEAR: 8, R.TORSO: -10})
-        return AnimationClip(MovementState.ATTACK, [
-            Keyframe(0.0, cls._pose()),
-            Keyframe(windup, drawn),
-            Keyframe(windup + active * 0.4, lunge),
-            Keyframe(windup + active, held),
-            Keyframe(end, cls._pose()),
-        ], end, loop=False, blend_in=0.03)
+        rest = poses.pose("idle")
+        drawn = poses.pose("combo_2").with_angles(**{R.WEAPON_HAND: -20.0, R.SKIRT: 14.0})
+        lunge = poses.pose("combo_1").with_angles(**{R.WEAPON_HAND: -72.0, R.SKIRT: -16.0})
+        held = lunge.with_angles(**{R.TORSO: -10.0, R.ARM_NEAR: 92.0, R.SKIRT: -10.0})
+        return AnimationClip(
+            MovementState.ATTACK,
+            [
+                Keyframe(0.0, rest),
+                Keyframe(windup, drawn),
+                Keyframe(windup + active * 0.4, lunge),
+                Keyframe(windup + active, held),
+                Keyframe(end, rest),
+            ],
+            end,
+            loop=False,
+            blend_in=0.03,
+        )
 
     @classmethod
-    def attack_up(cls) -> AnimationClip:
-        '''Estocada hacia arriba: baja el brazo contra el pecho y lo dispara vertical sobre la cabeza.'''
+    def attack_up(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
         windup = Config.WEAPON_THRUST_WINDUP
         active = Config.WEAPON_THRUST_ACTIVE
         end = windup + active + Config.WEAPON_THRUST_RECOVERY
-        drawn = cls._pose(**{
-            R.TORSO: 2, R.HEAD: 4, R.ARM_NEAR: 30, R.FOREARM_NEAR: 110, R.ARM_FAR: -6, R.FOREARM_FAR: 20,
-            R.THIGH_NEAR: 8, R.SHIN_NEAR: -14, R.THIGH_FAR: -6, R.SHIN_FAR: -6,
-        })
-        thrust = cls._pose(**{
-            R.TORSO: 4, R.HEAD: 14, R.ARM_NEAR: 168, R.FOREARM_NEAR: 6, R.ARM_FAR: -20, R.FOREARM_FAR: 30,
-            R.THIGH_NEAR: 4, R.SHIN_NEAR: -2, R.THIGH_FAR: -4, R.SHIN_FAR: 0, R.SKIRT: -4,
-        })
-        return AnimationClip(MovementState.ATTACK_UP, [
-            Keyframe(0.0, cls._pose()),
-            Keyframe(windup, drawn),
-            Keyframe(windup + active * 0.4, thrust),
-            Keyframe(windup + active, thrust),
-            Keyframe(end, cls._pose()),
-        ], end, loop=False, blend_in=0.03)
+        rest = poses.pose("idle")
+        drawn = poses.pose("combo_2").with_angles(**{R.WEAPON_HAND: 10.0, R.SKIRT: 12.0})
+        thrust = poses.pose("combo_3").with_angles(**{R.WEAPON_HAND: -20.0, R.SKIRT: -18.0})
+        return AnimationClip(
+            MovementState.ATTACK_UP,
+            [
+                Keyframe(0.0, rest),
+                Keyframe(windup, drawn),
+                Keyframe(windup + active * 0.4, thrust),
+                Keyframe(windup + active, thrust.with_angles(**{R.SKIRT: -12.0})),
+                Keyframe(end, rest),
+            ],
+            end,
+            loop=False,
+            blend_in=0.03,
+        )
 
     @classmethod
-    def attack_down(cls) -> AnimationClip:
-        '''Estocada hacia abajo en el aire: recoge las rodillas y estira el brazo vertical hacia abajo.'''
+    def attack_down(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
         windup = Config.WEAPON_THRUST_WINDUP
         active = Config.WEAPON_THRUST_ACTIVE
         end = windup + active + Config.WEAPON_THRUST_RECOVERY
-        drawn = cls._pose(grounded=0.0, **{
-            R.TORSO: -6, R.HEAD: -6, R.ARM_NEAR: 60, R.FOREARM_NEAR: 70, R.ARM_FAR: -30, R.FOREARM_FAR: 40,
-            R.THIGH_NEAR: 40, R.SHIN_NEAR: -60, R.THIGH_FAR: 30, R.SHIN_FAR: -50, R.SKIRT: -10,
+        drawn = poses.pose("salto", grounded=0.0).with_angles(**{
+            R.ARM_NEAR: 56.0,
+            R.FOREARM_NEAR: 64.0,
+            R.HAND_NEAR: -10.0,
+            R.WEAPON_HAND: -120.0,
+            R.SKIRT: -14.0,
         })
-        thrust = cls._pose(grounded=0.0, **{
-            R.TORSO: -10, R.HEAD: -10, R.ARM_NEAR: 16, R.FOREARM_NEAR: -6, R.ARM_FAR: -40, R.FOREARM_FAR: 50,
-            R.THIGH_NEAR: 56, R.SHIN_NEAR: -86, R.THIGH_FAR: 44, R.SHIN_FAR: -76, R.SKIRT: -16,
+        thrust = poses.pose("combo_4", grounded=0.0).with_angles(**{
+            R.TORSO: -12.0,
+            R.ARM_NEAR: 18.0,
+            R.FOREARM_NEAR: -10.0,
+            R.HAND_NEAR: -20.0,
+            R.WEAPON_HAND: -78.0,
+            R.THIGH_NEAR: 54.0,
+            R.SHIN_NEAR: -84.0,
+            R.THIGH_FAR: 42.0,
+            R.SHIN_FAR: -72.0,
+            R.SKIRT: -22.0,
         })
-        return AnimationClip(MovementState.ATTACK_DOWN, [
-            Keyframe(0.0, drawn),
-            Keyframe(windup, drawn),
-            Keyframe(windup + active * 0.4, thrust),
-            Keyframe(end, thrust),
-        ], end, loop=False, blend_in=0.03)
+        return AnimationClip(
+            MovementState.ATTACK_DOWN,
+            [
+                Keyframe(0.0, drawn),
+                Keyframe(windup, drawn),
+                Keyframe(windup + active * 0.4, thrust),
+                Keyframe(end, thrust.with_angles(**{R.SKIRT: -16.0})),
+            ],
+            end,
+            loop=False,
+            blend_in=0.03,
+        )
 
     @classmethod
-    def hurt(cls) -> AnimationClip:
-        '''Golpeado o empujado: el tronco se echa atrás, los brazos se abren y las piernas se recogen.'''
-        hit = cls._pose(grounded=0.0, **{
-            R.TORSO: 14, R.HEAD: 10,
-            R.ARM_NEAR: 60, R.FOREARM_NEAR: 30, R.ARM_FAR: -40, R.FOREARM_FAR: 40,
-            R.THIGH_NEAR: 24, R.SHIN_NEAR: -40, R.THIGH_FAR: 10, R.SHIN_FAR: -30,
-            R.SKIRT: 14,
+    def hurt(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        hit = poses.pose("carga_onda", grounded=0.0).with_angles(**{
+            R.TORSO: 14.0,
+            R.HEAD: 10.0,
+            R.ARM_NEAR: 60.0,
+            R.FOREARM_NEAR: 30.0,
+            R.ARM_FAR: -40.0,
+            R.FOREARM_FAR: 40.0,
+            R.THIGH_NEAR: 24.0,
+            R.SHIN_NEAR: -40.0,
+            R.THIGH_FAR: 10.0,
+            R.SHIN_FAR: -30.0,
+            R.SKIRT: 16.0,
         })
-        shaken = hit.with_angles(**{R.TORSO: 10, R.ARM_NEAR: 70, R.ARM_FAR: -30, R.SKIRT: 18})
-        return AnimationClip(MovementState.HURT, [Keyframe(0.0, hit), Keyframe(0.12, shaken)],
-                             0.24, loop=True, blend_in=0.04)
-
-    # ------------------------------------------------------------------ en el aire
-
-    @classmethod
-    def jump(cls) -> AnimationClip:
-        '''Subida: rodilla cercana arriba, la otra pierna estirada atrás, brazo cercano hacia arriba.
-        El faldón queda abajo y atrás (inercia).'''
-        takeoff = cls._pose(grounded=0.0, **{
-            R.TORSO: -8, R.HEAD: 4,
-            R.THIGH_NEAR: 26, R.SHIN_NEAR: -40, R.THIGH_FAR: -14, R.SHIN_FAR: -16,
-            R.ARM_NEAR: 60, R.FOREARM_NEAR: 40, R.ARM_FAR: -20, R.FOREARM_FAR: 30,
-            R.SKIRT: -6,
-        })
-        rising = cls._pose(grounded=0.0, **{
-            R.TORSO: -6, R.HEAD: 6,
-            R.THIGH_NEAR: 52, R.SHIN_NEAR: -74, R.THIGH_FAR: -12, R.SHIN_FAR: -30,
-            R.ARM_NEAR: 122, R.FOREARM_NEAR: 34, R.ARM_FAR: -36, R.FOREARM_FAR: 36,
-            R.SKIRT: -12,
-        })
-        return AnimationClip(MovementState.JUMP, [Keyframe(0.0, takeoff), Keyframe(0.22, rising)],
-                             0.22, loop=False, blend_in=0.06)
+        shaken = hit.with_angles(**{R.TORSO: 10.0, R.ARM_NEAR: 70.0, R.ARM_FAR: -30.0, R.SKIRT: 22.0})
+        return AnimationClip(
+            MovementState.HURT,
+            [Keyframe(0.0, hit), Keyframe(0.12, shaken)],
+            0.24,
+            loop=True,
+            blend_in=0.04,
+        )
 
     @classmethod
-    def fall(cls) -> AnimationClip:
-        '''Caída: brazos abiertos que se agitan, piernas que buscan el suelo y el faldón levantado por el aire.'''
-        a = cls._pose(grounded=0.0, **{
-            R.TORSO: 2, R.HEAD: -8,
-            R.THIGH_NEAR: 18, R.SHIN_NEAR: -26, R.THIGH_FAR: -10, R.SHIN_FAR: -14,
-            R.ARM_NEAR: 100, R.FOREARM_NEAR: 34, R.ARM_FAR: -44, R.FOREARM_FAR: 46,
-            R.SKIRT: -18,
-        })
-        b = a.with_angles(**{R.ARM_NEAR: 88, R.FOREARM_NEAR: 44, R.ARM_FAR: -34, R.FOREARM_FAR: 36,
-                             R.THIGH_NEAR: 14, R.SHIN_NEAR: -20, R.SKIRT: -26})
-        return AnimationClip(MovementState.FALL, [Keyframe(0.0, a), Keyframe(0.3, b)],
-                             0.6, loop=True, blend_in=0.15)
+    def combo_1(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        return cls._pose_clip("combo_1", lib, duration=0.32, weapon_angle=-72.0, skirt_overshoot=-14.0)
 
     @classmethod
-    def wall_slide(cls) -> AnimationClip:
-        '''Deslizando por una pared (mira hacia ella): mano y pie contra la pared, cuerpo apartado y el
-        faldón que sube por el roce del aire.'''
-        a = cls._pose(grounded=0.0, **{
-            R.TORSO: 8, R.HEAD: -6,
-            R.ARM_NEAR: 84, R.FOREARM_NEAR: 22, R.ARM_FAR: 50, R.FOREARM_FAR: 50,
-            R.THIGH_NEAR: 48, R.SHIN_NEAR: -40, R.THIGH_FAR: 6, R.SHIN_FAR: -30,
-            R.SKIRT: -20,
-        })
-        b = a.with_angles(**{R.ARM_NEAR: 88, R.FOREARM_NEAR: 18, R.SKIRT: -26})
-        return AnimationClip(MovementState.WALL_SLIDE, [Keyframe(0.0, a), Keyframe(0.2, b)],
-                             0.4, loop=True, blend_in=0.08)
+    def combo_2(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        return cls._pose_clip("combo_2", lib, duration=0.32, weapon_angle=-40.0, skirt_overshoot=16.0)
+
+    @classmethod
+    def combo_3(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        return cls._pose_clip("combo_3", lib, duration=0.36, weapon_angle=-20.0, skirt_overshoot=-20.0)
+
+    @classmethod
+    def combo_4(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        return cls._pose_clip("combo_4", lib, duration=0.40, weapon_angle=-50.0, skirt_overshoot=-24.0)
+
+    @classmethod
+    def carga_onda(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        charge = poses.pose("carga_onda").with_angles(**{R.WEAPON_HAND: -52.0})
+        pulse = charge.with_angles(**{R.TORSO: 12.0, R.SKIRT: 14.0})
+        return AnimationClip(
+            "carga_onda",
+            [Keyframe(0.0, charge), Keyframe(0.18, pulse)],
+            0.36,
+            loop=True,
+            blend_in=0.06,
+        )
+
+    @classmethod
+    def _pose_clip(
+            cls,
+            name : str,
+            lib : PoseLibrary | None,
+            *,
+            duration : float,
+            weapon_angle : float,
+            skirt_overshoot : float,
+        ) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        rest = poses.pose("idle")
+        target = poses.pose(name).with_angles(**{R.WEAPON_HAND: weapon_angle})
+        follow = target.with_angles(**{R.SKIRT: skirt_overshoot})
+        return AnimationClip(
+            name,
+            [
+                Keyframe(0.0, rest),
+                Keyframe(duration * 0.35, target),
+                Keyframe(duration * 0.65, follow),
+                Keyframe(duration, rest),
+            ],
+            duration,
+            loop=False,
+            blend_in=0.04,
+        )
