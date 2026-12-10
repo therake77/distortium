@@ -25,6 +25,9 @@ class Config:
     FADE_OUT_TIME = 0.6                  # s cubriéndose
     FADE_HOLD_TIME = 0.25                # s con la pantalla cubierta (la escena nueva ya corre detrás)
     FADE_IN_TIME = 0.7                   # s descubriéndose
+    DEATH_RETRY_FADE_OUT = 0.25          # fundido corto al reintentar tras morir
+    DEATH_RETRY_FADE_HOLD = 0.1
+    DEATH_RETRY_FADE_IN = 0.35
 
     # Física
     GRAVITY = 2000.0         # px/s²

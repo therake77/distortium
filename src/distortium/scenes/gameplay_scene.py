@@ -77,6 +77,7 @@ class GameplayScene(Scene):
         self.camera.shake.add(world.take_trauma())
         self.camera.update(dt)                  # después del mundo: sigue la posición ya resuelta
         self.started = True
+        self.flow.session.tick(dt)
 
     @override
     def draw(self, renderer : Renderer) -> None:
@@ -90,6 +91,8 @@ class GameplayScene(Scene):
             case CheckpointReached(position=position):
                 self.flow.reach_checkpoint(position)
             case LevelCompleted():
+                session = self.flow.session
+                print(f"[run] {session.level} completado en {session.level_time:.1f} s (total {session.run_time:.1f} s)", flush=True)
                 self.flow.complete_level()
             case PlayerDied():
                 self.flow.player_died()
