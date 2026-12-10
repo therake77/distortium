@@ -8,7 +8,7 @@ from pathlib import Path
 from distortium.shared.config import Config
 from distortium.tools.asset_import.framing import ContentCropper, Resizer
 from distortium.tools.asset_import.importer import AssetImporter
-from distortium.tools.asset_import.keyers import ChromaKeyer, Keyer, MaskKeyer, PassthroughKeyer
+from distortium.tools.asset_import.keyers import BackdropKeyer, ChromaKeyer, Keyer, MaskKeyer, PassthroughKeyer
 from distortium.tools.asset_import.sheet_splitter import SheetSplitter
 
 Levels = tuple[int, int] | None
@@ -26,6 +26,7 @@ class AssetImportCli:
         "chroma-green": lambda levels: ChromaKeyer(ChromaKeyer.GREEN, levels),
         "chroma-magenta": lambda levels: ChromaKeyer(ChromaKeyer.MAGENTA, levels),
         "alpha": lambda levels: PassthroughKeyer(levels),
+        "backdrop": lambda levels: BackdropKeyer(*levels) if levels is not None else BackdropKeyer(),
     }
 
     EPILOG : str = '''tipos de original (--keyer):
@@ -35,6 +36,9 @@ class AssetImportCli:
   chroma-magenta  ilustración a color sobre croma magenta #FF00FF (nivel 2)
   alpha           PNG que ya trae transparencia y se deja tal cual (a color). Con --levels
                   se aplica una rampa al alfa (p. ej. --levels 16 24 borra píxeles sueltos casi invisibles)
+  backdrop        ilustración sobre un fondo liso o con ruido leve (sin croma): borra lo conectado al
+                  borde parecido al color de las esquinas; conserva lo encerrado por el contorno.
+                  Con --levels TOLERANCIA SUAVIZADO (por defecto 24 y 60)
 
 ejemplos:
   tira repetible (no se recorta en horizontal):
