@@ -18,8 +18,7 @@ from distortium.levels.boss_encounter import BossEncounter
 from distortium.levels.level_events import LevelEvents
 from distortium.render.renderer import Color
 from distortium.shared.asset_manager import AssetManager
-from distortium.ui.hud_sprites import HudSprites
-from distortium.ui.provisional_hud import ProvisionalHud
+from distortium.ui.hud import Hud
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.sliding_layer import SlidingLayer
@@ -37,7 +36,8 @@ class TigerArena:
        colisión apagada) y, si la arena se oscurece, ``gloom`` al final del fondo;
     2. con el mundo creado: ``populate`` suma las marcas del suelo y los pilares;
     3. con el jugador creado: ``encounter`` arma el ``BossEncounter`` que la encierra y llama a
-       ``start_fight`` (crea ``TigerFight``, suma el HUD del jefe, oscurece la sala y sube el techo).
+       ``start_fight`` (crea ``TigerFight``, le muestra la pelea al HUD del nivel, oscurece la sala y sube
+       el techo).
 
     Todas las posiciones ya son absolutas (incluyen el origen de la arena).
     '''
@@ -57,7 +57,7 @@ class TigerArena:
     ceiling_lift : float
     tiger_skeleton : Skeleton
     figure_skeleton : Skeleton
-    hud_sprites : HudSprites        # las imágenes del HUD del jefe, ya cargadas
+    hud : Hud | None                # el HUD del nivel: al empezar la pelea muestra la barra del jefe
     seed : int | None
     fight : TigerFight | None       # la pelea, desde que se encierra al jugador
 
@@ -76,7 +76,6 @@ class TigerArena:
             ceiling_lift : float,
             tiger_skeleton : Skeleton,
             figure_skeleton : Skeleton,
-            hud_sprites : HudSprites,
             seed : int | None
         ) -> None:
         self.rect = Rect(rect)
@@ -92,7 +91,7 @@ class TigerArena:
         self.ceiling_lift = ceiling_lift
         self.tiger_skeleton = tiger_skeleton
         self.figure_skeleton = figure_skeleton
-        self.hud_sprites = hud_sprites
+        self.hud = None
         self.seed = seed
         self.fight = None
 
@@ -105,7 +104,9 @@ class TigerArena:
         for entity in (*self.marks, *self.pillars):
             world.add(entity)
 
-    def encounter(self, player : Player, events : LevelEvents) -> BossEncounter:
+    def encounter(self, player : Player, events : LevelEvents, hud : Hud | None = None) -> BossEncounter:
+        '''El encuentro que encierra a ``player`` en la arena; ``hud`` muestra la pelea cuando empieza.'''
+        self.hud = hud
         return BossEncounter(self.rect, self.entry_x, self.player_spawn, player, [self.gate], self.start_fight, events)
 
     def start_fight(self, world : World, player : Player, instant : bool = False) -> TigerFight:
@@ -115,8 +116,8 @@ class TigerArena:
             world, player, self.bounds, self.tiger_spawn_x, self.tiger_skeleton, self.figure_skeleton,
             self.pillars, self.marks, random.Random(self.seed),
         )
-        assert player.health is not None
-        world.hud.layers.append(ProvisionalHud(player.health, self.hud_sprites, self.fight, TigerTuning.PHASE_TWO_AT))
+        if self.hud is not None:
+            self.hud.show_boss(self.fight, TigerTuning.PHASE_TWO_AT)
         if self.gloom is not None:
             self.gloom.show(instant)
         if self.ceiling is not None:
@@ -226,7 +227,6 @@ class TigerArenaBuilder:
             # Los esqueletos se cargan ahora (con el nivel, bajo el fundido) y no al encerrar: sin tirones
             tiger_skeleton=Skeleton.load(TigerRig.spec(), self.assets, TigerTuning.HEIGHT),
             figure_skeleton=Skeleton.load(WhispererRig.spec(), self.assets, TigerTuning.FIGURE_REST_HEIGHT),
-            hud_sprites=HudSprites.load(self.assets),
             seed=self.seed,
         )
 
