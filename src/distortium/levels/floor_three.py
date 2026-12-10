@@ -113,7 +113,7 @@ class FloorThreeLevel:
         self.events.watch_player(self.player)
         assert self.player.health is not None
         self.world.hud.layers.append(
-            Hud(self.player.health, self.hud_sprites, resonance=self.player.controller.resonance)
+            Hud(self.player.health, self.hud_sprites, resonance=self.player.controller.resonance, combat=self.player)
         )
 
         checkpoint = Vector2(arena_x + self.PLAYER_ARENA_OFFSET_X, floor_y - Player.BODY_HEIGHT)
@@ -157,6 +157,7 @@ class FloorThreeLevel:
                     fight,
                     FrogTuning.PHASE_TWO_AT,
                     resonance=player.controller.resonance,
+                    combat=player,
                 )
             )
         return fight

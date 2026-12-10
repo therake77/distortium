@@ -132,6 +132,7 @@ class TigerArena:
                     self.fight,
                     TigerTuning.PHASE_TWO_AT,
                     resonance=player.controller.resonance,
+                    combat=player,
                 )
             )
         if self.gloom is not None:
