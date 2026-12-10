@@ -1,0 +1,440 @@
+{
+  "personaje": "Jefe 3 - La Rana del Pozo (井底之蛙)",
+  "piso": "piso_3_rana",
+  "orientacion_base": "derecha (+X)",
+  "notas_motor": "Todas las piezas miran a la derecha (+X). Para mirar a la izquierda (-X), invertir horizontalmente (flip_x) el sprite ensamblado o negar los angulos y coordenadas X locales.",
+  "partes": {
+    "01_cabeza.png": {
+      "ancho_px": 632,
+      "alto_px": 485,
+      "pivote_norm": [
+        0.1013,
+        0.5732
+      ],
+      "pivote_px": [
+        64,
+        278
+      ]
+    },
+    "02_mandibula.png": {
+      "ancho_px": 495,
+      "alto_px": 270,
+      "pivote_norm": [
+        0.1152,
+        0.4111
+      ],
+      "pivote_px": [
+        57,
+        111
+      ]
+    },
+    "03_saco_vocal.png": {
+      "ancho_px": 448,
+      "alto_px": 397,
+      "pivote_norm": [
+        0.1384,
+        0.1965
+      ],
+      "pivote_px": [
+        62,
+        78
+      ]
+    },
+    "04_lengua.png": {
+      "ancho_px": 785,
+      "alto_px": 198,
+      "pivote_norm": [
+        0.0408,
+        0.4293
+      ],
+      "pivote_px": [
+        32,
+        85
+      ]
+    },
+    "05_cuerpo.png": {
+      "ancho_px": 920,
+      "alto_px": 641,
+      "pivote_norm": [
+        0.5,
+        0.5304
+      ],
+      "pivote_px": [
+        460,
+        340
+      ]
+    },
+    "06_brazo_sup.png": {
+      "ancho_px": 505,
+      "alto_px": 450,
+      "pivote_norm": [
+        0.2574,
+        0.2889
+      ],
+      "pivote_px": [
+        130,
+        130
+      ]
+    },
+    "07_antebrazo_mano.png": {
+      "ancho_px": 647,
+      "alto_px": 484,
+      "pivote_norm": [
+        0.0974,
+        0.1653
+      ],
+      "pivote_px": [
+        63,
+        80
+      ]
+    },
+    "08_muslo.png": {
+      "ancho_px": 695,
+      "alto_px": 425,
+      "pivote_norm": [
+        0.1799,
+        0.3059
+      ],
+      "pivote_px": [
+        125,
+        130
+      ]
+    },
+    "09_espinilla.png": {
+      "ancho_px": 788,
+      "alto_px": 448,
+      "pivote_norm": [
+        0.4848,
+        0.1696
+      ],
+      "pivote_px": [
+        382,
+        76
+      ]
+    },
+    "10_pie.png": {
+      "ancho_px": 718,
+      "alto_px": 464,
+      "pivote_norm": [
+        0.1657,
+        0.2263
+      ],
+      "pivote_px": [
+        119,
+        105
+      ]
+    }
+  },
+  "jerarquia_huesos": [
+    {
+      "id": "cuerpo",
+      "parte": "05_cuerpo.png",
+      "padre": null,
+      "z_order": 5,
+      "anclaje_padre_norm": null
+    },
+    {
+      "id": "muslo_far",
+      "parte": "08_muslo.png",
+      "padre": "cuerpo",
+      "z_order": 1,
+      "tinte_profundidad": [
+        170,
+        170,
+        185
+      ],
+      "anclaje_padre_norm": [
+        0.245,
+        0.705
+      ]
+    },
+    {
+      "id": "espinilla_far",
+      "parte": "09_espinilla.png",
+      "padre": "muslo_far",
+      "z_order": 2,
+      "tinte_profundidad": [
+        170,
+        170,
+        185
+      ],
+      "anclaje_padre_norm": [
+        0.878,
+        0.786
+      ]
+    },
+    {
+      "id": "pie_far",
+      "parte": "10_pie.png",
+      "padre": "espinilla_far",
+      "z_order": 3,
+      "tinte_profundidad": [
+        170,
+        170,
+        185
+      ],
+      "anclaje_padre_norm": [
+        0.904,
+        0.792
+      ]
+    },
+    {
+      "id": "brazo_sup_far",
+      "parte": "06_brazo_sup.png",
+      "padre": "cuerpo",
+      "z_order": 2,
+      "tinte_profundidad": [
+        170,
+        170,
+        185
+      ],
+      "anclaje_padre_norm": [
+        0.805,
+        0.525
+      ]
+    },
+    {
+      "id": "antebrazo_mano_far",
+      "parte": "07_antebrazo_mano.png",
+      "padre": "brazo_sup_far",
+      "z_order": 3,
+      "tinte_profundidad": [
+        170,
+        170,
+        185
+      ],
+      "anclaje_padre_norm": [
+        0.859,
+        0.813
+      ]
+    },
+    {
+      "id": "saco_vocal",
+      "parte": "03_saco_vocal.png",
+      "padre": "cabeza",
+      "z_order": 4,
+      "anclaje_padre_norm": [
+        0.38,
+        0.8
+      ]
+    },
+    {
+      "id": "mandibula",
+      "parte": "02_mandibula.png",
+      "padre": "cabeza",
+      "z_order": 6,
+      "anclaje_padre_norm": [
+        0.272,
+        0.608
+      ]
+    },
+    {
+      "id": "lengua",
+      "parte": "04_lengua.png",
+      "padre": "cabeza",
+      "z_order": 7,
+      "anclaje_padre_norm": [
+        0.58,
+        0.53
+      ]
+    },
+    {
+      "id": "cabeza",
+      "parte": "01_cabeza.png",
+      "padre": "cuerpo",
+      "z_order": 8,
+      "anclaje_padre_norm": [
+        0.892,
+        0.205
+      ]
+    },
+    {
+      "id": "muslo_near",
+      "parte": "08_muslo.png",
+      "padre": "cuerpo",
+      "z_order": 10,
+      "anclaje_padre_norm": [
+        0.147,
+        0.777
+      ]
+    },
+    {
+      "id": "espinilla_near",
+      "parte": "09_espinilla.png",
+      "padre": "muslo_near",
+      "z_order": 11,
+      "anclaje_padre_norm": [
+        0.878,
+        0.786
+      ]
+    },
+    {
+      "id": "pie_near",
+      "parte": "10_pie.png",
+      "padre": "espinilla_near",
+      "z_order": 12,
+      "anclaje_padre_norm": [
+        0.904,
+        0.792
+      ]
+    },
+    {
+      "id": "brazo_sup_near",
+      "parte": "06_brazo_sup.png",
+      "padre": "cuerpo",
+      "z_order": 13,
+      "anclaje_padre_norm": [
+        0.709,
+        0.612
+      ]
+    },
+    {
+      "id": "antebrazo_mano_near",
+      "parte": "07_antebrazo_mano.png",
+      "padre": "brazo_sup_near",
+      "z_order": 14,
+      "anclaje_padre_norm": [
+        0.859,
+        0.813
+      ]
+    }
+  ],
+  "poses_referencia_grados": {
+    "idle": {
+      "cuerpo": 0,
+      "cabeza": -4,
+      "mandibula": -6,
+      "saco_vocal": 0,
+      "lengua": 4,
+      "brazo_sup_near": -14,
+      "antebrazo_mano_near": 12,
+      "brazo_sup_far": -10,
+      "antebrazo_mano_far": 10,
+      "muslo_near": 20,
+      "espinilla_near": -76,
+      "pie_near": 72,
+      "muslo_far": 16,
+      "espinilla_far": -72,
+      "pie_far": 70
+    },
+    "salto_carga": {
+      "cuerpo": -16,
+      "cabeza": 14,
+      "mandibula": -8,
+      "saco_vocal": -10,
+      "lengua": 0,
+      "brazo_sup_near": 10,
+      "antebrazo_mano_near": -18,
+      "brazo_sup_far": 14,
+      "antebrazo_mano_far": -16,
+      "muslo_near": 42,
+      "espinilla_near": -96,
+      "pie_near": 82,
+      "muslo_far": 38,
+      "espinilla_far": -92,
+      "pie_far": 78
+    },
+    "salto_aire": {
+      "cuerpo": 18,
+      "cabeza": -12,
+      "mandibula": -18,
+      "saco_vocal": 8,
+      "lengua": 0,
+      "brazo_sup_near": 48,
+      "antebrazo_mano_near": 22,
+      "brazo_sup_far": 58,
+      "antebrazo_mano_far": 26,
+      "muslo_near": -28,
+      "espinilla_near": -8,
+      "pie_near": -18,
+      "muslo_far": -22,
+      "espinilla_far": -12,
+      "pie_far": -14
+    },
+    "lengua_anticipa": {
+      "cuerpo": -10,
+      "cabeza": 18,
+      "mandibula": -22,
+      "saco_vocal": -14,
+      "lengua": 10,
+      "brazo_sup_near": -26,
+      "antebrazo_mano_near": 22,
+      "brazo_sup_far": -20,
+      "antebrazo_mano_far": 18,
+      "muslo_near": 30,
+      "espinilla_near": -80,
+      "pie_near": 72,
+      "muslo_far": 26,
+      "espinilla_far": -76,
+      "pie_far": 68
+    },
+    "lengua_golpe": {
+      "cuerpo": 12,
+      "cabeza": -8,
+      "mandibula": -42,
+      "saco_vocal": 12,
+      "lengua": 0,
+      "brazo_sup_near": -32,
+      "antebrazo_mano_near": 16,
+      "brazo_sup_far": -26,
+      "antebrazo_mano_far": 14,
+      "muslo_near": 14,
+      "espinilla_near": -62,
+      "pie_near": 56,
+      "muslo_far": 10,
+      "espinilla_far": -58,
+      "pie_far": 52
+    },
+    "croar": {
+      "cuerpo": -8,
+      "cabeza": 28,
+      "mandibula": -18,
+      "saco_vocal": -12,
+      "lengua": 0,
+      "brazo_sup_near": -8,
+      "antebrazo_mano_near": 16,
+      "brazo_sup_far": -4,
+      "antebrazo_mano_far": 14,
+      "muslo_near": 24,
+      "espinilla_near": -74,
+      "pie_near": 70,
+      "muslo_far": 20,
+      "espinilla_far": -70,
+      "pie_far": 66
+    },
+    "tapar_cielo": {
+      "cuerpo": -24,
+      "cabeza": 36,
+      "mandibula": -24,
+      "saco_vocal": -16,
+      "lengua": 0,
+      "brazo_sup_near": 92,
+      "antebrazo_mano_near": 28,
+      "brazo_sup_far": 102,
+      "antebrazo_mano_far": 24,
+      "muslo_near": 28,
+      "espinilla_near": -76,
+      "pie_near": 78,
+      "muslo_far": 24,
+      "espinilla_far": -72,
+      "pie_far": 74
+    },
+    "de_espaldas": {
+      "cuerpo": 8,
+      "cabeza": -22,
+      "mandibula": -4,
+      "saco_vocal": 6,
+      "lengua": 0,
+      "brazo_sup_near": -28,
+      "antebrazo_mano_near": -16,
+      "brazo_sup_far": -22,
+      "antebrazo_mano_far": -12,
+      "muslo_near": 20,
+      "espinilla_near": -70,
+      "pie_near": 64,
+      "muslo_far": 16,
+      "espinilla_far": -66,
+      "pie_far": 60
+    }
+  }
+}

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
+from collections import deque
 from dataclasses import dataclass
 from typing import ClassVar, override
 
+import pygame
 from pygame import Surface
 
 from distortium.tools.asset_import.planes import Color, LookupTable, Plane, RgbaImage
@@ -185,3 +188,183 @@ class ChromaKeyer(Keyer):
     @staticmethod
     def _clamp(value : float) -> int:
         return max(0, min(255, round(value)))
+
+
+class BackdropKeyer(Keyer):
+    '''Para ilustraciones sobre un fondo liso o con ruido leve (el fondo claro de una IA, sin croma).
+
+    Muestrea el color del fondo en las cuatro esquinas (la mediana) y borra con un relleno por
+    inundación desde el contorno todo lo conectado al borde que esté a menos de ``tolerance`` de ese
+    color (distancia RGB). Lo que el contorno oscuro de la figura encierra queda, aunque sea del mismo
+    color que el fondo (el gris dentro de una caja). El borde de 1 px se suaviza entre ``tolerance`` y
+    ``soft_tolerance``, quitando la mezcla con el fondo (sin halo claro alrededor).
+    '''
+
+    DEFAULT_TOLERANCE : ClassVar[float] = 24.0
+    SOFT_MULTIPLIER : ClassVar[float] = 2.5     # el suavizado llega hasta tolerance * esto
+    SOFT_MIN_GAP : ClassVar[float] = 36.0       # ... y como mínimo hasta tolerance + esto
+    EDGE_FADE : ClassVar[float] = 0.12          # alfa que pierde un píxel lejano al fondo por vecino borrado
+
+    tolerance : float
+    soft_tolerance : float
+
+    def __init__(self, tolerance : float = DEFAULT_TOLERANCE, soft_tolerance : float | None = None) -> None:
+        self.tolerance = float(tolerance)
+        self.soft_tolerance = float(soft_tolerance) if soft_tolerance is not None else max(
+            self.tolerance * self.SOFT_MULTIPLIER, self.tolerance + self.SOFT_MIN_GAP)
+
+    @override
+    def _extract(self, image : RgbaImage) -> KeyedImage:
+        width, height = image.size
+        if width == 0 or height == 0:
+            return KeyedImage(image.to_surface())
+        r, g, b, a = (bytearray(plane.values) for plane in (image.r, image.g, image.b, image.a))
+        background = self._sample_corners(r, g, b, a, width, height)
+        mask = self._flood(r, g, b, a, width, height, background)
+        self._soften(r, g, b, a, mask, width, height, background)
+        for index, is_background in enumerate(mask):
+            if is_background or a[index] == 0:
+                r[index] = g[index] = b[index] = a[index] = 0
+        size = (width, height)
+        return KeyedImage(RgbaImage(Plane(r, size), Plane(g, size), Plane(b, size), Plane(a, size)).to_surface())
+
+    @staticmethod
+    def _sample_corners(r : bytearray, g : bytearray, b : bytearray, a : bytearray, width : int, height : int) -> Color:
+        '''El color del fondo: la mediana de las esquinas opacas (o de las cuatro, si no hay).'''
+        corners = (0, width - 1, (height - 1) * width, height * width - 1)
+        sample = [index for index in corners if a[index] > 0] or list(corners)
+        return (BackdropKeyer._median([r[i] for i in sample]),
+                BackdropKeyer._median([g[i] for i in sample]),
+                BackdropKeyer._median([b[i] for i in sample]))
+
+    @staticmethod
+    def _median(values : list[int]) -> int:
+        ordered = sorted(values)
+        middle = len(ordered) // 2
+        return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) // 2
+
+    def _flood(
+            self,
+            r : bytearray,
+            g : bytearray,
+            b : bytearray,
+            a : bytearray,
+            width : int,
+            height : int,
+            background : Color
+        ) -> bytearray:
+        '''Máscara (1 = fondo) de lo parecido al fondo conectado con el contorno de la imagen.'''
+        bg_r, bg_g, bg_b = background
+        limit = self.tolerance * self.tolerance
+
+        def like_background(index : int) -> bool:
+            if a[index] == 0:
+                return True
+            dr, dg, db = r[index] - bg_r, g[index] - bg_g, b[index] - bg_b
+            return dr * dr + dg * dg + db * db <= limit
+
+        mask = bytearray(width * height)
+        queue : deque[int] = deque()
+        border = [index for x in range(width) for index in (x, (height - 1) * width + x)]
+        border += [index for y in range(1, height - 1) for index in (y * width, y * width + width - 1)]
+        for index in border:
+            if not mask[index] and like_background(index):
+                mask[index] = 1
+                queue.append(index)
+        while queue:
+            index = queue.popleft()
+            x, y = index % width, index // width
+            for neighbor, inside in ((index - 1, x > 0), (index + 1, x + 1 < width),
+                                     (index - width, y > 0), (index + width, y + 1 < height)):
+                if inside and not mask[neighbor] and like_background(neighbor):
+                    mask[neighbor] = 1
+                    queue.append(neighbor)
+        return mask
+
+    def _soften(
+            self,
+            r : bytearray,
+            g : bytearray,
+            b : bytearray,
+            a : bytearray,
+            mask : bytearray,
+            width : int,
+            height : int,
+            background : Color
+        ) -> None:
+        '''Suaviza los píxeles de la figura que tocan el fondo borrado: los parecidos al fondo pierden
+        alfa y se les quita la mezcla con él; los demás solo se afinan un poco.'''
+        bg_r, bg_g, bg_b = background
+        span = max(1e-6, self.soft_tolerance - self.tolerance)
+        for y in range(height):
+            for x in range(width):
+                index = y * width + x
+                if mask[index] or a[index] == 0:
+                    continue
+                touching = (int(x > 0 and mask[index - 1] == 1) + int(x + 1 < width and mask[index + 1] == 1)
+                            + int(y > 0 and mask[index - width] == 1) + int(y + 1 < height and mask[index + width] == 1))
+                if touching == 0:
+                    continue
+                if touching == 4:
+                    a[index] = 0
+                    continue
+                distance = math.sqrt((r[index] - bg_r) ** 2 + (g[index] - bg_g) ** 2 + (b[index] - bg_b) ** 2)
+                if distance >= self.soft_tolerance:
+                    a[index] = max(1, round(a[index] * (1.0 - self.EDGE_FADE * touching)))
+                    continue
+                factor = max(0.0, min(1.0, (distance - self.tolerance) / span))
+                if factor <= 0.0:
+                    a[index] = 0
+                    continue
+                a[index] = max(1, round(a[index] * factor))
+                r[index] = ChromaKeyer._clamp((r[index] - (1.0 - factor) * bg_r) / factor)
+                g[index] = ChromaKeyer._clamp((g[index] - (1.0 - factor) * bg_g) / factor)
+                b[index] = ChromaKeyer._clamp((b[index] - (1.0 - factor) * bg_b) / factor)
+
+
+class GlowSplitter:
+    '''Separa el brillo azulado de una pieza en una capa aparte, para dibujarla con mezcla aditiva.
+
+    Un píxel brilla si su azul supera al mayor de rojo y verde en más de ``threshold``; entre
+    ``threshold`` y ``threshold + feather`` pasa a la capa de brillo gradualmente (sin cortes). Devuelve
+    ``(base, brillo)`` del mismo tamaño que el original: la base sin el brillo y el brillo solo. Por
+    convención la capa se guarda con el sufijo ``SUFFIX``.
+    '''
+
+    DEFAULT_THRESHOLD : ClassVar[int] = 24
+    DEFAULT_FEATHER : ClassVar[int] = 24
+    SUFFIX : ClassVar[str] = "_brillo"
+
+    threshold : int
+    feather : int
+
+    def __init__(self, threshold : int = DEFAULT_THRESHOLD, feather : int = DEFAULT_FEATHER) -> None:
+        self.threshold = int(threshold)
+        self.feather = int(feather)
+
+    def split(self, surface : Surface) -> tuple[Surface, Surface]:
+        size = surface.get_size()
+        raw = pygame.image.tobytes(surface, "RGBA")
+        base = bytearray(len(raw))
+        glow = bytearray(len(raw))
+        for i in range(0, len(raw), 4):
+            r, g, b, a = raw[i], raw[i + 1], raw[i + 2], raw[i + 3]
+            if a == 0:
+                continue
+            excess = b - max(r, g)
+            if excess <= self.threshold:
+                base[i:i + 4] = raw[i:i + 4]
+                continue
+            weight = 1.0 if self.feather <= 0 else min(1.0, (excess - self.threshold) / self.feather)
+            floor = min(r, g)                       # lo que el píxel tiene de gris: eso queda en la base
+            glow_g, glow_b = max(0, g - floor), max(0, b - floor)
+            glow_a = round(a * weight)
+            if glow_a > 0:
+                glow[i:i + 4] = bytes((0, glow_g, glow_b, glow_a))
+            clean_a = a
+            if floor < self.threshold:              # casi todo brillo: la base se desvanece
+                clean_a = max(0, min(255, round(a * (1.0 - weight * (1.0 - floor / max(1, self.threshold))))))
+            if clean_a > 0:
+                base[i:i + 4] = bytes((r, max(0, min(255, round(g - weight * glow_g))),
+                                       max(0, min(255, round(b - weight * glow_b))), clean_a))
+        return pygame.image.frombytes(bytes(base), size, "RGBA"), pygame.image.frombytes(bytes(glow), size, "RGBA")
