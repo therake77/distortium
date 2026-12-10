@@ -136,6 +136,7 @@ class WhisperWave(Entity):
     DRAW_LAYER : int = 40
     IMAGE : str = "sprites/new/Distortium_Jefe1b_Susurrante/partes/15_onda_susurro.png"
     COLOR : Color = (240, 190, 190, 250)
+    cancelable_by_wave : bool = True
     PULSE : float = 0.35
     _SPRITE_CACHE : ClassVar[WeakKeyDictionary[Surface, dict[int, Surface]]] = WeakKeyDictionary()
 

@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING, ClassVar, cast, override
 
 from pygame import Rect, Vector2
 
-from distortium.bosses.tiger.whisperer import WhisperWave
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import Strike, Team
 from distortium.entities.effects import RingEffect
+from distortium.entities.projectile_cancel import cancel_projectile
 from distortium.render.renderer import Color, Renderer
 from distortium.shared.config import Config
 from distortium.vfx.particles.particle_tuning import ParticleTuning
@@ -128,7 +128,7 @@ class SoundWave(Entity):
         for entity in list(world.entities):
             if not entity.alive or entity.team == self.team:
                 continue
-            if self._try_cancel_projectile(entity, world):
+            if cancel_projectile(entity, self, world, self.hits_point):
                 continue
             box = entity.hurtbox
             if box is not None and self.hits_point(entity.center, box):
@@ -236,26 +236,3 @@ class SoundWave(Entity):
         right = math.ceil(max(xs))
         bottom = math.ceil(max(ys))
         return Rect(left, top, max(1, right - left), max(1, bottom - top))
-
-    def _try_cancel_projectile(self, entity: Entity, world: World) -> bool:
-        cancel_fn = getattr(entity, "cancel_by_wave", None)
-        deflect_attr = getattr(entity, "deflects_wave", None)
-        is_whisper = isinstance(entity, WhisperWave)
-        if not is_whisper and not callable(cancel_fn) and not deflect_attr:
-            return False
-        box = getattr(entity, "area", None)
-        if box is None:
-            box = entity.hurtbox or entity.rect
-        point = Vector2(box.center) if box.width > 0 and box.height > 0 else entity.center
-        if not self.hits_point(point, box if box.width > 0 else None):
-            return False
-        if callable(cancel_fn):
-            cancel_fn(self, world)
-        elif callable(deflect_attr):
-            deflect_attr(self, world)
-        elif is_whisper:
-            world.add(RingEffect(world.vfx, Vector2(entity.position), 6, 30, 0.25, entity.COLOR, width=2, frames=6))
-            entity.kill()
-        else:
-            entity.kill()
-        return True
