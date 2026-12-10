@@ -108,6 +108,11 @@ class Config:
     TONE_BASE = 440.0                    # La: la nota del primer golpe
     TONE_VOLUME = 0.25
     WORLD_DETUNE_CENTS = -50.0
+    MUSIC_TRACK = "soundtrack/The_Unwinding_Staircase.mp3"
+    MUSIC_LOOP_END = 159.0
+    MUSIC_VOLUME = 0.45
+    MUSIC_DUCK_FACTOR = 0.35
+    MUSIC_LOOP_FADE = 1.0
     TEXT_CACHE_LIMIT = 256
 
     # Controles: cada acción acepta varias teclas y botones del mouse. Dos esquemas a la vez:

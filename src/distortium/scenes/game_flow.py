@@ -1,7 +1,9 @@
 from collections.abc import Callable
+from pathlib import Path
 
 from pygame import Vector2
 
+from distortium.audio.music_player import MusicPlayer
 from distortium.input.input_state import InputState
 from distortium.scenes.death_policy import DeathPolicy
 from distortium.scenes.ending_scene import EndingScene
@@ -40,6 +42,7 @@ class GameFlow:
     progression : Progression
     death_policy : DeathPolicy
     quit_requested : bool
+    music : MusicPlayer
     _on_quit : Callable[[], None] | None
 
     def __init__(
@@ -51,7 +54,8 @@ class GameFlow:
             session : GameSession,
             progression : Progression,
             death_policy : DeathPolicy,
-            on_quit : Callable[[], None] | None = None
+            on_quit : Callable[[], None] | None = None,
+            music : MusicPlayer | None = None
         ) -> None:
         self.scenes = scenes
         self.assets = assets
@@ -62,6 +66,7 @@ class GameFlow:
         self.death_policy = death_policy
         self.quit_requested = False
         self._on_quit = on_quit
+        self.music = music or MusicPlayer(None, Path())
 
     def start(self, level : str) -> None:
         '''Arranca la partida en ``level`` (sin transición: se llama antes del bucle).'''
@@ -88,6 +93,7 @@ class GameFlow:
         if self.scenes.transitioning or isinstance(self.scenes.current, PauseScene):
             return
         self.input.clear()
+        self.music.duck()
         self.scenes.push(PauseScene(self))
 
     def resume(self) -> None:
@@ -95,17 +101,21 @@ class GameFlow:
         if isinstance(self.scenes.current, PauseScene):
             self.scenes.pop()
             self.input.clear()
+            self.music.restore()
 
     def restart_level(self) -> None:
         '''Reinicia el nivel actual desde el checkpoint de sesión.'''
+        self.music.restore()
         self.scenes.change(self._gameplay, FadeTransition())
 
     def retry_level(self) -> None:
         '''Reconstruye el nivel actual entero, con el jugador en el checkpoint de la sesión.'''
+        self.music.restore()
         self.scenes.change(self._gameplay, FadeTransition(Config.DEATH_FADE_COLOR))
 
     def open_game_over(self) -> None:
         '''Muestra la pantalla de derrota en niebla.'''
+        self.music.duck()
         self.scenes.change(self._game_over, FadeTransition(Config.DEATH_FADE_COLOR))
 
     def start_ending(self) -> None:
@@ -118,6 +128,7 @@ class GameFlow:
 
     def return_to_title(self) -> None:
         '''Vuelve al menú principal con fundido.'''
+        self.music.restore()
         self.scenes.change(self._title, FadeTransition())
 
     def quit_game(self) -> None:
