@@ -32,7 +32,7 @@ class Config:
     MAX_FRAME_TIME = 0.25    # tope de tiempo acumulado por frame, evita la "espiral de la muerte"
 
     # Movimiento del jugador (game feel)
-    PLAYER_RUN_SPEED = 240.0             # px/s
+    PLAYER_RUN_SPEED = 270.0             # px/s
     PLAYER_GROUND_ACCEL = 3000.0         # px/s²: llega a velocidad máxima en ~0.08 s (casi instantáneo)
     PLAYER_AIR_ACCEL = 2000.0            # px/s²: control en el aire, un poco menos brusco
     PLAYER_JUMP_SPEED = 680.0            # px/s hacia arriba: con GRAVITY = 2000 salta ~115 px
@@ -86,16 +86,16 @@ class Config:
     WEAPON_DAMAGE = 1
     COMBO_RESET_TIME = 0.35
     COMBO_DAMAGES = (1, 1, 1, 2)
-    COMBO_TIMINGS = ((0.05, 0.10, 0.17), (0.05, 0.10, 0.17), (0.06, 0.10, 0.20), (0.07, 0.12, 0.21))
+    COMBO_TIMINGS = ((0.04, 0.08, 0.136), (0.04, 0.08, 0.136), (0.048, 0.08, 0.16), (0.056, 0.096, 0.168))
     COMBO_FINISHER_REACH_BONUS = 10.0
     WEAPON_KNOCKBACK = 0.0               # empuje a lo golpeado (los jefes lo ignoran)
     WEAPON_MOVE_FACTOR = 0.35            # en el suelo, la velocidad se multiplica por esto mientras ataca
     WEAPON_THRUST_REACH = 58.0           # px que la punta pasa del borde delantero de la hitbox (alcance de lanza)
     WEAPON_THRUST_WIDTH = 26             # alto del área de golpe
     WEAPON_THRUST_LINE = 15              # px desde el borde superior de la hitbox hasta la línea de la estocada (la mano)
-    WEAPON_THRUST_WINDUP = 0.06          # s antes de que la punta dañe
-    WEAPON_THRUST_ACTIVE = 0.10          # s en que daña
-    WEAPON_THRUST_RECOVERY = 0.20        # s hasta poder volver a atacar
+    WEAPON_THRUST_WINDUP = 0.048         # s antes de que la punta dañe
+    WEAPON_THRUST_ACTIVE = 0.08          # s en que daña
+    WEAPON_THRUST_RECOVERY = 0.16        # s hasta poder volver a atacar
     WEAPON_UP_REACH = 46.0               # estocada arriba: px que la punta pasa por encima de la cabeza
     WEAPON_DOWN_REACH = 28.0             # estocada abajo (en el aire): px que la punta pasa por debajo de los pies
     WEAPON_VERTICAL_WIDTH = 26           # ancho del área de las estocadas arriba y abajo

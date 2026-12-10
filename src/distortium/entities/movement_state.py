@@ -20,4 +20,5 @@ class MovementState(StrEnum):
     COMBO_3 = "combo_3"
     COMBO_4 = "combo_4"
     CARGA_ONDA = "carga_onda"
+    DODGE = "dodge"
     HURT = "hurt"              # empujado (golpe recibido, onda): el control no responde

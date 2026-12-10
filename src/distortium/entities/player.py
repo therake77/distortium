@@ -51,6 +51,7 @@ class Player(Entity):
     FALLBACKS : ClassVar[dict[str, str]] = {
         MovementState.WALL_SLIDE: MovementState.FALL,
         MovementState.HURT: MovementState.FALL,
+        MovementState.DODGE: MovementState.RUN,
         MovementState.ATTACK_UP: MovementState.ATTACK,
         MovementState.ATTACK_DOWN: MovementState.ATTACK,
         MovementState.COMBO_1: MovementState.ATTACK,
@@ -98,6 +99,7 @@ class Player(Entity):
         )
         self.mist_yield = MistYield()
         assert self.health is not None
+        self.controller.bind_health(self.health)
         self.health.subscribe(self._on_health)
         self._update_weapon_visibility()
 
@@ -117,6 +119,14 @@ class Player(Entity):
     @property
     def tuned(self) -> bool:
         return self.controller.tuned
+
+    @property
+    def harmony_fraction(self) -> float:
+        return self.controller.harmony_fraction
+
+    @property
+    def dodge_ready(self) -> bool:
+        return self.controller.dodge_ready
 
     @property
     def wave_charge_fraction(self) -> float:

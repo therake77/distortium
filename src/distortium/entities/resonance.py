@@ -4,6 +4,7 @@ from pygame import Vector2
 
 from distortium.audio.tone_synth import ToneSynth
 from distortium.entities.effects import RingEffect
+from distortium.entities.health import Health
 from distortium.entities.parry import Parry, ParryEvent
 from distortium.entities.weapon import TuningFork, WeaponHit
 from distortium.shared.config import Config
@@ -25,6 +26,7 @@ class Resonance:
     window: Timer
     tuned_timer: Timer
     wave_charge: float
+    health: Health | None
     _was_tuned: bool
 
     def __init__(self, weapon: TuningFork, parry: Parry, synth: ToneSynth | None = None) -> None:
@@ -34,6 +36,7 @@ class Resonance:
         self.window = Timer(Config.RESONANCE_WINDOW)
         self.tuned_timer = Timer(Config.RESONANCE_TUNED_DURATION)
         self.wave_charge = 0.0
+        self.health = None
         self._was_tuned = False
         self.synth.preload(*((note,) for note in self.NOTES), self.CHORD, self.PARRY_NOTE)
         weapon.subscribe(self._on_hit)
@@ -48,6 +51,7 @@ class Resonance:
             return False
         self.tuned_timer.stop()
         self.weapon.tuned = False
+        self.weapon.melee_boost = False
         self._was_tuned = False
         return True
 
@@ -58,6 +62,7 @@ class Resonance:
         self.tuned_timer.update(dt)
         if self._was_tuned and not self.tuned:
             self.weapon.tuned = False
+            self.weapon.melee_boost = False
             self._was_tuned = False
 
     def reset(self) -> None:
@@ -66,6 +71,7 @@ class Resonance:
         self.tuned_timer.stop()
         self.wave_charge = 0.0
         self.weapon.tuned = False
+        self.weapon.melee_boost = False
         self._was_tuned = False
 
     def _on_hit(self, hit: WeaponHit) -> None:
@@ -89,6 +95,7 @@ class Resonance:
         self.synth.play(*self.CHORD)
         self.tuned_timer.start(Config.RESONANCE_TUNED_DURATION)
         self.weapon.tuned = True
+        self.weapon.melee_boost = True
         self._was_tuned = True
         center = Vector2(hit.attacker.center)
         radius = Config.RESONANCE_RADIUS
@@ -103,3 +110,5 @@ class Resonance:
     def _on_parry(self, event: ParryEvent) -> None:
         if event == ParryEvent.SUCCEEDED:
             self.weapon.empower(Config.PARRY_BONUS_DAMAGE)
+            if self.health is not None:
+                self.health.heal(Config.PARRY_HEAL)

@@ -29,6 +29,7 @@ class Health:
     maximum : float
     current : float
     invulnerability : Timer       # ventana tras recibir daño
+    guard : Timer                 # invulnerable sin parpadeo (esquiva, Acorde): no cuenta como golpe recibido
     locked : bool                 # invulnerable por decisión de otro (p. ej. el tigre tendido en la fase 2)
     listeners : list[Callable[[HealthEvent, float], None]]
 
@@ -38,6 +39,7 @@ class Health:
         self.maximum = maximum
         self.current = maximum
         self.invulnerability = Timer(invulnerability)
+        self.guard = Timer(0.0)
         self.locked = False
         self.listeners = []
 
@@ -52,7 +54,7 @@ class Health:
 
     @property
     def invulnerable(self) -> bool:
-        return self.locked or self.invulnerability.active
+        return self.locked or self.invulnerability.active or self.guard.active
 
     def subscribe(self, listener : Callable[[HealthEvent, float], None]) -> None:
         '''``listener(evento, cantidad)``: cuánto daño o curación hubo (0 en ``DIED``).'''
@@ -60,6 +62,7 @@ class Health:
 
     def update(self, dt : float) -> None:
         self.invulnerability.update(dt)
+        self.guard.update(dt)
 
     def damage(self, amount : float) -> bool:
         '''Resta ``amount`` de vida. Devuelve ``False`` si no contó (invulnerable, muerta o sin daño).'''
@@ -90,6 +93,7 @@ class Health:
     def reset(self) -> None:
         self.current = self.maximum
         self.invulnerability.stop()
+        self.guard.stop()
         self.locked = False
 
     def _emit(self, event : HealthEvent, amount : float) -> None:
