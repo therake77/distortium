@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.graphics import Graphic
 
@@ -8,7 +10,7 @@ class ProfessorSprites:
     SHEET : str = "sprites/professor.png"
     FRAME : tuple[int, int] = (48, 60)
     # Una fila por estado en la hoja -> (fila, cantidad de frames, fps)
-    ANIMATIONS : dict[str, tuple[int, int, float]] = {
+    ANIMATIONS : ClassVar[dict[str, tuple[int, int, float]]] = {
         "idle": (0, 2, 2.0),
         "run": (1, 4, 9.0),
         "jump": (2, 1, 0.0),

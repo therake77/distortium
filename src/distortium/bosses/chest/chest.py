@@ -223,7 +223,7 @@ class Chest(RiggedCreature):
         if self.world is not None and attack.origin is not None:
             for entity in self.world.entities:
                 if isinstance(entity, SoundWave) and (entity.origin - attack.origin).length_squared() <= 4.0:
-                    return entity._in_cone(self.pearl_world_position(), pearl_box)
+                    return entity.hits_point(self.pearl_world_position(), pearl_box)
         if attack.origin is None:
             return True
         pearl_center = self.pearl_world_position()

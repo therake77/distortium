@@ -10,6 +10,8 @@ from distortium.bosses.boss_fight import BossFight
 from distortium.bosses.frog.frog import Frog
 from distortium.bosses.frog.frog_events import FrogEvent
 from distortium.bosses.frog.frog_tuning import FrogTuning as T
+from distortium.bosses.frog.tadpole import Tadpole
+from distortium.bosses.frog.tongue import FrogTongue
 from distortium.bosses.frog.well import WellSystem
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.entities.player import Player
@@ -27,6 +29,7 @@ class FrogFight(BossFight):
     rng : random.Random
     elapsed : float
     _sky_opened : bool
+    _hazards_cleared : bool
 
     def __init__(
             self,
@@ -46,6 +49,7 @@ class FrogFight(BossFight):
         self.rng = rng if rng is not None else random.Random()
         self.elapsed = 0.0
         self._sky_opened = False
+        self._hazards_cleared = False
         size = Vector2(T.BODY_SIZE)
         spawn = Vector2(frog_spawn_x - size.x / 2.0, arena.floor_y - size.y)
         self.frog = Frog(spawn, skeleton, player, arena, self.rng, tongue_sprite)
@@ -88,9 +92,21 @@ class FrogFight(BossFight):
     def update(self, dt : float, world : World) -> None:
         self.world = world
         self.elapsed += dt
-        if self.frog.dying and not self._sky_opened:
-            self._sky_opened = True
-            self.well.open_sky()
+        if self.frog.dying:
+            if not self._sky_opened:
+                self._sky_opened = True
+                self.well.open_sky()
+            self.clear_hazards(world)
+
+    def clear_hazards(self, world : World) -> None:
+        if self._hazards_cleared:
+            return
+        self._hazards_cleared = True
+        for entity in list(world.entities):
+            if isinstance(entity, (Tadpole, FrogTongue)):
+                if isinstance(entity, FrogTongue) and entity.platform_layer is not None:
+                    entity.platform_layer.collidable = False
+                entity.kill()
 
     def _on_frog_event(self, event : FrogEvent) -> None:
         if event == FrogEvent.HIT_LANDED:
@@ -98,5 +114,6 @@ class FrogFight(BossFight):
                 if not self._sky_opened:
                     self._sky_opened = True
                     self.well.open_sky()
+                self.clear_hazards(self.world)
             else:
                 self.well.widen()

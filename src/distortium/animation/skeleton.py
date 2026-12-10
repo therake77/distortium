@@ -225,6 +225,7 @@ class Skeleton:
                 angle=sign * placement.angle,
                 flip_x=flip_x,
                 alpha=alpha,
+                blend=bone.spec.blend,
                 tint=bone.spec.tint
             )
 

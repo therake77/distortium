@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from pygame import Surface
 import pygame
+from pygame import Surface
 
 
 class AssetManager:

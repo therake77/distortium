@@ -318,19 +318,19 @@ class ProfessorClips:
 
     @classmethod
     def combo_1(cls, lib : PoseLibrary | None = None) -> AnimationClip:
-        return cls._pose_clip("combo_1", lib, duration=0.32, weapon_angle=-72.0, skirt_overshoot=-14.0)
+        return cls._pose_clip("combo_1", lib, duration=sum(Config.COMBO_TIMINGS[0]), weapon_angle=-72.0, skirt_overshoot=-14.0)
 
     @classmethod
     def combo_2(cls, lib : PoseLibrary | None = None) -> AnimationClip:
-        return cls._pose_clip("combo_2", lib, duration=0.32, weapon_angle=-40.0, skirt_overshoot=16.0)
+        return cls._pose_clip("combo_2", lib, duration=sum(Config.COMBO_TIMINGS[1]), weapon_angle=-40.0, skirt_overshoot=16.0)
 
     @classmethod
     def combo_3(cls, lib : PoseLibrary | None = None) -> AnimationClip:
-        return cls._pose_clip("combo_3", lib, duration=0.36, weapon_angle=-20.0, skirt_overshoot=-20.0)
+        return cls._pose_clip("combo_3", lib, duration=sum(Config.COMBO_TIMINGS[2]), weapon_angle=-20.0, skirt_overshoot=-20.0)
 
     @classmethod
     def combo_4(cls, lib : PoseLibrary | None = None) -> AnimationClip:
-        return cls._pose_clip("combo_4", lib, duration=0.40, weapon_angle=-50.0, skirt_overshoot=-24.0)
+        return cls._pose_clip("combo_4", lib, duration=sum(Config.COMBO_TIMINGS[3]), weapon_angle=-50.0, skirt_overshoot=-24.0)
 
     @classmethod
     def carga_onda(cls, lib : PoseLibrary | None = None) -> AnimationClip:

@@ -171,7 +171,7 @@ class FloorTwoLevel:
                 continue
             hall = ["."] * hall_w
             arena = ["."] * arena_w
-            if y == 16:
+            if y == 17:
                 for col in range(14, 19):
                     hall[col] = "="
                 for col in range(30, 35):
@@ -179,7 +179,7 @@ class FloorTwoLevel:
                 for col in range(6, 12):
                     arena[col] = "="
                     arena[arena_w - 1 - col] = "="
-            elif y == 13:
+            elif y == 14:
                 for col in range(22, 27):
                     hall[col] = "="
             elif y in (18, 19):

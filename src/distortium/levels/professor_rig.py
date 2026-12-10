@@ -5,6 +5,7 @@ from pathlib import Path
 from distortium.animation.bone import BoneSpec, Point
 from distortium.animation.rig import RigSpec
 from distortium.animation.rig_pack import RigOverlay, RigPack, RigPackAdapter
+from distortium.render.blend_mode import BlendMode
 from distortium.shared.config import Config
 
 
@@ -102,6 +103,7 @@ class ProfessorRig:
                     z=13,
                     rest_angle=0.0,
                     measured=False,
+                    blend=BlendMode.ADD,
                 ),
             ),
         )

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import weakref
-from typing import override
+from typing import ClassVar, override
 
 import pygame
 from pygame import Rect, Surface, Vector2
@@ -45,7 +45,7 @@ class TransformCache:
     ANGLE_STEP : float = 2.0
     MAX_ENTRIES : int = 512
     MAX_PIXELS : int = 16_000_000       # ~64 MB por imagen original
-    NEUTRAL_COLORS : dict[BlendMode, tuple[int, int, int]] = {
+    NEUTRAL_COLORS : ClassVar[dict[BlendMode, tuple[int, int, int]]] = {
         BlendMode.ADD: (0, 0, 0),
         BlendMode.MULTIPLY: (255, 255, 255),
     }
@@ -142,7 +142,7 @@ class PygameRenderer(Renderer):
 
     BACKEND : str = "pygame"
 
-    BLEND_FLAGS : dict[BlendMode, int] = {
+    BLEND_FLAGS : ClassVar[dict[BlendMode, int]] = {
         BlendMode.NORMAL: 0,
         BlendMode.ADD: pygame.BLEND_RGB_ADD,
         BlendMode.MULTIPLY: pygame.BLEND_RGB_MULT,

@@ -1,5 +1,4 @@
 
-from pygame import Surface
 
 from distortium.shared.graphics import Graphic
 

@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 import pygame
 from pygame import Rect, Surface, Vector2
 
@@ -56,7 +58,7 @@ class FloorOneLevel:
 
     # Mapa del pasillo (la arena se pega a su derecha). # = piso (sólido), C = muro (sólido), = = tablón
     # one-way, . = vacío. Los muros C solo van a la izquierda: con EDGE_WALLS se repiten al final de la arena
-    GRID : list[str] = [
+    GRID : ClassVar[list[str]] = [
         "................................................................................",  # 0
         "................................................................................",  # 1
         "................................................................................",  # 2
@@ -121,7 +123,7 @@ class FloorOneLevel:
     TIGER_TINT : Color = (0x80, 0x7A, 0x7B, 190)
     # (número de tigre, x en el espacio de su capa, espejado). El rango visible de esa capa es
     # 0 .. ancho de pantalla + (ancho del nivel - ancho de pantalla) * PRESENCE_PARALLAX
-    TIGER_PLACEMENTS : list[tuple[int, int, bool]] = [
+    TIGER_PLACEMENTS : ClassVar[list[tuple[int, int, bool]]] = [
         (1, 120, False),
         (4, 430, False),
         (2, 690, True),
