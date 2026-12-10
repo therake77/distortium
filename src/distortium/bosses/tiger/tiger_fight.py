@@ -99,6 +99,24 @@ class TigerFight(BossFight):
         return health.fraction if health is not None and self.tiger.alive else 0.0
 
     @property
+    def boss_name(self) -> str:
+        return "El Tigre y los Tres que Susurran"
+
+    @property
+    def boss_proverb(self) -> str:
+        return "三人成虎"
+
+    @property
+    def regen_fraction(self) -> float:
+        if self.phase not in {"susurros", "regeneracion"}:
+            return 0.0
+        health = self.tiger.health
+        if health is None or not self.tiger.alive:
+            return 0.0
+        span = max(1e-6, 1.0 - T.PHASE_TWO_AT)
+        return max(0.0, min(1.0, (health.fraction - T.PHASE_TWO_AT) / span))
+
+    @property
     def finished(self) -> bool:
         '''Cayó la última voz (el tigre puede estar deshaciéndose todavía).'''
         return self.machine.is_in(VictoryPhase)

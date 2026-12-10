@@ -2,12 +2,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
 
+import pygame
 from pygame import Rect
+from pygame.event import Event
 
 from distortium.camera.behaviors import CameraBounds
 from distortium.camera.camera import Camera
 from distortium.levels.level import Level
-from distortium.levels.level_events import ArenaLocked, CheckpointReached, LevelCompleted, LevelEvent, PlayerDied
+from distortium.levels.level_events import (
+    ArenaLocked,
+    CheckpointReached,
+    LevelCompleted,
+    LevelEvent,
+    PlayerDied,
+)
 from distortium.levels.level_registry import LevelRegistry
 from distortium.render.renderer import Renderer
 from distortium.scenes.scene import Scene
@@ -46,6 +54,13 @@ class GameplayScene(Scene):
         self.camera.follow(self.level.player)
         self.started = False
         self.level.events.subscribe(self._on_level_event)
+
+    @override
+    def handle_event(self, event : Event) -> None:
+        if not self.input_enabled:
+            return
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self.flow.pause()
 
     @override
     def update(self, dt : float) -> None:

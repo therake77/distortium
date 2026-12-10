@@ -155,6 +155,7 @@ class PygameRenderer(Renderer):
     _in_frame : bool
 
     def __init__(self, width : int, height : int, caption : str = "") -> None:
+        super().__init__()
         self.screen = pygame.display.set_mode((width, height))
         pygame.display.set_caption(caption)
         self._target = self.screen
@@ -245,6 +246,10 @@ class PygameRenderer(Renderer):
         shot = self.screen.copy()
         self._canvas.composite(shot)        # tramo con vista todavía abierto: se incluye
         return shot
+
+    @override
+    def close(self) -> None:
+        self.clear_text_cache()
 
     def _open_target(self, view : Matrix3, blank : bool) -> Surface:
         if view.is_identity:

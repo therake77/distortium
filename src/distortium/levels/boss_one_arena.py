@@ -12,6 +12,7 @@ from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
+from distortium.ui.hud import Hud
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
@@ -96,6 +97,10 @@ class BossOneArenaLevel:
         self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
         self.events.watch_player(self.player)
+        assert self.player.health is not None
+        self.world.hud.layers.append(
+            Hud(self.player.health, self.arena.hud_sprites, resonance=self.player.controller.resonance)
+        )
 
         self.encounter = self.arena.encounter(self.player, self.events)
         self.world.add_system(self.encounter)
