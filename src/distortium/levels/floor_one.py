@@ -188,7 +188,7 @@ class FloorOneLevel:
         self.events.watch_player(self.player)
         assert self.player.health is not None
         self.world.hud.layers.append(
-            Hud(self.player.health, self.arena.hud_sprites, resonance=self.player.controller.resonance)
+            Hud(self.player.health, self.arena.hud_sprites, resonance=self.player.controller.resonance, combat=self.player)
         )
 
         self.encounter = self.arena.encounter(self.player, self.events)
