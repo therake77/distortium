@@ -49,6 +49,8 @@ class World:
     systems : list[WorldSystem]
     trauma : float
     frozen : float          # s que quedan de congelamiento
+    slowed : float          # s que quedan de cámara lenta
+    slow_factor : float     # a qué fracción corre el tiempo mientras ``slowed`` > 0
     vfx : VfxLibrary
 
     def __init__(
@@ -71,6 +73,8 @@ class World:
         self.systems = []
         self.trauma = 0.0
         self.frozen = 0.0
+        self.slowed = 0.0
+        self.slow_factor = 1.0
 
     def add(self, entity : Entity) -> None:
         self.entities.append(entity)
@@ -81,6 +85,12 @@ class World:
     def freeze(self, duration : float) -> None:
         '''Congela entidades, sistemas y capas durante ``duration`` s (no se acumula: manda el más largo).'''
         self.frozen = max(self.frozen, duration)
+
+    def slow(self, duration : float, factor : float) -> None:
+        '''Cámara lenta: durante ``duration`` s (de tiempo real) el mundo corre a ``factor`` de velocidad.'''
+        if duration >= self.slowed:
+            self.slowed = duration
+            self.slow_factor = factor
 
     def shake(self, amount : float) -> None:
         '''Pide temblor de pantalla (0..1, se acumula).'''
@@ -95,6 +105,9 @@ class World:
         if self.frozen > 0:
             self.frozen = max(0.0, self.frozen - dt)
             return
+        if self.slowed > 0:
+            self.slowed = max(0.0, self.slowed - dt)
+            dt *= self.slow_factor
         self.background.update(dt)
         self.ground.update(dt)
         self.foreground.update(dt)

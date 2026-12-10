@@ -5,8 +5,8 @@ class Progression:
     '''Orden de los pisos: qué nivel sigue al completar uno.
 
     ``order`` sale de ``Config.LEVEL_ORDER``. Al completar el último se vuelve al primero (por ahora:
-    todavía no hay final). Un nivel que no está en el orden (las escenas de prueba "jefe1" o
-    "pasillo") también lleva al primero.
+    todavía no hay final). Un nivel que no está en el orden (la escena de prueba "jefe1")
+    también lleva al primero.
     '''
 
     order : tuple[str, ...]

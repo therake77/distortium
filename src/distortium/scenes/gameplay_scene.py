@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
 
-from pygame import Rect
+from pygame import Rect, Vector2
 
 from distortium.camera.behaviors import CameraBounds
 from distortium.camera.camera import Camera
@@ -37,6 +37,7 @@ class GameplayScene(Scene):
     level : Level
     camera : Camera
     started : bool              # ya dio al menos un paso
+    skipped : bool              # el paso anterior el mundo estaba congelado: nadie vio sus toques
 
     def __init__(self, flow : GameFlow) -> None:
         super().__init__()
@@ -45,15 +46,20 @@ class GameplayScene(Scene):
         self.camera = Camera(flow.viewport, bounds=CameraBounds(self.level.bounds))
         self.camera.follow(self.level.player)
         self.started = False
+        self.skipped = False
         self.level.events.subscribe(self._on_level_event)
 
     @override
     def update(self, dt : float) -> None:
+        world = self.level.world
         if self.input_enabled:
-            self.flow.input.update()            # pressed/released se calculan respecto al paso anterior
+            # pressed/released se calculan respecto al paso anterior; si ese paso el mundo estaba congelado
+            # (hit stop), sus toques se guardan para este: así un toque rápido durante la pausa no se pierde
+            self.flow.input.update(accumulate=self.skipped)
         else:
             self.flow.input.clear()
-        world = self.level.world
+        self.flow.input.view_offset = Vector2(self.camera.offset)     # para ubicar el cursor en el mundo
+        self.skipped = world.frozen > 0
         world.update(dt)
         self.camera.shake.add(world.take_trauma())
         self.camera.update(dt)                  # después del mundo: sigue la posición ya resuelta

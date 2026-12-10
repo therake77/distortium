@@ -29,6 +29,12 @@ class ProfessorRig:
     mientras el arma ataca el ``Player`` oculta este hueso (solo se ve la estela del golpe). El punto
     de sujeción está en el asta, al ~40 % del largo desde el pomo. No cuenta para la silueta de reposo
     (``measured=False``): el alto y el centrado del profesor no cambian por llevarlo.
+
+    ``WEAPON_HAND`` es el mismo diapasón en la mano, para el parry: cuelga de la mano cercana, tomado
+    del centro del asta, y no hereda el giro del brazo (``inherit_rotation=False``): su ángulo es
+    absoluto, ``GUARD_ANGLE`` (cruzado en diagonal delante del cuerpo: púas arriba y atrás, pomo
+    abajo y adelante) más lo que diga la pose. Solo se
+    ve mientras el profesor rebate; mientras tanto se oculta el de la espalda.
     '''
 
     DIR : str = "sprites/profesor/"
@@ -40,6 +46,7 @@ class ProfessorRig:
     ARM_NEAR : str = "brazo_cerca"
     FOREARM_NEAR : str = "antebrazo_cerca"
     WEAPON : str = "diapason"
+    WEAPON_HAND : str = "diapason_mano"
     ARM_FAR : str = "brazo_lejos"
     FOREARM_FAR : str = "antebrazo_lejos"
     THIGH_NEAR : str = "muslo_cerca"
@@ -56,6 +63,7 @@ class ProfessorRig:
     WEAPON_IMAGE : str = "sprites/diapason.png"
     WEAPON_SCALE : float = 0.61            # ~57 px en pantalla: más o menos la altura del profesor
     WEAPON_REST_ANGLE : float = 110.0      # la imagen apunta a la derecha (0): 90 la sube vertical, más la inclina hacia atrás (20 grados)
+    GUARD_ANGLE : float = 124.0            # diapasón en la mano (parry): cruzado, púas arriba y atrás, pomo abajo y adelante
 
     # Uniones (píxeles de cada PNG). Pivote = centro del extremo redondeado de la pieza.
     TORSO_HIP : tuple[float, float] = (118, 440)          # pivote del torso (raíz): la cadera
@@ -72,6 +80,10 @@ class ProfessorRig:
     FOREARM_ELBOW : tuple[float, float] = (55, 42)
     TORSO_BACK : tuple[float, float] = (30, 180)          # en la espalda: donde se cuelga el diapasón
     WEAPON_GRIP : tuple[float, float] = (846, 95)          # en el asta, al 40 % desde el pomo
+    WEAPON_CENTER : tuple[float, float] = (1058, 95)       # centro del asta: de ahí lo toma para rebatir
+    WEAPON_TINES : tuple[float, float] = (1990, 95)        # entre las dos púas, cerca de la punta
+    WEAPON_POMMEL : tuple[float, float] = (40, 95)         # la esfera del pomo
+    FOREARM_HAND : tuple[float, float] = (72, 268)         # la palma de la mano
     THIGH_HIP : tuple[float, float] = (72, 55)
     THIGH_KNEE : tuple[float, float] = (60, 440)
     SHIN_KNEE : tuple[float, float] = (80, 52)
@@ -99,4 +111,7 @@ class ProfessorRig:
                      contacts=cls.SHOE_CONTACTS),
             BoneSpec(cls.ARM_NEAR, d + "brazo.png", cls.ARM_SHOULDER, cls.TORSO, cls.TORSO_SHOULDER, scale=cls.ARM_SCALE, z=9),
             BoneSpec(cls.FOREARM_NEAR, d + "antebrazo.png", cls.FOREARM_ELBOW, cls.ARM_NEAR, cls.ARM_ELBOW, scale=cls.ARM_SCALE, z=11),
+            BoneSpec(cls.WEAPON_HAND, cls.WEAPON_IMAGE, cls.WEAPON_CENTER, cls.FOREARM_NEAR, cls.FOREARM_HAND,
+                     scale=cls.WEAPON_SCALE, z=10, rest_angle=cls.GUARD_ANGLE,
+                     inherit_rotation=False, measured=False),
         ))

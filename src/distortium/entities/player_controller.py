@@ -5,15 +5,19 @@ from typing import TYPE_CHECKING, override
 from pygame import Vector2
 
 from distortium.entities.brain import Brain
+from distortium.entities.combat import Team
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
-from distortium.entities.parry import Parry, ParryParams
+from distortium.entities.parry import Parry, ParryEvent, ParryParams
 from distortium.entities.resonance import Resonance
-from distortium.entities.weapon import TuningFork, WeaponHit
+from distortium.entities.weapon import TuningFork, WeaponHit, WeaponPhase
+from distortium.entities.wave_charge import ChargePhase, WaveCharge
+from distortium.entities.weapon_combo import WeaponCombo
 from distortium.input.action import Action
 from distortium.input.input_state import InputState
 from distortium.physics.body import Body
 from distortium.physics.solver import PhysicsSolver
+from distortium.shared.config import Config
 from distortium.shared.timer import Timer
 
 if TYPE_CHECKING:
@@ -29,13 +33,19 @@ class PlayerController(Brain):
 
     Los ``contacts`` que lee son los del paso de física anterior (el brain corre antes que la física).
 
-    Combate: ``weapon`` (el diapasón, con ``Action.ATTACK``: sola, estocada adelante; con arriba, hacia
-    arriba; con abajo en el aire, hacia abajo con rebote) y ``parry`` no se pisan: mientras uno está
-    ocupado el otro no arranca. ``resonance`` sube una nota por golpe encadenado y suelta la onda.
+    Combate: ``weapon`` (el diapasón, con ``Action.ATTACK``: sola, el combo horizontal de ``combo``
+    (barrido, contrabarrido, golpe descendente, estocada final); con arriba, estocada hacia arriba; con
+    abajo en el aire, estocada hacia abajo con rebote) y ``parry`` no se pisan: mientras uno está
+    ocupado el otro no arranca. Mantener atacar carga la onda sonora (``charge``, ``WaveCharge``):
+    apunta al cursor si se mantiene con el mouse, o con las flechas si es con el teclado.
+    ``resonance`` sube una nota por golpe encadenado y, con un combo entero, afina el diapasón.
     ``push`` fuerza una velocidad durante un rato por encima del control (retroceso al recibir un
     golpe, el rugido del tigre). Con ``enabled`` en False se ignora el input
     (muerte, escenas): el cuerpo sigue cayendo y frenando.
     '''
+
+    RIPOSTE_POSE : float = 0.22     # s que se ve el contragolpe del parry (si no hace otra cosa)
+    THREAT_RANGE : float = 360.0    # px: hasta dónde busca una amenaza hacia la cual girarse al rebatir
 
     input : InputState
     params : MovementParams
@@ -45,8 +55,12 @@ class PlayerController(Brain):
     wall_jump_lock : Timer     # tras un wall jump el input horizontal se ignora un momento
     parry : Parry              # rebatir: la mecánica vive en ``Parry``; aquí solo se inicia y se decide qué bloquea
     weapon : TuningFork        # el diapasón; ``_attack`` elige qué movimiento dispara cada input
+    combo : WeaponCombo        # qué golpe horizontal sigue a cada toque
+    charge : WaveCharge        # la onda sonora cargada
     resonance : Resonance
     push_timer : Timer         # mientras está activo, ``push_velocity.x`` manda sobre el input horizontal
+    riposte_pose : Timer       # tras rebatir, la pose del contragolpe se ve aunque la recuperación sea corta
+    parry_buffer : Timer       # un parry apretado mientras el golpe propio todavía daña: sale al terminar
     push_velocity : Vector2
     enabled : bool
     jumping : bool            # subiendo por un salto propio (para el salto variable)
@@ -66,8 +80,13 @@ class PlayerController(Brain):
         self.parry = Parry(parry_params)
         self.weapon = weapon if weapon is not None else TuningFork()
         self.weapon.subscribe(self._on_weapon_hit)
+        self.combo = WeaponCombo()
         self.resonance = Resonance(self.weapon, self.parry)
+        self.charge = WaveCharge(self.resonance, self.weapon.impact_color)
         self.push_timer = Timer(0.0)
+        self.riposte_pose = Timer(self.RIPOSTE_POSE)
+        self.parry_buffer = Timer(Config.PARRY_BUFFER)
+        self.parry.subscribe(self._on_parry)
         self.push_velocity = Vector2(0, 0)
         self.enabled = True
         self.coyote = Timer(self.params.coyote_time)
@@ -85,7 +104,7 @@ class PlayerController(Brain):
         if body is None:
             return
         self._tick_timers(dt, body)
-        self._parry(dt)
+        self._parry(dt, entity, world)
         self._attack(dt, entity, body, world)
         self._horizontal(dt, entity, body)
         self._jump(entity, body, world)
@@ -105,22 +124,91 @@ class PlayerController(Brain):
             self.jump_buffer.start()
         body.drop_through = self.drop_through.active
 
-    def _parry(self, dt : float) -> None:
+    @property
+    def guarding(self) -> bool:
+        '''¿Tiene el diapasón en la mano para rebatir? (guardia, contragolpe o recuperación del parry).'''
+        return (self.parry.busy or self.riposte_pose.active) and not self.weapon.busy and not self.push_timer.active
+
+    @property
+    def holds_fork(self) -> bool:
+        '''¿Tiene el diapasón en la mano? (rebatiendo o con la onda sonora).'''
+        return self.guarding or (self.charge.busy and not self.push_timer.active)
+
+    def _on_parry(self, event : ParryEvent) -> None:
+        if event == ParryEvent.SUCCEEDED:
+            self.riposte_pose.start()
+
+    def _parry(self, dt : float, entity : Entity, world : World) -> None:
+        '''Rebatir tiene prioridad sobre atacar: corta la recuperación de un golpe y la carga de la onda.
+        Si el golpe todavía está saliendo (anticipación o daño), el parry se recuerda ``PARRY_BUFFER`` s y
+        sale apenas termina esa parte. Al levantar la guardia se gira hacia la amenaza más cercana
+        (``_face_threat``): el parry cubre solo el frente y así no falla por estar de espaldas.'''
+        self.riposte_pose.update(dt)
+        self.parry_buffer.update(dt)
         self.parry.update(dt)
-        if self._pressed(Action.PARRY) and not self.weapon.busy and not self.push_timer.active:
-            self.parry.start()
+        if self._pressed(Action.PARRY):
+            self.parry_buffer.start()
+        if not self.parry_buffer.active or self.push_timer.active or self.charge.phase == ChargePhase.RELEASING:
+            return
+        if self.weapon.busy:
+            if self.weapon.phase != WeaponPhase.RECOVERY:
+                return                          # el golpe todavía sale: espera
+            self.weapon.cancel()
+            self.combo.reset()
+        if self.charge.charging:
+            self.charge.cancel()                # suelta la carga para cubrirse
+        if self.parry.start():
+            self.parry_buffer.stop()
+            self._face_threat(entity, world)
+
+    def _face_threat(self, entity : Entity, world : World) -> None:
+        '''Mira hacia la entidad enemiga viva más cercana (un jefe, un susurro en el aire), si hay una cerca.'''
+        nearest : Entity | None = None
+        best = self.THREAT_RANGE
+        for other in world.entities:
+            if other.team != Team.ENEMY or not other.alive or other is entity:
+                continue
+            distance = (other.center - entity.center).length()
+            if distance < best:
+                nearest, best = other, distance
+        if nearest is not None and abs(nearest.center.x - entity.center.x) > 1:
+            entity.facing = 1 if nearest.center.x > entity.center.x else -1
 
     def _attack(self, dt : float, entity : Entity, body : Body, world : World) -> None:
-        '''Elige el movimiento según la dirección: arriba, abajo (solo en el aire) o adelante.'''
+        '''Elige el movimiento según la dirección: arriba o abajo (solo en el aire) son siempre la
+        estocada; sin dirección, el siguiente golpe del combo. Mantener atacar carga la onda sonora
+        apenas el arma queda libre.'''
         self.resonance.update(dt)
-        if self._pressed(Action.ATTACK) and not self.parry.busy and not self.push_timer.active:
+        allowed = not self.parry.busy and not self.push_timer.active and not self.charge.busy
+        if self._pressed(Action.ATTACK) and allowed:
             if self._held(Action.UP):
-                self.weapon.start("thrust_up")
+                if self.weapon.start("thrust_up"):
+                    self.combo.reset()
             elif self._held(Action.DOWN) and not body.contacts.down:
-                self.weapon.start("thrust_down")
+                if self.weapon.start("thrust_down"):
+                    self.combo.reset()
             else:
-                self.weapon.start("thrust")
+                self.combo.request()
+        self.combo.update(dt, self.weapon, allowed)
         self.weapon.update(dt, entity, world)
+        can_charge = not self.weapon.busy and not self.parry.busy and not self.push_timer.active
+        self.charge.update(dt, world, self._held(Action.ATTACK), can_charge, self._aim(entity),
+                           body.contacts.down, entity.rect.bottom)
+        if self.charge.busy:
+            self.combo.reset()
+            if self.charge.charging and self.charge.aim.x != 0:
+                entity.facing = 1 if self.charge.aim.x > 0 else -1     # mira hacia donde apunta
+
+    def _aim(self, entity : Entity) -> Vector2:
+        '''Hacia dónde apunta la onda: al cursor si atacar se mantiene con el mouse; si no, con las flechas
+        (sin dirección, adelante).'''
+        if self.enabled and self.input.held_by_mouse(Action.ATTACK):
+            return self.input.pointer_world() - Vector2(entity.center)
+        x = self._axis()
+        y = int(self._held(Action.DOWN)) - int(self._held(Action.UP))
+        if x == 0 and y == 0:
+            x = entity.facing
+        return Vector2(x, y)
 
     def _on_weapon_hit(self, hit : WeaponHit) -> None:
         '''Pogo: la estocada abajo que toca algo hace rebotar al profesor (y deja volver a atacar).'''
@@ -139,16 +227,20 @@ class PlayerController(Brain):
         if self.push_timer.active:
             body.velocity.x = self.push_velocity.x      # el empuje manda sobre el input
             return
+        if self.weapon.lunging > 0 and body.contacts.down:
+            body.velocity.x = entity.facing * self.weapon.lunging    # el paso adelante de la estocada final
+            return
         if self.wall_jump_lock.active:
             return  # conserva el impulso del wall jump
         direction = self._axis()
         accel = self.params.ground_accel if body.contacts.down else self.params.air_accel
         target = 0.0 if self._parry_locks(body) else direction * self.params.run_speed
         if body.contacts.down:
-            target *= self.weapon.move_factor
+            target *= self.weapon.move_factor * self.charge.move_factor
         body.velocity.x = PlayerController._approach(body.velocity.x, target, accel * dt)
-        # Mientras rebate o ataca no cambia de lado: ambos cubren solo hacia donde mira
-        if direction != 0 and not self.parry.busy and not self.weapon.busy:
+        # Mientras rebate o ataca no cambia de lado: ambos cubren solo hacia donde mira (al cargar la
+        # onda mira hacia donde apunta)
+        if direction != 0 and not self.parry.busy and not self.weapon.busy and not self.charge.busy:
             entity.facing = direction
 
     def _jump(self, entity : Entity, body : Body, world : World) -> None:
@@ -225,8 +317,16 @@ class PlayerController(Brain):
             self.state = MovementState.IDLE
         if self.weapon.busy and self.weapon.current is not None:
             self.state = MovementState(self.weapon.current.state)
-        if self.parry.busy:
-            self.state = MovementState.PARRY    # pisa al resto; ``Parry.phase`` dice en qué fase está
+        if self.charge.charging:
+            self.state = MovementState.WAVE_CHARGE
+        elif self.charge.busy:
+            self.state = MovementState.WAVE_RELEASE
+        if self.parry.window.active:
+            self.state = MovementState.PARRY    # pisa al resto
+        elif self.parry.busy:
+            self.state = MovementState.PARRY_RIPOSTE if self.parry.succeeded else MovementState.PARRY_RECOVER
+        elif self.riposte_pose.active and self.state == MovementState.IDLE:
+            self.state = MovementState.PARRY_RIPOSTE    # el contragolpe termina de verse si se queda quieto
         if self.push_timer.active:
             self.state = MovementState.HURT
         entity.state = self.state
@@ -239,6 +339,9 @@ class PlayerController(Brain):
         self.push_velocity = Vector2(velocity)
         self.push_timer.start(duration)
         self.weapon.cancel()
+        self.combo.reset()
+        self.charge.cancel()
+        self.riposte_pose.stop()
         self.jumping = False
         body.velocity.x = velocity.x
         if velocity.y != 0:
@@ -250,7 +353,11 @@ class PlayerController(Brain):
             timer.stop()
         self.parry.window.stop()        # se conserva el objeto: la UI puede estar suscrita a sus eventos
         self.parry.recovery.stop()
+        self.parry_buffer.stop()
+        self.riposte_pose.stop()
         self.weapon.cancel()
+        self.combo.reset()
+        self.charge.cancel()
         self.resonance.reset()
         self.jumping = False
         self.wall_sliding = False

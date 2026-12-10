@@ -1,6 +1,7 @@
+import math
 from typing import Protocol, override
 
-from pygame import Vector2
+from pygame import Rect, Vector2
 
 from distortium.entities.health import Health
 from distortium.render.renderer import Color, Renderer
@@ -17,6 +18,12 @@ class BossReadout(Protocol):
     @property
     def phase(self) -> str: ...
 
+    @property
+    def pending_fraction(self) -> float: ...    # vida que devolverían las voces vivas (0: nada)
+
+    @property
+    def timer_fraction(self) -> float: ...      # lo que queda de la fase con tiempo (0: no mostrar)
+
 
 class ProvisionalHud(BackgroundLayer):
     '''HUD PROVISIONAL, solo para probar: vida del jugador y barra del jefe.
@@ -26,8 +33,10 @@ class ProvisionalHud(BackgroundLayer):
     reemplazarlo basta con pasar otra capa. ``boss`` es opcional (escenas sin jefe). La niebla al morir
     ya no es suya: es el fundido de la escena (``FadeTransition``).
 
-    En la fase de susurros la barra del jefe cambia de color (el relleno se tiñe con ``REGEN``): lo que sube
-    es la regeneración. La marca vertical señala ``threshold`` (la mitad, donde cae el tigre).
+    En la fase de susurros, después de la vida aparece un tramo rojo que late (``REGEN``): la vida que le
+    devolverían al jefe las voces que siguen vivas (se achica con cada figura que cae). Debajo de la
+    barra, una línea fina se acorta con el tiempo que queda de la fase. La marca vertical señala
+    ``threshold`` (la mitad, donde cae el tigre).
     '''
 
     MARGIN : int = 24
@@ -41,22 +50,26 @@ class ProvisionalHud(BackgroundLayer):
     FULL : Color = (232, 226, 214)  # tinte de la marca
     BOSS : Color = (226, 220, 212)  # tinte del relleno
     REGEN : Color = (196, 52, 52)
-    REGEN_PHASES : frozenset[str] = frozenset({"susurros", "regeneracion"})
+    PULSE : float = 0.8             # s de un latido del tramo por restaurar
+    TIMER_GAP : int = 6             # px entre la barra y la línea del tiempo
+    TIMER_HEIGHT : int = 2
 
     health : Health
     sprites : HudSprites
     boss : BossReadout | None
     threshold : float
+    time : float
 
     def __init__(self, health : Health, sprites : HudSprites, boss : BossReadout | None = None, threshold : float = 0.5) -> None:
         self.health = health
         self.sprites = sprites
         self.boss = boss
         self.threshold = threshold
+        self.time = 0.0
 
     @override
     def update(self, dt : float) -> None:
-        pass
+        self.time += dt
 
     @override
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
@@ -80,10 +93,18 @@ class ProvisionalHud(BackgroundLayer):
         y = round(renderer.size.y - self.BAR_BOTTOM - height)
         outline = self.BAR_OUTLINE
         renderer.draw(self.sprites.boss_frame, Vector2(x - outline, y - outline))
-        fill = self.sprites.fill(round(width * fraction))
+        filled = round(width * fraction)
+        fill = self.sprites.fill(filled)
         if fill is not None:
-            color = self.REGEN if boss.phase in self.REGEN_PHASES else self.BOSS
-            renderer.draw(fill, Vector2(x, y), tint=color)
+            renderer.draw(fill, Vector2(x, y), tint=self.BOSS)
+        pending = self.sprites.fill(min(width - filled, round(width * boss.pending_fraction)))
+        if pending is not None:
+            beat = 0.5 + 0.5 * math.sin(self.time * 2 * math.pi / self.PULSE)
+            alpha = round((120 + 110 * beat) / 15) * 15
+            renderer.draw(pending, Vector2(x + filled, y), alpha=alpha, tint=self.REGEN)
+        left = round(width * max(0.0, min(1.0, boss.timer_fraction)))
+        if left > 0:
+            renderer.fill_rect(Rect(x, y + height + outline + self.TIMER_GAP, left, self.TIMER_HEIGHT), self.REGEN)
         marker_width, marker_height = self.MARKER_SIZE
         marker = x + round(width * self.threshold)
         renderer.draw(self.sprites.boss_marker, Vector2(marker - marker_width // 2, y - (marker_height - height) // 2), tint=self.FULL)

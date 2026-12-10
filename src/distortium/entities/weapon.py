@@ -9,9 +9,10 @@ from pygame import Rect, Vector2
 
 from distortium.entities.attack import Attack
 from distortium.entities.combat import HitResult, Strike, Team
-from distortium.entities.effects import RingEffect
+from distortium.entities.effects import MistEffect, RingEffect
 from distortium.entities.movement_state import MovementState
 from distortium.entities.stab_trail import StabTrail
+from distortium.entities.sweep_trail import SweepTrail
 from distortium.render.renderer import Color
 from distortium.shared.config import Config
 from distortium.shared.timer import Timer
@@ -19,6 +20,11 @@ from distortium.shared.timer import Timer
 if TYPE_CHECKING:
     from distortium.entities.base import Entity
     from distortium.world.base import World
+
+
+class TrailKind(StrEnum):
+    STAB = "stab"              # dos trazos rectos (``StabTrail``)
+    SWEEP = "sweep"            # dos arcos alrededor del hombro (``SweepTrail``)
 
 
 class WeaponPhase(StrEnum):
@@ -34,8 +40,12 @@ class WeaponMove:
 
     ``direction`` es relativa a donde mira el jugador: ``(1, 0)`` adelante, ``(0, -1)`` arriba,
     ``(0, 1)`` abajo. Para sumar un ataque nuevo basta con otro ``WeaponMove`` en ``TuningFork.moves``,
-    su clip en ``ProfessorClips`` y decidir en ``PlayerController`` qué input lo dispara. Las reacciones
-    especiales (el rebote de la estocada abajo, la resonancia) se enganchan con ``TuningFork.subscribe``.
+    su clip en ``ProfessorClips`` y decidir en ``PlayerController`` qué input lo dispara (o sumarlo a
+    ``Config.WEAPON_COMBO``). Las reacciones especiales (el rebote de la estocada abajo, la resonancia)
+    se enganchan con ``TuningFork.subscribe``.
+
+    El área de golpe es siempre un rectángulo (``hitbox``); lo que cambia es la estela (``trail``). Los
+    barridos (``TrailKind.SWEEP``) la acomodan con ``arc_rotation`` y ``arc_rising`` (ver ``SweepTrail``).
     '''
 
     name : str
@@ -51,20 +61,67 @@ class WeaponMove:
     move_factor : float         # en el suelo, la velocidad se multiplica por esto mientras ataca
     state : str = MovementState.ATTACK      # estado (animación) del jugador mientras dura
     bounce : bool = False       # al tocar algo, el jugador rebota hacia arriba (pogo)
+    trail : TrailKind = TrailKind.STAB
+    trail_fade : float = Config.WEAPON_TRAIL_TIME   # s que tarda en apagarse la estela tras el golpe
+    arc_rotation : float = 0.0  # barridos: grados que se gira el arco hacia atrás
+    arc_rising : bool = False   # barridos: el arco se recorre de abajo hacia arriba
+    lunge : float = 0.0         # px/s hacia adelante mientras daña (en el suelo)
+    quake : float = 0.0         # temblor y polvo al dar contra el suelo al empezar a dañar (en el suelo)
 
     @property
     def duration(self) -> float:
         return self.windup + self.active + self.recovery
 
     @classmethod
+    def sweep(cls) -> WeaponMove:
+        '''Combo 1, barrido: el asta baja de arriba-atrás hacia adelante-abajo. Largo y rápido.'''
+        return cls(
+            name="sweep", direction=(1, 0),
+            windup=Config.WEAPON_SWEEP_WINDUP, active=Config.WEAPON_SWEEP_ACTIVE,
+            recovery=Config.WEAPON_SWEEP_RECOVERY, reach=Config.WEAPON_SWEEP_REACH,
+            width=Config.WEAPON_SWEEP_WIDTH, line=Config.WEAPON_SWEEP_LINE, damage=Config.WEAPON_DAMAGE,
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
+            state=MovementState.SWEEP, trail=TrailKind.SWEEP, trail_fade=Config.WEAPON_SWEEP_FADE,
+            arc_rotation=35.0,
+        )
+
+    @classmethod
+    def counter_sweep(cls) -> WeaponMove:
+        '''Combo 2, contrabarrido: vuelve por el lado opuesto, de adelante-abajo hacia arriba-atrás.'''
+        return cls(
+            name="counter_sweep", direction=(1, 0),
+            windup=Config.WEAPON_SWEEP_WINDUP, active=Config.WEAPON_SWEEP_ACTIVE,
+            recovery=Config.WEAPON_SWEEP_RECOVERY, reach=Config.WEAPON_SWEEP_REACH,
+            width=Config.WEAPON_SWEEP_WIDTH, line=Config.WEAPON_SWEEP_LINE, damage=Config.WEAPON_DAMAGE,
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
+            state=MovementState.COUNTER_SWEEP, trail=TrailKind.SWEEP, trail_fade=Config.WEAPON_SWEEP_FADE,
+            arc_rotation=35.0, arc_rising=True,
+        )
+
+    @classmethod
+    def slam(cls) -> WeaponMove:
+        '''Combo 3, golpe descendente: el asta sube por detrás de la cabeza y cae con todo su peso al
+        frente, hasta el suelo. Lento de cargar y de recuperar; al tocar el suelo levanta polvo.'''
+        return cls(
+            name="slam", direction=(1, 0),
+            windup=Config.WEAPON_SLAM_WINDUP, active=Config.WEAPON_SLAM_ACTIVE,
+            recovery=Config.WEAPON_SLAM_RECOVERY, reach=Config.WEAPON_SLAM_REACH,
+            width=Config.WEAPON_SLAM_WIDTH, line=Config.WEAPON_SLAM_LINE, damage=Config.WEAPON_DAMAGE,
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=0.0,
+            state=MovementState.SLAM, trail=TrailKind.SWEEP, trail_fade=Config.WEAPON_SLAM_FADE,
+            arc_rotation=50.0, quake=Config.WEAPON_SLAM_SHAKE,
+        )
+
+    @classmethod
     def thrust(cls) -> WeaponMove:
-        '''Estocada horizontal: largo alcance, recuperación media.'''
+        '''Combo 4, estocada final: la de más alcance y más daño, con un paso adelante.'''
         return cls(
             name="thrust", direction=(1, 0),
-            windup=Config.WEAPON_THRUST_WINDUP, active=Config.WEAPON_THRUST_ACTIVE,
-            recovery=Config.WEAPON_THRUST_RECOVERY, reach=Config.WEAPON_THRUST_REACH,
-            width=Config.WEAPON_THRUST_WIDTH, line=Config.WEAPON_THRUST_LINE, damage=Config.WEAPON_DAMAGE,
+            windup=Config.WEAPON_FINISH_WINDUP, active=Config.WEAPON_FINISH_ACTIVE,
+            recovery=Config.WEAPON_FINISH_RECOVERY, reach=Config.WEAPON_FINISH_REACH,
+            width=Config.WEAPON_THRUST_WIDTH, line=Config.WEAPON_THRUST_LINE, damage=Config.WEAPON_FINISH_DAMAGE,
             knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
+            lunge=Config.WEAPON_FINISH_LUNGE,
         )
 
     @classmethod
@@ -93,7 +150,7 @@ class WeaponMove:
 
     @classmethod
     def defaults(cls) -> list[WeaponMove]:
-        return [cls.thrust(), cls.thrust_up(), cls.thrust_down()]
+        return [cls.sweep(), cls.counter_sweep(), cls.slam(), cls.thrust(), cls.thrust_up(), cls.thrust_down()]
 
 
 @dataclass(frozen=True)
@@ -117,9 +174,10 @@ class TuningFork:
 
     ``empower`` deja el próximo golpe con daño extra (lo pide el parry: rebatir carga la estocada).
 
-    El golpe se ve como una estela (``StabTrail``) que aparece completa al entrar en ``ACTIVE``: el arma
-    no se dibuja mientras ataca (``busy``; el aspecto del jugador oculta su hueso). La estela se vuelve
-    corta y gris si el golpe suena opaco y la resonancia la hace más brillante (``trail``).
+    El golpe se ve como una estela que aparece al entrar en ``ACTIVE``: recta para las estocadas
+    (``StabTrail``) o un arco para los barridos (``SweepTrail``). El arma no se dibuja mientras ataca
+    (``busy``; el aspecto del jugador oculta su hueso). La estela se vuelve gris si el golpe suena opaco
+    y la resonancia la hace más brillante (``trail``).
 
     No sabe de teclas ni de dibujo: ``PlayerController`` elige el movimiento.
     '''
@@ -131,8 +189,10 @@ class TuningFork:
     strike : Strike
     impact_color : Color
     bonus : int                     # daño extra del próximo golpe que acierte
+    SWEEP_TRAIL_RADIUS : float = 0.85      # radio del arco respecto del alcance del área de golpe
+
     listeners : list[Callable[[WeaponHit], None]]
-    trail : StabTrail | None        # la estela del golpe en curso (desde que entra en ACTIVE)
+    trail : StabTrail | SweepTrail | None   # la estela del golpe en curso (desde que entra en ACTIVE)
     _owner : Entity | None
 
     def __init__(self, moves : list[WeaponMove] | None = None, impact_color : Color = (200, 40, 40, 230)) -> None:
@@ -150,6 +210,13 @@ class TuningFork:
     @property
     def busy(self) -> bool:
         return self.phase != WeaponPhase.READY
+
+    @property
+    def lunging(self) -> float:
+        '''px/s hacia adelante que pide el golpe en este momento (0 si no avanza).'''
+        if self.current is None or self.phase != WeaponPhase.ACTIVE:
+            return 0.0
+        return self.current.lunge
 
     @property
     def move_factor(self) -> float:
@@ -185,6 +252,8 @@ class TuningFork:
         if self.phase == WeaponPhase.WINDUP and not self.timer.active:
             self.phase = WeaponPhase.ACTIVE
             self.timer.start(move.active)
+            if move.quake > 0:
+                self._quake(move, entity, world)
         elif self.phase == WeaponPhase.ACTIVE and not self.timer.active:
             self.phase = WeaponPhase.RECOVERY
             self.timer.start(move.recovery)
@@ -220,11 +289,36 @@ class TuningFork:
     # ------------------------------------------------------------------ golpe
 
     @staticmethod
-    def _leave_trail(move : WeaponMove, entity : Entity, world : World) -> StabTrail:
-        '''La estela del golpe: del tamaño exacto del área que golpea, y la sigue si el jugador se mueve.'''
-        trail = StabTrail(world.vfx, lambda: TuningFork.hitbox(entity, move), TuningFork.axis(entity, move))
+    def shoulder(entity : Entity) -> Vector2:
+        '''De dónde salen los arcos de los barridos: el hombro, a la altura de la línea de la estocada.'''
+        box = entity.rect
+        return Vector2(box.centerx, box.top + Config.WEAPON_THRUST_LINE)
+
+    @staticmethod
+    def _leave_trail(move : WeaponMove, entity : Entity, world : World) -> StabTrail | SweepTrail:
+        '''La estela del golpe; la sigue si el jugador se mueve. La recta mide lo mismo que el área que
+        golpea; el arco llega algo menos lejos (``SWEEP_TRAIL_RADIUS``) para no hundirse en el suelo.'''
+        trail : StabTrail | SweepTrail
+        if move.trail is TrailKind.SWEEP:
+            radius = (entity.rect.width / 2 + move.reach) * TuningFork.SWEEP_TRAIL_RADIUS
+            trail = SweepTrail(world.vfx, lambda: TuningFork.shoulder(entity), radius, move.arc_rotation,
+                               move.arc_rising, entity.facing, move.active, move.trail_fade)
+        else:
+            trail = StabTrail(world.vfx, lambda: TuningFork.hitbox(entity, move), TuningFork.axis(entity, move))
         world.add(trail)
         return trail
+
+    @staticmethod
+    def _quake(move : WeaponMove, entity : Entity, world : World) -> None:
+        '''El asta da contra el suelo delante del jugador: polvo de niebla a los lados y un temblor.'''
+        if entity.body is None or not entity.body.contacts.down:
+            return
+        box = entity.rect
+        x = box.centerx + entity.facing * (box.width / 2 + move.reach * 0.8)
+        for side in (-1, 1):
+            world.add(MistEffect(world.vfx, Vector2(x + side * 8, box.bottom - 4), 8, 30, 0.45,
+                                 (210, 204, 198, 170), velocity=Vector2(side * 60, -14), squash=0.45))
+        world.shake(move.quake)
 
     def _attack(self) -> Attack:
         owner = self._owner

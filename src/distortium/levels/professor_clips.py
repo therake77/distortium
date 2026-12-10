@@ -30,14 +30,15 @@ class ProfessorClips:
     }
     IDLE_PERIOD : float = 3.2           # una respiración
     RUN_PERIOD : float = 0.56           # dos pasos (con PLAYER_RUN_SPEED = 240 px/s, ~67 px por paso)
-    PARRY_HIT : float = 0.05            # s hasta la pose de rebatir (bien dentro de PARRY_WINDOW)
-    PARRY_HOLD : float = 0.18           # s que se sostiene (= PARRY_WINDOW)
-    PARRY_END : float = 0.58            # s hasta volver a la guardia (= ventana + recuperación por fallo)
+    PARRY_HIT : float = 0.05            # s hasta la guardia (bien dentro de PARRY_WINDOW)
+    PARRY_HOLD : float = Config.PARRY_WINDOW    # s que se sostiene la guardia
+    RIPOSTE_END : float = 0.22          # s del contragolpe tras rebatir (= PlayerController.RIPOSTE_POSE)
 
     @classmethod
     def all(cls) -> dict[str, AnimationClip]:
-        clips = [cls.idle(), cls.run(), cls.jump(), cls.fall(), cls.wall_slide(), cls.parry(), cls.attack(),
-                 cls.attack_up(), cls.attack_down(), cls.hurt()]
+        clips = [cls.idle(), cls.run(), cls.jump(), cls.fall(), cls.wall_slide(), cls.parry(),
+                 cls.parry_riposte(), cls.parry_recover(), cls.wave_charge(), cls.wave_release(), cls.sweep(),
+                 cls.counter_sweep(), cls.slam(), cls.attack(), cls.attack_up(), cls.attack_down(), cls.hurt()]
         return {clip.name: clip for clip in clips}
 
     @classmethod
@@ -99,32 +100,197 @@ class ProfessorClips:
         ], cls.RUN_PERIOD, loop=True, blend_in=0.08)
 
     @classmethod
-    def parry(cls) -> AnimationClip:
-        '''Rebatir: el brazo cercano sale hacia adelante y arriba, el cuerpo se
-        afirma; se sostiene mientras dura la ventana y después baja despacio (la recuperación).'''
-        guard = cls._pose(**{R.TORSO: -4, R.ARM_NEAR: 20, R.FOREARM_NEAR: 40})
-        strike = cls._pose(**{
-            R.TORSO: -8, R.HEAD: 2,
-            R.ARM_NEAR: 96, R.FOREARM_NEAR: 46, R.ARM_FAR: -26, R.FOREARM_FAR: 40,
-            R.THIGH_NEAR: 28, R.SHIN_NEAR: -28, R.THIGH_FAR: -18, R.SHIN_FAR: 0,
-            R.SKIRT: 8,
+    def _guard(cls) -> Pose:
+        '''Guardia del parry: el diapasón cruzado en diagonal delante del cuerpo (púas arriba y atrás,
+        pomo abajo y adelante),
+        tomado del centro con la mano cercana; la lejana lo sujeta más abajo. Rodillas flexionadas.'''
+        return cls._pose(**{
+            R.TORSO: -4, R.HEAD: 2,
+            R.ARM_NEAR: 64, R.FOREARM_NEAR: 64, R.ARM_FAR: 36, R.FOREARM_FAR: 62,
+            R.THIGH_NEAR: 24, R.SHIN_NEAR: -28, R.THIGH_FAR: -18, R.SHIN_FAR: -8,
+            R.SKIRT: 6, R.WEAPON_HAND: 0,
         })
-        held = strike.with_angles(**{R.ARM_NEAR: 90, R.FOREARM_NEAR: 50, R.SKIRT: 4})
+
+    @classmethod
+    def parry(cls) -> AnimationClip:
+        '''Rebatir: sube el diapasón de golpe y lo cruza en diagonal (``_guard``); mientras dura la ventana
+        las púas tiemblan apenas, como un diapasón listo para sonar.'''
+        guard = cls._guard()
+        quiver = guard.with_angles(**{R.WEAPON_HAND: -2, R.FOREARM_NEAR: 66})
         return AnimationClip(MovementState.PARRY, [
-            Keyframe(0.0, guard),
-            Keyframe(cls.PARRY_HIT, strike),
-            Keyframe(cls.PARRY_HOLD, held),
-            Keyframe(cls.PARRY_END, cls._pose()),
-        ], cls.PARRY_END, loop=False, blend_in=0.04)
+            Keyframe(0.0, cls._pose(**{R.ARM_NEAR: 30, R.FOREARM_NEAR: 50})),
+            Keyframe(cls.PARRY_HIT, guard),
+            Keyframe(cls.PARRY_HIT + 0.04, quiver),
+            Keyframe(cls.PARRY_HIT + 0.08, guard),
+            Keyframe(cls.PARRY_HOLD, quiver),
+        ], cls.PARRY_HOLD, loop=False, blend_in=0.02)
+
+    @classmethod
+    def parry_riposte(cls) -> AnimationClip:
+        '''Rebatió: empuja el asta hacia adelante (un contragolpe corto, la punta se acuesta un poco) y
+        vuelve a la guardia, más suelta.'''
+        push = cls._pose(**{
+            R.TORSO: -12, R.HEAD: 8,
+            R.ARM_NEAR: 92, R.FOREARM_NEAR: 22, R.ARM_FAR: 64, R.FOREARM_FAR: 36,
+            R.THIGH_NEAR: 32, R.SHIN_NEAR: -22, R.THIGH_FAR: -22, R.SHIN_FAR: -6,
+            R.SKIRT: -6, R.WEAPON_HAND: -12,
+        })
+        settle = cls._guard().with_angles(**{R.ARM_NEAR: 56, R.FOREARM_NEAR: 58, R.WEAPON_HAND: -4})
+        return AnimationClip(MovementState.PARRY_RIPOSTE, [
+            Keyframe(0.0, cls._guard()),
+            Keyframe(0.05, push),
+            Keyframe(0.10, push),
+            Keyframe(cls.RIPOSTE_END, settle),
+        ], cls.RIPOSTE_END, loop=False, blend_in=0.02)
+
+    @classmethod
+    def parry_recover(cls) -> AnimationClip:
+        '''La ventana pasó sin rebatir nada: la punta cae, los brazos bajan y el cuerpo se afloja. Se ve
+        expuesto toda la recuperación.'''
+        droop = cls._pose(**{
+            R.TORSO: -8, R.HEAD: 8,
+            R.ARM_NEAR: 30, R.FOREARM_NEAR: 44, R.ARM_FAR: 14, R.FOREARM_FAR: 40,
+            R.THIGH_NEAR: 12, R.SHIN_NEAR: -12, R.THIGH_FAR: -10, R.SHIN_FAR: -4,
+            R.SKIRT: 2, R.WEAPON_HAND: 40,
+        })
+        return AnimationClip(MovementState.PARRY_RECOVER, [
+            Keyframe(0.0, cls._guard()),
+            Keyframe(Config.PARRY_RECOVERY_FAIL * 0.6, droop),
+            Keyframe(Config.PARRY_RECOVERY_FAIL, droop.with_angles(**{R.WEAPON_HAND: 46, R.ARM_NEAR: 26})),
+        ], Config.PARRY_RECOVERY_FAIL, loop=False, blend_in=0.03)
+
+    # ------------------------------------------------------------------ onda sonora
+
+    @classmethod
+    def wave_charge(cls) -> AnimationClip:
+        '''Carga la onda: sostiene el diapasón vertical en alto con las dos manos (púas arriba, pomo a la
+        altura del pecho), el tronco apenas atrás y las rodillas firmes. Las púas vibran (bucle corto).'''
+        raised = cls._pose(**{
+            R.TORSO: 6, R.HEAD: -2,
+            R.ARM_NEAR: 112, R.FOREARM_NEAR: 46, R.ARM_FAR: 96, R.FOREARM_FAR: 56,
+            R.THIGH_NEAR: 18, R.SHIN_NEAR: -20, R.THIGH_FAR: -16, R.SHIN_FAR: -8,
+            R.SKIRT: 4, R.WEAPON_HAND: -36,
+        })
+        shiver = raised.with_angles(**{R.WEAPON_HAND: -32, R.FOREARM_NEAR: 48})
+        return AnimationClip(MovementState.WAVE_CHARGE, [
+            Keyframe(0.0, raised),
+            Keyframe(0.05, shiver),
+        ], 0.1, loop=True, blend_in=0.08)
+
+    @classmethod
+    def wave_release(cls) -> AnimationClip:
+        '''Clava el pomo contra el suelo delante suyo: baja el diapasón vertical de golpe con el cuerpo
+        encima (``WAVE_STAMP_TIME``), lo sostiene apoyado un instante y se endereza.'''
+        stamp = cls._pose(**{
+            R.TORSO: -16, R.HEAD: 10,
+            R.ARM_NEAR: 46, R.FOREARM_NEAR: 8, R.ARM_FAR: 34, R.FOREARM_FAR: 18,
+            R.THIGH_NEAR: 30, R.SHIN_NEAR: -34, R.THIGH_FAR: -18, R.SHIN_FAR: -10,
+            R.SKIRT: -8, R.WEAPON_HAND: -34,
+        })
+        return AnimationClip(MovementState.WAVE_RELEASE, [
+            Keyframe(0.0, cls.wave_charge().sample(0.0)),
+            Keyframe(Config.WAVE_STAMP_TIME, stamp),
+            Keyframe(Config.WAVE_RELEASE_TIME * 0.7, stamp.with_angles(**{R.TORSO: -12, R.ARM_NEAR: 42})),
+            Keyframe(Config.WAVE_RELEASE_TIME, cls._pose(**{R.ARM_NEAR: 40, R.FOREARM_NEAR: 20, R.WEAPON_HAND: -34})),
+        ], Config.WAVE_RELEASE_TIME, loop=False, blend_in=0.02)
+
+    # ------------------------------------------------------------------ combo horizontal
+    # Los tiempos de cada clip son los de su golpe en ``Config.WEAPON_*``: el brazo llega a la pose del
+    # golpe cuando empieza a dañar. Cada golpe arranca donde terminó el anterior (el barrido termina
+    # abajo, el contrabarrido arriba, el golpe descendente en el suelo) para que la cadena fluya.
+    # El arma no se dibuja al atacar: se ve su estela (``SweepTrail`` o ``StabTrail``).
+
+    @classmethod
+    def sweep(cls) -> AnimationClip:
+        '''Combo 1, barrido: el brazo sube por detrás de la cabeza y baja en arco hasta adelante-abajo,
+        con el tronco que acompaña hacia adelante.'''
+        windup = Config.WEAPON_SWEEP_WINDUP
+        active = Config.WEAPON_SWEEP_ACTIVE
+        end = windup + active + Config.WEAPON_SWEEP_RECOVERY
+        drawn = cls._pose(**{
+            R.TORSO: 6, R.HEAD: -2,
+            R.ARM_NEAR: 165, R.FOREARM_NEAR: 50, R.ARM_FAR: -20, R.FOREARM_FAR: 30,
+            R.THIGH_NEAR: 14, R.SHIN_NEAR: -10, R.THIGH_FAR: -12, R.SHIN_FAR: -4,
+        })
+        cut = cls._pose(**{
+            R.TORSO: -14, R.HEAD: 8,
+            R.ARM_NEAR: 50, R.FOREARM_NEAR: 6, R.ARM_FAR: -30, R.FOREARM_FAR: 40,
+            R.THIGH_NEAR: 26, R.SHIN_NEAR: -20, R.THIGH_FAR: -22, R.SHIN_FAR: -6,
+            R.SKIRT: -8,
+        })
+        follow = cut.with_angles(**{R.ARM_NEAR: 38, R.FOREARM_NEAR: 10, R.TORSO: -12})
+        return AnimationClip(MovementState.SWEEP, [
+            Keyframe(0.0, cls._pose()),
+            Keyframe(windup, drawn),
+            Keyframe(windup + active * 0.6, cut),
+            Keyframe(windup + active, follow),
+            Keyframe(end, cls._pose()),
+        ], end, loop=False, blend_in=0.03)
+
+    @classmethod
+    def counter_sweep(cls) -> AnimationClip:
+        '''Combo 2, contrabarrido: desde abajo, el brazo vuelve en arco hacia arriba y atrás; el tronco
+        se endereza.'''
+        windup = Config.WEAPON_SWEEP_WINDUP
+        active = Config.WEAPON_SWEEP_ACTIVE
+        end = windup + active + Config.WEAPON_SWEEP_RECOVERY
+        low = cls._pose(**{
+            R.TORSO: -12, R.HEAD: 8,
+            R.ARM_NEAR: 20, R.FOREARM_NEAR: 20, R.ARM_FAR: -30, R.FOREARM_FAR: 40,
+            R.THIGH_NEAR: 24, R.SHIN_NEAR: -20, R.THIGH_FAR: -20, R.SHIN_FAR: -6,
+            R.SKIRT: -8,
+        })
+        rise = cls._pose(**{
+            R.TORSO: 4, R.HEAD: 0,
+            R.ARM_NEAR: 140, R.FOREARM_NEAR: 10, R.ARM_FAR: -12, R.FOREARM_FAR: 24,
+            R.THIGH_NEAR: 18, R.SHIN_NEAR: -10, R.THIGH_FAR: -16, R.SHIN_FAR: -4,
+            R.SKIRT: 4,
+        })
+        follow = rise.with_angles(**{R.ARM_NEAR: 152, R.FOREARM_NEAR: 16, R.TORSO: 6})
+        return AnimationClip(MovementState.COUNTER_SWEEP, [
+            Keyframe(0.0, low),
+            Keyframe(windup, low.with_angles(**{R.ARM_NEAR: 4, R.TORSO: -14})),
+            Keyframe(windup + active * 0.6, rise),
+            Keyframe(windup + active, follow),
+            Keyframe(end, cls._pose()),
+        ], end, loop=False, blend_in=0.03)
+
+    @classmethod
+    def slam(cls) -> AnimationClip:
+        '''Combo 3, golpe descendente: los dos brazos suben el asta por detrás de la cabeza con el tronco
+        echado atrás (anticipación larga) y la dejan caer al frente: el tronco se dobla, las rodillas ceden
+        y el profesor queda inclinado sobre el golpe un momento antes de recuperarse.'''
+        windup = Config.WEAPON_SLAM_WINDUP
+        active = Config.WEAPON_SLAM_ACTIVE
+        end = windup + active + Config.WEAPON_SLAM_RECOVERY
+        raised = cls._pose(**{
+            R.TORSO: 12, R.HEAD: -4,
+            R.ARM_NEAR: 195, R.FOREARM_NEAR: 40, R.ARM_FAR: 175, R.FOREARM_FAR: 40,
+            R.THIGH_NEAR: 18, R.SHIN_NEAR: -22, R.THIGH_FAR: -14, R.SHIN_FAR: -10,
+            R.SKIRT: 6,
+        })
+        impact = cls._pose(**{
+            R.TORSO: -26, R.HEAD: 14,
+            R.ARM_NEAR: 60, R.FOREARM_NEAR: 0, R.ARM_FAR: 50, R.FOREARM_FAR: 10,
+            R.THIGH_NEAR: 40, R.SHIN_NEAR: -42, R.THIGH_FAR: -26, R.SHIN_FAR: -14,
+            R.SKIRT: -14,
+        })
+        settled = impact.with_angles(**{R.TORSO: -24, R.ARM_NEAR: 54, R.ARM_FAR: 46, R.SHIN_NEAR: -38})
+        return AnimationClip(MovementState.SLAM, [
+            Keyframe(0.0, cls._pose(**{R.ARM_NEAR: 150, R.FOREARM_NEAR: 20})),
+            Keyframe(windup, raised),
+            Keyframe(windup + active * 0.5, impact),
+            Keyframe(windup + active + Config.WEAPON_SLAM_RECOVERY * 0.6, settled),
+            Keyframe(end, cls._pose()),
+        ], end, loop=False, blend_in=0.04)
 
     @classmethod
     def attack(cls) -> AnimationClip:
-        '''Estocada: recoge el brazo cercano (anticipación) y lo dispara recto hacia adelante a
-        la altura del pecho, con el cuerpo en estocada (pierna cercana adelante, lejana atrás). Los tiempos
-        son los de ``Config.WEAPON_THRUST_*``, así el brazo sale cuando el golpe empieza a dañar. El arma no se dibuja al atacar: se ve su estela (``StabTrail``).'''
-        windup = Config.WEAPON_THRUST_WINDUP
-        active = Config.WEAPON_THRUST_ACTIVE
-        end = windup + active + Config.WEAPON_THRUST_RECOVERY
+        '''Combo 4, estocada final: recoge el brazo cercano (anticipación) y lo dispara recto hacia adelante
+        a la altura del pecho, con el cuerpo en estocada (pierna cercana adelante, lejana atrás).'''
+        windup = Config.WEAPON_FINISH_WINDUP
+        active = Config.WEAPON_FINISH_ACTIVE
+        end = windup + active + Config.WEAPON_FINISH_RECOVERY
         drawn = cls._pose(**{
             R.TORSO: 2, R.HEAD: -2,
             R.ARM_NEAR: 30, R.FOREARM_NEAR: 100, R.ARM_FAR: -10, R.FOREARM_FAR: 30,

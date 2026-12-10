@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 import pygame
+from pygame import Vector2
 
 from distortium.input.action import Action
 from distortium.input.key_bindings import KeyBindings
@@ -20,11 +21,21 @@ class InputState:
     ``mouse_source`` el de los botones del mouse (por defecto ``pygame.mouse.get_pressed``).
     Son parámetros para poder simular entradas en pruebas sin ventana. Si se simula el teclado
     sin dar ``mouse_source``, el mouse se ignora (así el mouse real no se cuela en una prueba).
+
+    El puntero: ``pointer`` es la posición del mouse en la pantalla (de ``pointer_source``, por defecto
+    ``pygame.mouse.get_pos`` con el mouse real) y ``view_offset`` dónde está la cámara (la escena lo
+    actualiza en cada paso): con ambos, ``pointer_world`` da el punto del mundo bajo el cursor.
+    ``held_by_mouse`` dice si una acción se mantiene con un botón del mouse (y no con el teclado):
+    así se sabe si apuntar con el cursor o con las flechas.
     '''
 
     bindings : KeyBindings
     source : Callable[[], Sequence[bool]]
     mouse_source : Callable[[], Sequence[bool]]
+    pointer_source : Callable[[], tuple[int, int]] | None
+    pointer : Vector2
+    view_offset : Vector2
+    mouse_held : set[Action]
     held : set[Action]
     pressed : set[Action]
     released : set[Action]
@@ -33,7 +44,8 @@ class InputState:
             self,
             bindings : KeyBindings | None = None,
             source : Callable[[], Sequence[bool]] | None = None,
-            mouse_source : Callable[[], Sequence[bool]] | None = None
+            mouse_source : Callable[[], Sequence[bool]] | None = None,
+            pointer_source : Callable[[], tuple[int, int]] | None = None
         ) -> None:
         self.bindings = bindings if bindings is not None else KeyBindings.default()
         self.source = source if source is not None else pygame.key.get_pressed
@@ -43,11 +55,22 @@ class InputState:
             self.mouse_source = pygame.mouse.get_pressed
         else:
             self.mouse_source = lambda: ()
+        if pointer_source is not None:
+            self.pointer_source = pointer_source
+        else:
+            self.pointer_source = pygame.mouse.get_pos if source is None else None
+        self.pointer = Vector2(0, 0)
+        self.view_offset = Vector2(0, 0)
+        self.mouse_held = set()
         self.held = set()
         self.pressed = set()
         self.released = set()
 
-    def update(self) -> None:
+    def update(self, accumulate : bool = False) -> None:
+        '''Lee el estado de este paso. Con ``accumulate`` lo recién presionado y soltado se SUMA a lo del
+        paso anterior en vez de reemplazarlo: sirve cuando el paso anterior no se simuló (el mundo estaba
+        congelado por un *hit stop*) y nadie llegó a ver esos toques.'''
+        previous_pressed, previous_released = self.pressed, self.released
         keys = self.source()
         buttons = self.mouse_source()
         now = {
@@ -55,9 +78,18 @@ class InputState:
             if any(keys[key] for key in self.bindings.keys_for(action))
             or any(button < len(buttons) and buttons[button] for button in self.bindings.buttons_for(action))
         }
+        self.mouse_held = {
+            action for action in now
+            if any(button < len(buttons) and buttons[button] for button in self.bindings.buttons_for(action))
+        }
+        if self.pointer_source is not None:
+            self.pointer = Vector2(self.pointer_source())
         self.pressed = now - self.held
         self.released = self.held - now
         self.held = now
+        if accumulate:
+            self.pressed |= previous_pressed
+            self.released |= previous_released
 
     def clear(self) -> None:
         '''Ignora la entrada en este paso: todo lo mantenido cuenta como soltado (transiciones, menús).
@@ -65,6 +97,7 @@ class InputState:
         self.released = set(self.held)
         self.pressed = set()
         self.held = set()
+        self.mouse_held = set()
 
     def is_held(self, action : Action) -> bool:
         return action in self.held
@@ -74,6 +107,13 @@ class InputState:
 
     def was_released(self, action : Action) -> bool:
         return action in self.released
+
+    def held_by_mouse(self, action : Action) -> bool:
+        return action in self.mouse_held
+
+    def pointer_world(self) -> Vector2:
+        '''El punto del mundo bajo el cursor.'''
+        return self.pointer + self.view_offset
 
     def axis_x(self) -> int:
         '''-1 izquierda, 1 derecha, 0 ninguna o ambas a la vez.'''

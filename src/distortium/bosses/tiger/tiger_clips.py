@@ -30,7 +30,6 @@ class TigerClips:
     COLLAPSE : str = "collapse"
     ROAR : str = "roar"
     LYING : str = "lying"
-    LYING_SWIPE : str = "lying_swipe"
     RISE : str = "rise"
     DISSOLVE : str = "dissolve"
 
@@ -51,14 +50,14 @@ class TigerClips:
     WALK_PERIOD : float = 1.1
     CHARGE_PERIOD : float = 0.42
     STUN_PERIOD : float = 0.9
-    LYING_PERIOD : float = 3.0
+    LYING_PERIOD : float = 6.0
 
     @classmethod
     def all(cls) -> dict[str, AnimationClip]:
         clips = [
             cls.idle(), cls.walk(), cls.swipe(), cls.charge_windup(), cls.charge(), cls.pounce_windup(),
             cls.pounce_air(), cls.land(), cls.stunned(), cls.collapse(), cls.roar(), cls.lying(),
-            cls.lying_swipe(), cls.rise(), cls.dissolve(),
+            cls.rise(), cls.dissolve(),
         ]
         return {clip.name: clip for clip in clips}
 
@@ -252,25 +251,12 @@ class TigerClips:
 
     @classmethod
     def lying(cls) -> AnimationClip:
-        '''Tendido entre los pilares, respirando despacio; la cola se mueve apenas.'''
-        a = cls._lie()
-        b = cls._lie(**{R.BODY: 2, R.HEAD: -3, R.TAIL: -44, R.JAW: 2})
+        '''Rendido entre los pilares: la cabeza abajo, apoyada en el suelo, la boca cerrada y la cola
+        quieta. Casi inmóvil: solo la punta de la cola se mueve, muy despacio.'''
+        a = cls._lie(**{R.BODY: -2, R.HEAD: -26, R.JAW: 4, R.TAIL: -30})
+        b = a.with_angles(**{R.TAIL: -34})
         half = cls.LYING_PERIOD / 2
-        return AnimationClip(cls.LYING, [Keyframe(0.0, a), Keyframe(half, b)], cls.LYING_PERIOD, blend_in=0.3)
-
-    @classmethod
-    def lying_swipe(cls) -> AnimationClip:
-        '''Zarpazo tendido: levanta la cabeza y la garra cercana (anticipación) y barre el suelo.'''
-        raised = cls._lie(**{R.BODY: 6, R.HEAD: 10, R.JAW: -28, R.FRONT_UPPER_NEAR: 60, R.FRONT_LOWER_NEAR: 60})
-        strike = cls._lie(**{R.BODY: -2, R.HEAD: -8, R.JAW: -16, R.FRONT_UPPER_NEAR: 10, R.FRONT_LOWER_NEAR: 70})
-        w = T.LYING_SWIPE_WINDUP
-        end = w + T.LYING_SWIPE_ACTIVE + T.LYING_SWIPE_RECOVER
-        return AnimationClip(cls.LYING_SWIPE, [
-            Keyframe(0.0, cls._lie()),
-            Keyframe(w, raised),
-            Keyframe(w + T.LYING_SWIPE_ACTIVE * 0.7, strike),
-            Keyframe(end, cls._lie()),
-        ], end, loop=False, blend_in=0.08)
+        return AnimationClip(cls.LYING, [Keyframe(0.0, a), Keyframe(half, b)], cls.LYING_PERIOD, blend_in=0.6)
 
     @classmethod
     def rise(cls) -> AnimationClip:

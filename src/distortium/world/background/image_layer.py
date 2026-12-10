@@ -12,7 +12,7 @@ class ImageLayer(BackgroundLayer):
 
     ``tint``: color por el que se multiplica la imagen al dibujarla (``None``: sin tinte). Las
     tiras de silueta son máscaras blancas: el tinte les da el tono de su capa y piso
-    (ver temp/estilo_siluetas.md). Se puede cambiar en cualquier momento.
+    (ver temp/arte_y_estetica.md). Se puede cambiar en cualquier momento.
     '''
 
     image : Surface

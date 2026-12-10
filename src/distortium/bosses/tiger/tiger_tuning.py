@@ -4,7 +4,7 @@ class TigerTuning:
     Tiempos en segundos, distancias en píxeles del mundo, velocidades en px/s. Duración objetivo de
     la pelea: 60-90 s (temp/jefes.md, Alcance). Con estos valores la fase 1 pide 32 de daño (~24
     estocadas: cada tercer golpe encadenado suma la onda de la resonancia) y en la fase 2 el tigre tarda
-    ~27 s en regenerarse con las tres voces: ~8 s por pilar. Un bot que juega solo gana en ~50-65 s;
+    WHISPER_TIME s para acabar con las tres figuras: ~6 s por pilar. Un bot que juega solo gana en ~50-65 s;
     una persona, más cauta, debería tardar 60-90 s.
     '''
 
@@ -52,6 +52,15 @@ class TigerTuning:
     # ------------------------------------------------------------------ rebatido
     PARRY_STUN : float = 1.7                # aturdido tras un parry: ventana grande para castigar
 
+    # ------------------------------------------------------------------ aviso en los ojos (inspirado en ZZZ)
+    # Antes de cada ataque le destellan los ojos. Dorado: se puede rebatir (zarpazos). Rojo: no se puede
+    # (embestida: saltarla; salto: alejarse). El destello sale GLINT_LEAD s antes de que el golpe dañe.
+    GLINT_LEAD : float = 0.42               # con PARRY_WINDOW 0,26: el parry entra apretando entre 0,16 y 0,42 s después del destello
+    GLINT_TIME : float = 0.34
+    GLINT_SIZE : float = 84.0               # las puntas salen de la cabeza: se leen sobre el fondo oscuro
+    GLINT_PARRY : tuple[int, int, int] = (255, 214, 120)     # dorado pálido
+    GLINT_DANGER : tuple[int, int, int] = (236, 44, 40)
+
     # ------------------------------------------------------------------ transición
     RETREAT_JUMP_SPEED : float = 800.0      # salto al centro de la arena al llegar a la mitad
     COLLAPSE_TIME : float = 1.1
@@ -64,15 +73,11 @@ class TigerTuning:
     PILLAR_STAGGER : float = 0.35           # cada pilar empieza un poco después del anterior
 
     # ------------------------------------------------------------------ fase 2
-    REGEN_PER_VOICE : float = 0.4           # vida por segundo que suma cada figura viva
-    MIN_VOICES_TO_HEAL : int = 1            # 2: "con una sola voz nadie le cree" (regla del refrán)
-    LYING_SWIPE_RANGE : float = 240.0       # distancia horizontal al centro del tigre tendido
-    LYING_SWIPE_FLOOR_BAND : float = 90.0   # solo si los pies del jugador están a menos de esto del suelo
-    LYING_SWIPE_WINDUP : float = 0.5
-    LYING_SWIPE_ACTIVE : float = 0.14
-    LYING_SWIPE_RECOVER : float = 0.5
-    LYING_SWIPE_COOLDOWN : float = 1.4
-    LYING_SWIPE_REACH : tuple[int, int] = (190, 100)
+    # El tigre queda rendido e inerte (no ataca). La fase dura WHISPER_TIME s; al terminar, cada figura que
+    # siga viva le devuelve RESTORE_PER_VOICE de su vida total (las tres: vuelve lleno) y se levanta. Si
+    # cayeron las tres antes, se levanta con la mitad y ya no hay otra fase 2: se pelea hasta el final.
+    WHISPER_TIME : float = 20.0
+    RESTORE_PER_VOICE : float = 1 / 6
 
     # ------------------------------------------------------------------ figuras que susurran
     FIGURE_HEALTH : int = 3

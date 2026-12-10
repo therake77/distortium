@@ -7,7 +7,7 @@ class Config:
     W_HEIGHT = 720
     W_WIDTH = 1280
     FPS = 60
-    START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("pasillo" | "piso1" | "jefe1")
+    START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("piso1" | "jefe1")
     LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último se vuelve al primero
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
@@ -16,7 +16,7 @@ class Config:
 
     # Recursos: <raíz del proyecto>/assets (este archivo está en <raíz>/src/distortium/shared)
     ASSETS_DIR : Path = Path(__file__).resolve().parents[3] / "assets"
-    ASSET_MARGIN = 2         # px de margen transparente alrededor de cada asset importado (ver temp/estilo_siluetas.md)
+    ASSET_MARGIN = 2         # px de margen transparente alrededor de cada asset importado (ver temp/arte_y_estetica.md)
 
     # Transiciones entre escenas (FadeTransition): se cubre la pantalla, se cambia de escena y se descubre
     FADE_COLOR = (0, 0, 0)               # fundido normal (pasar de piso)
@@ -46,7 +46,8 @@ class Config:
     PLAYER_DROP_THROUGH_TIME = 0.20      # s en que se ignoran las one-way al bajar por ellas
 
     # Parry (rebatir): durante la ventana, un ataque que llega se rebate; fallar deja al jugador expuesto
-    PARRY_WINDOW = 0.18                  # s de ventana activa
+    PARRY_WINDOW = 0.26                  # s de ventana activa
+    PARRY_BUFFER = 0.15                  # s que se recuerda un parry apretado mientras el golpe propio todavía daña
     PARRY_RECOVERY_FAIL = 0.40           # s de recuperación si la ventana pasó sin rebatir nada (evita spamear)
     PARRY_RECOVERY_SUCCESS = 0.08        # s de recuperación tras rebatir: casi inmediata, para contraatacar
     PARRY_FRONTAL_ONLY = True            # solo se rebaten ataques que vienen del lado al que mira
@@ -76,11 +77,56 @@ class Config:
     WEAPON_POGO_SPEED = 640.0            # px/s hacia arriba al rebotar con la estocada abajo
     PARRY_BONUS_DAMAGE = 1               # daño extra de la estocada que sigue a un parry exitoso
 
+    # Combo horizontal: barrido, contrabarrido, golpe descendente y estocada final. Con arriba o abajo
+    # el ataque es siempre la estocada (``WEAPON_THRUST_*``), sin combo.
+    WEAPON_COMBO = ("sweep", "counter_sweep", "slam", "thrust")
+    WEAPON_COMBO_WINDOW = 0.35           # s tras terminar un golpe del combo para seguir con el siguiente
+    WEAPON_BUFFER = 0.3                  # s que se recuerda un ataque apretado mientras el anterior termina (cubre la recuperación del golpe descendente)
+    WEAPON_SWEEP_REACH = 64.0            # barridos: px que el arco pasa del borde delantero de la hitbox
+    WEAPON_SWEEP_LINE = 22               # centro de la franja de golpe, desde el borde superior de la hitbox
+    WEAPON_SWEEP_WIDTH = 70              # alto de la franja: de encima de la cabeza a los pies
+    WEAPON_SWEEP_WINDUP = 0.07
+    WEAPON_SWEEP_ACTIVE = 0.09
+    WEAPON_SWEEP_RECOVERY = 0.16
+    WEAPON_SWEEP_FADE = 0.14             # s que tarda en apagarse el arco tras dibujarse
+    WEAPON_SLAM_REACH = 60.0             # golpe descendente: de arriba de la cabeza al suelo, adelante
+    WEAPON_SLAM_LINE = 20
+    WEAPON_SLAM_WIDTH = 80
+    WEAPON_SLAM_WINDUP = 0.14            # más lento: el peso del asta
+    WEAPON_SLAM_ACTIVE = 0.10
+    WEAPON_SLAM_RECOVERY = 0.26
+    WEAPON_SLAM_FADE = 0.22
+    WEAPON_SLAM_SHAKE = 0.16             # temblor al dar contra el suelo (acierte o no)
+    WEAPON_FINISH_REACH = 90.0           # estocada final: la de más alcance
+    WEAPON_FINISH_WINDUP = 0.08
+    WEAPON_FINISH_ACTIVE = 0.10
+    WEAPON_FINISH_RECOVERY = 0.26
+    WEAPON_FINISH_DAMAGE = 2
+    WEAPON_FINISH_LUNGE = 150.0          # px/s hacia adelante mientras daña (un paso de ~15 px)
+
+    # Onda sonora cargada: mantener atacar carga, soltar clava el pomo en el suelo y sale la onda
+    WAVE_HOLD_START = 0.22               # s apretando atacar hasta que empieza a cargar (antes es un golpe del combo)
+    WAVE_MIN_CHARGE = 0.30               # s de carga para la onda corta (soltar antes cancela)
+    WAVE_FULL_CHARGE = 0.90              # s de carga para la onda completa
+    WAVE_MOVE_FACTOR = 0.4               # en el suelo, la velocidad se multiplica por esto mientras carga
+    WAVE_STAMP_TIME = 0.07               # s desde que suelta hasta que el pomo toca el suelo (sale la onda)
+    WAVE_RELEASE_TIME = 0.34             # s que dura el golpe contra el suelo (no puede hacer otra cosa)
+    # La onda es un cono de frentes que se expanden desde el pomo: rápidos al nacer, cada vez más lentos
+    # y difusos al alejarse (radio = alcance * (1 - e^(-t / WAVE_SPREAD))).
+    WAVE_CONE = 60.0                     # grados de abertura del cono
+    WAVE_SPREAD = 0.3                    # s: cuánto tarda en frenarse (a los 3 * WAVE_SPREAD s llegó al 95 % del alcance)
+    WAVE_FRONT_GAP = 0.055               # s entre un frente y el siguiente
+    # Por tramo: corta / completa / afinada (con la resonancia: sale al instante, más grande, y aturde)
+    WAVE_DAMAGE = (1, 2, 3)
+    WAVE_RANGE = (240.0, 460.0, 560.0)   # px de alcance
+    WAVE_FRONTS = (5, 7, 9)              # cuántos frentes salen
+    WAVE_STAGGER = (0.0, 0.0, 0.5)       # s que aturde a un jefe (solo la afinada)
+
     # Resonancia y retroalimentación de los golpes
-    RESONANCE_HITS = 3                   # al golpe número N de una cadena sale la onda
+    RESONANCE_HITS = 4                   # golpes encadenados que afinan el diapasón (un combo entero)
     RESONANCE_WINDOW = 1.5               # s máximos entre golpes para que la cadena siga
-    RESONANCE_RADIUS = 80.0              # px alrededor del profesor que alcanza la onda
-    RESONANCE_DAMAGE = 1
+    RESONANCE_RADIUS = 80.0              # px de los anillos al afinarse (solo visual)
+    RESONANCE_TUNED_TIME = 4.0           # s que el diapasón queda afinado: la próxima onda sale al instante
     HIT_STOP = 0.05                      # s que se congela el mundo al acertar
     HIT_SHAKE = 0.12                     # temblor de cámara al acertar (trauma 0..1)
 

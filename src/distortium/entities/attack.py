@@ -30,3 +30,4 @@ class Attack:
     damage : int = 0
     knockback : Vector2 = field(default_factory=Vector2)    # px/s: (alejándose del origen, hacia arriba)
     knockback_time : float = 0.15                           # s en que el empuje manda sobre el control del objetivo
+    ranged : bool = False               # viene de lejos (la onda sonora): algunos objetivos lo ignoran

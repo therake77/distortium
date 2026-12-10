@@ -6,6 +6,7 @@ from typing import override
 from pygame import Vector2
 
 from distortium.animation.animator import Animator
+from distortium.animation.bone import Point
 from distortium.animation.clip import AnimationClip
 from distortium.animation.rig import RigSpec
 from distortium.animation.skeleton import Skeleton
@@ -32,6 +33,16 @@ class Appearance(ABC):
     def weapon_part(self) -> str | None:
         '''Nombre de la pieza que dibuja el arma, para esconderla mientras se ataca (``None``: no hay pieza
         propia del arma; por ejemplo, una hoja de frames donde el arma va dentro del dibujo).'''
+        return None
+
+    @property
+    def guard_part(self) -> str | None:
+        '''Nombre de la pieza que dibuja el arma EN LA MANO mientras rebate (``None``: no hay).'''
+        return None
+
+    @property
+    def guard_ends(self) -> tuple[Point, Point] | None:
+        '''Pomo y púas del arma en la mano, medidos en el PNG de ``guard_part`` (para que los efectos la sigan).'''
         return None
 
     @abstractmethod
@@ -67,7 +78,8 @@ class SkeletonAppearance(Appearance):
     ``hitbox.y * height_ratio``. Las piezas se escalan una sola vez, al armar el visual.
 
     ``weapon`` es el nombre del hueso que dibuja el arma (``None`` si el esqueleto no lleva una): el
-    ``Player`` lo oculta mientras ataca (``weapon_part``).
+    ``Player`` lo oculta mientras ataca (``weapon_part``). ``guard`` es el del arma en la mano, que solo
+    se ve mientras rebate (``guard_part``).
     '''
 
     rig : RigSpec
@@ -75,6 +87,8 @@ class SkeletonAppearance(Appearance):
     assets : AssetManager
     height_ratio : float
     weapon : str | None
+    guard : str | None
+    ends : tuple[Point, Point] | None
 
     def __init__(
             self,
@@ -82,18 +96,32 @@ class SkeletonAppearance(Appearance):
             clips : dict[str, AnimationClip],
             assets : AssetManager,
             height_ratio : float = 1.0,
-            weapon : str | None = None
+            weapon : str | None = None,
+            guard : str | None = None,
+            guard_ends : tuple[Point, Point] | None = None
         ) -> None:
         self.rig = rig
         self.clips = clips
         self.assets = assets
         self.height_ratio = height_ratio
         self.weapon = weapon
+        self.guard = guard
+        self.ends = guard_ends
 
     @property
     @override
     def weapon_part(self) -> str | None:
         return self.weapon
+
+    @property
+    @override
+    def guard_part(self) -> str | None:
+        return self.guard
+
+    @property
+    @override
+    def guard_ends(self) -> tuple[Point, Point] | None:
+        return self.ends
 
     @property
     @override

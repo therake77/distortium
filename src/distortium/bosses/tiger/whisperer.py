@@ -13,7 +13,7 @@ from distortium.bosses.tiger.whisperer_clips import WhispererClips as C
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import HitResult, Strike, Team
-from distortium.entities.effects import RingEffect
+from distortium.entities.effects import FlareEffect, RingEffect
 from distortium.entities.health import Health, HealthEvent
 from distortium.physics.body import Body
 from distortium.render.renderer import Color, Renderer
@@ -29,7 +29,8 @@ class Whisperer(RiggedCreature):
 
     Sube con el pilar (sigue su tabla de arriba) y solo se la puede golpear cuando el pilar terminó de
     subir. Mientras vive "tiene voz" (``voice``): el director cuenta las voces para regenerar al tigre.
-    Cada ``WAVE_INTERVAL`` s suelta un susurro (``WhisperWave``) hacia el jugador. Al morir se dobla
+    Los ataques de lejos (la onda sonora del diapasón) no le hacen nada: hay que trepar y comprobarlo de
+    cerca. Cada ``WAVE_INTERVAL`` s suelta un susurro (``WhisperWave``) hacia el jugador. Al morir se dobla
     sobre sí misma y se desvanece; si el tigre se regenera, ``vanish`` la hace desaparecer sin morir.
     '''
 
@@ -100,6 +101,13 @@ class Whisperer(RiggedCreature):
         self.skeleton_visual.alpha = self._alpha()
 
     @override
+    def receive_hit(self, attack : Attack) -> HitResult:
+        '''Los ataques de lejos (la onda sonora) no les hacen nada: los rumores no se desmienten de lejos.'''
+        if attack.ranged:
+            return HitResult.IGNORED
+        return super().receive_hit(attack)
+
+    @override
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         if self.pillar.visible_height <= self.rect.height * 0.5:
             return          # todavía bajo tierra
@@ -141,7 +149,9 @@ class WhisperWave(Entity):
     '''Un susurro: onda lenta y visible que viaja hacia donde estaba el jugador al soltarla.
 
     No daña (``WAVE_DAMAGE`` 0 por defecto): empuja, y puede tirar al jugador del pilar. Se puede
-    rebatir con el parry (el diapasón "corta" el susurro). Se deshace al tocar al jugador o al
+    rebatir con el parry (el diapasón "corta" el susurro) y la onda sonora del diapasón la deshace
+    (``dispel``). Como los ataques del tigre que se rebaten, avisa con un destello dorado ``GLINT_LEAD``
+    s antes de alcanzar al jugador (calculado con la distancia y su velocidad). Se deshace al tocar al jugador o al
     agotar su vida. Se dibuja con los cuadros de arcos concéntricos de la ``VfxLibrary``
     (``assets/vfx/susurro.png``), girados hacia donde va y teñidos con ``COLOR``.
     '''
@@ -156,6 +166,7 @@ class WhisperWave(Entity):
     time : float
     arcs : list[Surface]
     angle : float
+    warned : bool
 
     def __init__(self, vfx : VfxLibrary, origin : Vector2, target : Entity) -> None:
         super().__init__(Vector2(origin), team=Team.ENEMY)
@@ -169,6 +180,7 @@ class WhisperWave(Entity):
         self.arcs = vfx.whisper(T.WAVE_RADIUS)
         # Ángulo de dibujo (antihorario en pantalla), cuantizado a 2° como el resto de las rotaciones
         self.angle = round(-math.degrees(math.atan2(self.velocity.y, self.velocity.x)) / 2) * 2
+        self.warned = False
 
     @property
     def area(self) -> Rect:
@@ -182,6 +194,7 @@ class WhisperWave(Entity):
         if self.time >= T.WAVE_LIFETIME:
             self.kill()
             return
+        self._warn(world)
         if self.target.alive and self.area.colliderect(self.target.rect):
             # Empujó o fue rebatida (el diapasón corta el susurro): en ambos casos se deshace
             if self.strike.hit(self.target) is not HitResult.IGNORED:
@@ -204,6 +217,25 @@ class WhisperWave(Entity):
             knockback=Vector2(T.WAVE_PUSH),
             knockback_time=T.WAVE_PUSH_TIME,
         )
+
+    def _warn(self, world : World) -> None:
+        '''El destello dorado (se puede rebatir) cuando le faltan ``GLINT_LEAD`` s para tocar al jugador.'''
+        if self.warned or not self.target.alive:
+            return
+        # Se adelanta el susurro en línea recta (con el jugador quieto) y se mira si lo toca a tiempo
+        box = self.target.rect
+        r = round(T.WAVE_HIT_RADIUS)
+        steps = 12
+        ahead = (self.position + self.velocity * (T.GLINT_LEAD * i / steps) for i in range(1, steps + 1))
+        if not any(Rect(round(p.x - r), round(p.y - r), 2 * r, 2 * r).colliderect(box) for p in ahead):
+            return
+        self.warned = True
+        world.add(FlareEffect(world.vfx, lambda: Vector2(self.position), T.GLINT_SIZE * 0.6, T.GLINT_TIME,
+                              T.GLINT_PARRY))
+
+    def dispel(self, world : World) -> None:
+        '''La onda sonora del diapasón la alcanzó: dos ondas que se encuentran se cancelan.'''
+        self._burst(world)
 
     def _burst(self, world : World) -> None:
         world.add(RingEffect(world.vfx, Vector2(self.position), 6, 30, 0.3, self.COLOR, width=2, frames=6))

@@ -3,7 +3,6 @@ from typing import Protocol
 from distortium.input.input_state import InputState
 from distortium.levels.boss_one_arena import BossOneArenaLevel
 from distortium.levels.floor_one import FloorOneLevel
-from distortium.levels.hallway import HallwayLevel
 from distortium.levels.level import Level
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
@@ -24,7 +23,6 @@ class LevelRegistry:
     '''
 
     LEVELS : dict[str, LevelFactory] = {
-        "pasillo": HallwayLevel,        # el pasillo real, antes de la niebla
         "piso1": FloorOneLevel,         # piso 1 del mundo distorsionado, con la arena del tigre al final
         "jefe1": BossOneArenaLevel,     # arena del jefe 1 sola (pruebas): el tigre y los tres que susurran
     }

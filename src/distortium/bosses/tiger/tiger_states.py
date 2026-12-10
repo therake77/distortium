@@ -25,6 +25,14 @@ class TigerState(State["Tiger"]):
     def enter(self, owner : Tiger, machine : StateMachine[Tiger]) -> None:
         owner.play(self.CLIP)
 
+    warned : bool = False
+
+    def warn_at(self, owner : Tiger, time : float, hit_time : float, parryable : bool) -> None:
+        '''Destella los ojos una vez, ``GLINT_LEAD`` s antes de ``hit_time`` (cuando el golpe empieza a dañar).'''
+        if not self.warned and time >= hit_time - T.GLINT_LEAD:
+            self.warned = True
+            owner.warn(parryable)
+
     @staticmethod
     def brake(owner : Tiger, dt : float, rate : float = 2400.0) -> None:
         '''Frena en el suelo hasta quedar quieto.'''
@@ -106,6 +114,7 @@ class Swipe(TigerState):
     def update(self, owner : Tiger, machine : StateMachine[Tiger], dt : float) -> State[Tiger] | None:
         self.brake(owner, dt)
         t = machine.time
+        self.warn_at(owner, t, T.SWIPE_WINDUP, parryable=True)
         if T.SWIPE_WINDUP <= t < T.SWIPE_WINDUP + T.SWIPE_ACTIVE and owner.world is not None:
             owner.hit_area(owner.front_area(T.SWIPE_REACH[0], T.SWIPE_REACH[1], 60), owner.world)
         if t >= T.SWIPE_WINDUP + T.SWIPE_ACTIVE + T.SWIPE_RECOVER:
@@ -128,13 +137,14 @@ class ChargeWindup(TigerState):
     @override
     def update(self, owner : Tiger, machine : StateMachine[Tiger], dt : float) -> State[Tiger] | None:
         self.brake(owner, dt)
+        self.warn_at(owner, machine.time, T.CHARGE_WINDUP, parryable=False)
         if machine.time >= T.CHARGE_WINDUP:
             return Charge(owner.target.center.x)
         return None
 
 
 class Charge(TigerState):
-    '''Embestida baja a lo ancho de la arena. Se puede saltar por encima (``CHARGE_HEIGHT``) o rebatir.
+    '''Embestida baja a lo ancho de la arena. No se puede rebatir: se salta por encima (``CHARGE_HEIGHT``).
     Sigue de largo después de pasar al jugador; si choca con el borde queda aturdido.'''
 
     CLIP = C.CHARGE
@@ -147,7 +157,7 @@ class Charge(TigerState):
     @override
     def enter(self, owner : Tiger, machine : StateMachine[Tiger]) -> None:
         self.stop_x += owner.facing * T.CHARGE_OVERSHOOT
-        owner.begin_attack(T.CHARGE_DAMAGE, T.CHARGE_KNOCKBACK)
+        owner.begin_attack(T.CHARGE_DAMAGE, T.CHARGE_KNOCKBACK, parryable=False)
         super().enter(owner, machine)
 
     @override
@@ -201,6 +211,7 @@ class PounceWindup(TigerState):
     @override
     def update(self, owner : Tiger, machine : StateMachine[Tiger], dt : float) -> State[Tiger] | None:
         self.brake(owner, dt)
+        self.warn_at(owner, machine.time, T.POUNCE_WINDUP, parryable=False)
         if machine.time >= T.POUNCE_WINDUP:
             return Leap(owner.target.center.x, T.POUNCE_JUMP_SPEED, harmful=True)
         return None
@@ -234,7 +245,7 @@ class Leap(TigerState):
         owner.body.velocity = Vector2(max(-self.MAX_SPEED_X, min(self.MAX_SPEED_X, vx)), -self.jump_speed)
         owner.face(target)
         if self.harmful:
-            owner.begin_attack(T.POUNCE_DAMAGE, T.POUNCE_KNOCKBACK)
+            owner.begin_attack(T.POUNCE_DAMAGE, T.POUNCE_KNOCKBACK, parryable=False)
         super().enter(owner, machine)
 
     @override
@@ -348,50 +359,18 @@ class Roar(TigerState):
 # ---------------------------------------------------------------------- fase 2
 
 class Lying(TigerState):
-    '''Tendido entre los pilares, respirando. Si el jugador pasa cerca por el suelo, lanza un zarpazo.'''
+    '''Tendido entre los pilares, rendido: la cabeza en el suelo, inerte. No ataca (fase 2).'''
 
     CLIP = C.LYING
-
-    cooldown : float
-
-    def __init__(self, cooldown : float = 0.6) -> None:
-        self.cooldown = cooldown
 
     @override
     def update(self, owner : Tiger, machine : StateMachine[Tiger], dt : float) -> State[Tiger] | None:
         self.brake(owner, dt)
-        if machine.time < self.cooldown:
-            return None
-        feet = owner.target.rect.bottom
-        near_floor = owner.arena.floor_y - feet <= T.LYING_SWIPE_FLOOR_BAND
-        if near_floor and abs(owner.target_dx()) <= T.LYING_SWIPE_RANGE:
-            return LyingSwipe()
-        return None
-
-
-class LyingSwipe(TigerState):
-    '''Zarpazo al ras del suelo sin levantarse: levanta cabeza y garra (anticipación) y barre.'''
-
-    CLIP = C.LYING_SWIPE
-
-    @override
-    def enter(self, owner : Tiger, machine : StateMachine[Tiger]) -> None:
-        owner.face(owner.target.center.x)
-        owner.begin_attack(T.SWIPE_DAMAGE, T.SWIPE_KNOCKBACK)
-        super().enter(owner, machine)
-
-    @override
-    def update(self, owner : Tiger, machine : StateMachine[Tiger], dt : float) -> State[Tiger] | None:
-        t = machine.time
-        if T.LYING_SWIPE_WINDUP <= t < T.LYING_SWIPE_WINDUP + T.LYING_SWIPE_ACTIVE and owner.world is not None:
-            owner.hit_area(owner.front_area(T.LYING_SWIPE_REACH[0], T.LYING_SWIPE_REACH[1], 70), owner.world)
-        if t >= T.LYING_SWIPE_WINDUP + T.LYING_SWIPE_ACTIVE + T.LYING_SWIPE_RECOVER:
-            return Lying(T.LYING_SWIPE_COOLDOWN)
         return None
 
 
 class Rise(TigerState):
-    '''Regenerado por completo: se levanta y vuelve a la fase 1.'''
+    '''Terminó la fase 2: se levanta (con la vida que le dejaron las voces) y vuelve a pelear.'''
 
     CLIP = C.RISE
 

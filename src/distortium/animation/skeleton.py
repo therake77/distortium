@@ -190,6 +190,14 @@ class Skeleton:
         shift = Vector2(0, -lowest * pose.grounded)
         return [PiecePlacement(p.bone, p.pivot + shift, p.center + shift, p.angle) for p in result]
 
+    def locate(self, pose : Pose, part : str, point : Point) -> tuple[Vector2, float] | None:
+        '''Dónde cae ``point`` (medido en el PNG original de la pieza ``part``) en el espacio del modelo
+        con ``pose``, y el ángulo absoluto de la pieza. ``None`` si no hay una pieza con ese nombre.'''
+        for placement in self.solve(pose):
+            if placement.bone.spec.name == part:
+                return Skeleton._points(placement, [placement.bone.scaled(point)])[0], placement.angle
+        return None
+
     # ------------------------------------------------------------------ dibujo
 
     def draw(

@@ -14,6 +14,7 @@ from distortium.bosses.tiger.tiger import Tiger
 from distortium.bosses.tiger.tiger_events import TigerEvent
 from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.bosses.tiger.whisperer import Whisperer, WhisperWave
+from distortium.entities.effects import RingEffect
 from distortium.entities.player import Player
 from distortium.entities.state_machine import State, StateMachine
 from distortium.world.base import World
@@ -24,14 +25,17 @@ class TigerFight(BossFight):
 
     Es una máquina de estados de fases (patrón State):
 
-    - ``TigerPhase`` (fase 1): pelea directa. Al llegar a ``PHASE_TWO_AT`` de vida -> transición.
+    - ``TigerPhase`` (fase 1): pelea directa. Al llegar a ``PHASE_TWO_AT`` de vida -> transición. Si ya
+      no quedan fases 2 (``final``), se pelea hasta dejarlo en 0 -> victoria.
     - ``TransitionPhase``: el tigre salta al centro, cae y ruge (la onda empuja al jugador al borde);
       suben los pilares con las figuras y, ya arriba, se activa su colisión -> fase 2.
-    - ``WhisperPhase`` (fase 2): las voces vivas regeneran al tigre tendido. Si cae la última -> victoria;
-      si el tigre se llena -> ``RegrowPhase``.
-    - ``RegrowPhase``: las figuras desaparecen, los pilares bajan y el tigre se levanta -> fase 1 (la
-      transición se repite al volver a la mitad).
-    - ``VictoryPhase``: el tigre se deshace en niebla. Fin de la pelea (``cleared`` cuando terminó).
+    - ``WhisperPhase`` (fase 2): el tigre queda rendido e inerte; hay ``WHISPER_TIME`` s para acabar con las
+      figuras. Termina cuando se acaba el tiempo o cuando caen las tres -> ``RegrowPhase``.
+    - ``RegrowPhase``: cada figura que siguió viva le devuelve ``RESTORE_PER_VOICE`` de la vida total
+      (desde la mitad: con las tres vuelve lleno) y se desvanece; los pilares bajan y el tigre se levanta
+      -> fase 1. Si no sobrevivió ninguna, la pelea queda ``final``: ya no habrá otra fase 2.
+    - ``VictoryPhase``: el tigre (ya sin rumores que lo sostengan) llegó a 0: se deshace en niebla. Fin de
+      la pelea (``cleared`` cuando terminó).
 
     La arena puede estar en cualquier lugar del mundo: todo se ubica respecto de ``arena`` (bordes y
     suelo) y de las posiciones absolutas de los pilares y del tigre. La crea ``BossEncounter`` al
@@ -53,6 +57,7 @@ class TigerFight(BossFight):
     events : set[TigerEvent]
     machine : StateMachine[TigerFight]
     attempts : int                  # cuántos tigres se crearon en esta pelea
+    final : bool                    # cayeron todas las figuras: ya no hay fase 2, se pelea hasta el final
     elapsed : float                 # s desde que empezó la pelea
 
     def __init__(
@@ -79,6 +84,7 @@ class TigerFight(BossFight):
         self.figures = []
         self.events = set()
         self.attempts = 0
+        self.final = False
         self.elapsed = 0.0
         self.tiger = self._spawn_tiger()
         self.machine = StateMachine(self, TigerPhase())
@@ -99,8 +105,22 @@ class TigerFight(BossFight):
         return health.fraction if health is not None and self.tiger.alive else 0.0
 
     @property
+    def pending_fraction(self) -> float:
+        '''La vida (0..1) que le devolverían las figuras vivas si la fase 2 terminara ahora (para el HUD).'''
+        if not self.machine.is_in(WhisperPhase):
+            return 0.0
+        return self.voices * T.RESTORE_PER_VOICE
+
+    @property
+    def timer_fraction(self) -> float:
+        '''Cuánto queda de la fase 2 (1 al empezar, 0 al terminar); 0 fuera de ella.'''
+        if not self.machine.is_in(WhisperPhase):
+            return 0.0
+        return max(0.0, 1.0 - self.machine.time / T.WHISPER_TIME)
+
+    @property
     def finished(self) -> bool:
-        '''Cayó la última voz (el tigre puede estar deshaciéndose todavía).'''
+        '''El tigre llegó a 0 en la pelea final (puede estar deshaciéndose todavía).'''
         return self.machine.is_in(VictoryPhase)
 
     @property
@@ -157,7 +177,8 @@ class FightPhase(State[TigerFight]):
 
 
 class TigerPhase(FightPhase):
-    '''Fase 1: pelea directa. Las marcas del suelo se agitan a medida que el tigre se acerca a la mitad.'''
+    '''Fase 1: pelea directa. Las marcas del suelo se agitan a medida que el tigre se acerca a la mitad.
+    En la pelea final (sin más fases 2) no hay marcas: al llegar a 0, victoria.'''
 
     NAME = "tigre"
 
@@ -165,6 +186,8 @@ class TigerPhase(FightPhase):
     def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
         health = owner.tiger.health
         assert health is not None
+        if owner.final:
+            return VictoryPhase() if not health.alive else None
         threshold = health.maximum * T.PHASE_TWO_AT
         lost = (health.maximum - health.current) / max(health.maximum - threshold, 1e-6)
         for mark in owner.marks:
@@ -202,34 +225,46 @@ class TransitionPhase(FightPhase):
 
 
 class WhisperPhase(FightPhase):
-    '''Fase 2: cada voz viva regenera al tigre; acabar con las tres lo deshace.'''
+    '''Fase 2: el tigre rendido; ``WHISPER_TIME`` s para acabar con las figuras antes de que lo restauren.'''
 
     NAME = "susurros"
 
     @override
     def update(self, owner : TigerFight, machine : StateMachine[TigerFight], dt : float) -> State[TigerFight] | None:
-        voices = owner.voices
-        if voices == 0 and all(not figure.alive or figure.dying for figure in owner.figures):
-            return VictoryPhase()
-        health = owner.tiger.health
-        assert health is not None
-        if voices >= T.MIN_VOICES_TO_HEAL:
-            health.heal(T.REGEN_PER_VOICE * voices * dt)
-        if health.current >= health.maximum:
-            return RegrowPhase()
+        if all(not figure.alive or figure.dying for figure in owner.figures):
+            return RegrowPhase(0)
+        if machine.time >= T.WHISPER_TIME:
+            return RegrowPhase(owner.voices)
         return None
 
 
 class RegrowPhase(FightPhase):
-    '''El tigre se regeneró: las figuras se desvanecen, los pilares bajan y él se levanta -> fase 1.'''
+    '''Terminó la fase 2: cada figura viva le devuelve ``RESTORE_PER_VOICE`` de la vida y se desvanece;
+    los pilares bajan y el tigre se levanta -> fase 1. Sin figuras vivas, la pelea queda ``final``.'''
 
     NAME = "regeneracion"
+    FEED : tuple[int, int, int, int] = (220, 60, 60, 220)
+
+    survivors : int
+
+    def __init__(self, survivors : int) -> None:
+        self.survivors = survivors
 
     @override
     def enter(self, owner : TigerFight, machine : StateMachine[TigerFight]) -> None:
         super().enter(owner, machine)
+        health = owner.tiger.health
+        assert health is not None
+        health.set(health.maximum * (T.PHASE_TWO_AT + self.survivors * T.RESTORE_PER_VOICE))
+        owner.final = self.survivors == 0
         for figure in owner.figures:
+            if figure.voice:
+                # la voz que quedó le da su parte al tigre: un anillo rojo en la figura y otro en el tigre
+                owner.world.add(RingEffect(owner.world.vfx, Vector2(figure.mouth), 6, 40, 0.5, self.FEED, width=3, frames=8))
             figure.vanish()
+        if self.survivors > 0:
+            owner.world.add(RingEffect(owner.world.vfx, Vector2(owner.tiger.center), 20, 160, 0.7, self.FEED, width=4, frames=10))
+            owner.world.shake(0.3 + 0.15 * self.survivors)
         for pillar in owner.pillars:
             pillar.lower(T.PILLAR_LOWER_TIME)
         owner.clear_waves()
@@ -240,13 +275,14 @@ class RegrowPhase(FightPhase):
         if all(pillar.is_down for pillar in owner.pillars) and TigerEvent.RISEN in owner.events:
             owner.figures = []
             for mark in owner.marks:
-                mark.visible = True
+                mark.visible = not owner.final      # sin más fases 2, ya no hay dónde suban pilares
+                mark.agitation = 0.0
             return TigerPhase()
         return None
 
 
 class VictoryPhase(FightPhase):
-    '''Cayó la última voz: el tigre se deshace en niebla. Nunca existió.'''
+    '''Sin voces que lo sostengan, el tigre llegó a 0: se deshace en niebla. Nunca existió.'''
 
     NAME = "victoria"
 

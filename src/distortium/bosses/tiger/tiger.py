@@ -10,14 +10,19 @@ from distortium.animation.skeleton import Skeleton
 from distortium.bosses.rigged_creature import ArenaBounds, RiggedCreature
 from distortium.bosses.tiger.tiger_clips import TigerClips
 from distortium.bosses.tiger.tiger_events import TigerEvent
-from distortium.bosses.tiger.tiger_states import Dissolve, Lying, LyingSwipe, Retreat, Rise, Stalk, Stunned
+from distortium.bosses.tiger.tiger_rig import TigerRig
+from distortium.bosses.tiger.tiger_states import (
+    Charge, ChargeWindup, Dissolve, Land, Lying, PounceWindup, Recover, Retreat, Rise, Stalk, Stunned, Swipe,
+)
 from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import Strike, Team
+from distortium.entities.effects import FlareEffect
 from distortium.entities.health import Health
 from distortium.entities.state_machine import StateMachine
 from distortium.physics.body import Body
+from distortium.render.blend_mode import BlendMode
 
 if TYPE_CHECKING:
     from distortium.world.base import World
@@ -28,7 +33,9 @@ class Tiger(RiggedCreature):
 
     El comportamiento es una máquina de estados (patrón State, ver ``tiger_states``): acecha, elige un
     ataque según la distancia (zarpazo, embestida, salto), cada uno con anticipación y ventana para
-    castigar. Rebatir un zarpazo, una embestida o un salto lo deja aturdido (``on_parried``).
+    castigar. Antes de cada ataque le destellan los ojos (``warn``): dorado si se puede rebatir (los
+    zarpazos; rebatido queda aturdido, ``on_parried``), rojo si no (la embestida se salta, del salto
+    hay que alejarse). En la fase 2 queda tendido, rendido e inerte.
 
     El director de la pelea (``TigerFight``) le ordena las transiciones: ``retreat`` (caer derrotado en
     el centro y rugir), ``rise`` (regenerado, vuelve a pelear) y ``dissolve`` (fin). Mientras está
@@ -36,6 +43,8 @@ class Tiger(RiggedCreature):
     '''
 
     DRAW_LAYER : int = 10
+    STAGGERABLE : tuple[type, ...] = (Stalk, Swipe, ChargeWindup, Charge, Recover, PounceWindup, Land)
+    EYE : tuple[float, float] = (352, 173)     # el ojo, medido en cabeza.png (de ahí sale el aviso de cada ataque)
     FORWARD : float = -30.0         # px que el dibujo se corre hacia adelante: negativo, porque la melena y la
                                     # garra estiran la silueta adelante y el cuerpo queda detrás de su centro
 
@@ -46,6 +55,7 @@ class Tiger(RiggedCreature):
     strike : Strike                 # el golpe en curso (zarpazo, embestida, salto): se reinicia en cada ataque
     listeners : list[Callable[[TigerEvent], None]]
     _attack_spec : tuple[int, tuple[float, float]]      # daño y empuje del golpe en curso
+    _parryable : bool                                    # el golpe en curso se puede rebatir
 
     def __init__(
             self,
@@ -66,6 +76,7 @@ class Tiger(RiggedCreature):
         self.listeners = []
         self.strike = Strike(Team.ENEMY, self._build_attack)
         self._attack_spec = (0, (0.0, 0.0))
+        self._parryable = True
         self.machine = StateMachine(self, Stalk())
 
     # ------------------------------------------------------------------ órdenes del director
@@ -87,12 +98,18 @@ class Tiger(RiggedCreature):
     def stun(self, duration : float) -> None:
         self.machine.change(Stunned(duration))
 
+    def stagger(self, duration : float) -> None:
+        '''Un golpe fuerte de lejos (la onda afinada) lo aturde un instante, solo si está de pie peleando
+        en el suelo (no en el aire, ni tendido, ni ya aturdido, ni en una transición).'''
+        if any(self.machine.is_in(kind) for kind in self.STAGGERABLE):
+            self.stun(duration)
+
     # ------------------------------------------------------------------ consultas
 
     @property
     def is_down(self) -> bool:
-        '''Tendido (fase 2): no ataca salvo el zarpazo al ras del suelo.'''
-        return self.machine.is_in(Lying) or self.machine.is_in(LyingSwipe)
+        '''Tendido (fase 2): rendido, no ataca.'''
+        return self.machine.is_in(Lying)
 
     def target_dx(self) -> float:
         '''Distancia horizontal con signo del centro del tigre al del objetivo.'''
@@ -125,10 +142,19 @@ class Tiger(RiggedCreature):
 
     # ------------------------------------------------------------------ ataques
 
-    def begin_attack(self, damage : int, knockback : tuple[float, float]) -> None:
-        '''Un golpe nuevo: cada objetivo puede recibirlo una sola vez.'''
+    def begin_attack(self, damage : int, knockback : tuple[float, float], parryable : bool = True) -> None:
+        '''Un golpe nuevo: cada objetivo puede recibirlo una sola vez. ``parryable`` False: no se rebate.'''
         self._attack_spec = (damage, knockback)
+        self._parryable = parryable
         self.strike.reset()
+
+    def warn(self, parryable : bool) -> None:
+        '''El aviso de un ataque: un destello en el ojo, dorado si se puede rebatir y rojo si no.'''
+        if self.world is None:
+            return
+        color = T.GLINT_PARRY if parryable else T.GLINT_DANGER
+        self.world.add(FlareEffect(self.world.vfx, lambda: self.part_point(TigerRig.HEAD, self.EYE),
+                                   T.GLINT_SIZE, T.GLINT_TIME, color, blend=BlendMode.NORMAL))
 
     def hit_area(self, area : Rect, world : World) -> None:
         self.strike.sweep(area, world)
@@ -154,6 +180,7 @@ class Tiger(RiggedCreature):
             damage=damage,
             knockback=Vector2(knockback),
             knockback_time=0.22,
+            parryable=self._parryable,
             on_parried=self._on_parried,
         )
 

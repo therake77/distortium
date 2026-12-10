@@ -64,12 +64,14 @@ class Parry:
     window : Timer
     recovery : Timer
     listeners : list[Callable[[ParryEvent], None]]
+    last : ParryEvent | None        # lo último que pasó (la recuperación se ve distinta si rebatió o falló)
 
     def __init__(self, params : ParryParams | None = None) -> None:
         self.params = params if params is not None else ParryParams.from_config()
         self.window = Timer(self.params.window)
         self.recovery = Timer(self.params.recovery_fail)
         self.listeners = []
+        self.last = None
 
     @property
     def phase(self) -> ParryPhase:
@@ -122,6 +124,12 @@ class Parry:
             attack.on_parried(entity)
         return True
 
+    @property
+    def succeeded(self) -> bool:
+        '''¿El último parry rebatió algo?'''
+        return self.last == ParryEvent.SUCCEEDED
+
     def _emit(self, event : ParryEvent) -> None:
+        self.last = event
         for listener in list(self.listeners):
             listener(event)
