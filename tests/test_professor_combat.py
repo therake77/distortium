@@ -21,7 +21,7 @@ from distortium.entities.parry import ParryEvent
 from distortium.entities.player import Player
 from distortium.entities.resonance import Resonance
 from distortium.entities.sound_wave import SoundWave, WaveTier
-from distortium.entities.weapon import WeaponPhase
+from distortium.entities.weapon import WeaponHit, WeaponPhase
 from distortium.input.input_state import InputState
 from distortium.levels.professor_appearance import ProfessorAppearance
 from distortium.physics.body import Body
@@ -424,3 +424,147 @@ def test_player_wave_charge_cancel_short_full_tuned_walk_and_aim(dummy_env: Asse
     _advance(world, input_state, 90)
     assert boss.health.current == 14
     assert boss.stunned_for == pytest.approx(Config.WAVE_TUNED_STUN)
+
+
+def _kit_scene(assets: AssetManager) -> tuple[World, _ControlledInput, InputState, Player]:
+    world = _make_world(assets)
+    ctrl = _ControlledInput()
+    input_state = InputState(source=cast("Callable[[], Sequence[bool]]", ctrl.key_source))
+    player = Player(Vector2(200, 330), _make_dummy_appearance(), input_state)
+    world.add(player)
+    _advance(world, input_state, 20)
+    return world, ctrl, input_state, player
+
+
+def test_player_has_seven_health() -> None:
+    assert Config.PLAYER_MAX_HEALTH == 7
+
+
+def test_dodge_grants_iframes_without_blink_then_cooldown(dummy_env: AssetManager) -> None:
+    world, ctrl, input_state, player = _kit_scene(dummy_env)
+    assert player.health is not None
+    _tap(ctrl, pygame.K_v, world, input_state)
+    assert player.health.guard.active
+    assert not player.health.invulnerability.active
+    assert not player.health.damage(1)
+    assert player.state == MovementState.DODGE
+    _advance(world, input_state, round(Config.DODGE_IFRAMES / Config.FIXED_DT) + 2)
+    assert not player.health.guard.active
+    assert player.health.damage(1)
+    _tap(ctrl, pygame.K_v, world, input_state)
+    assert not player.health.guard.active
+    _advance(world, input_state, round(Config.DODGE_COOLDOWN / Config.FIXED_DT))
+    player.health.invulnerability.stop()
+    _tap(ctrl, pygame.K_v, world, input_state)
+    assert player.health.guard.active
+
+
+def test_dodge_cancels_weapon_recovery_and_blocks_second_air_dodge(dummy_env: AssetManager) -> None:
+    world, ctrl, input_state, player = _kit_scene(dummy_env)
+    _tap(ctrl, pygame.K_x, world, input_state)
+    while player.weapon.phase != WeaponPhase.RECOVERY:
+        _advance(world, input_state, 1)
+    _tap(ctrl, pygame.K_v, world, input_state)
+    assert not player.weapon.busy
+    assert player.controller.dodge.active
+    controller = player.controller
+    controller.dodge.reset()
+    assert controller.dodge.start(1, grounded=False)
+    controller.dodge.duration.stop()
+    controller.dodge.cooldown.stop()
+    assert not controller.dodge.start(1, grounded=False)
+    controller.dodge.update(0.0, grounded=True)
+    assert controller.dodge.start(1, grounded=False)
+
+
+def test_successful_parry_heals_one_and_caps_at_maximum(dummy_env: AssetManager) -> None:
+    _world, _ctrl, _input, player = _kit_scene(dummy_env)
+    assert player.health is not None
+    player.health.set(3)
+    player.parry.start()
+    attack = Attack(origin=Vector2(player.center.x + 40, player.center.y), damage=1)
+    assert player.parry.try_deflect(attack, player)
+    assert player.health.current == 3 + Config.PARRY_HEAL
+    player.health.set(player.health.maximum)
+    player.parry.recovery.stop()
+    player.parry.start()
+    assert player.parry.try_deflect(attack, player)
+    assert player.health.current == player.health.maximum
+
+
+def test_tuned_melee_doubles_next_hit_only(dummy_env: AssetManager) -> None:
+    world, ctrl, input_state, player = _kit_scene(dummy_env)
+    target = _DummyTarget(Vector2(245, 330), health=20)
+    world.add(target)
+    assert target.health is not None
+    player.weapon.melee_boost = True
+    _tap(ctrl, pygame.K_x, world, input_state)
+    while player.weapon.busy:
+        _advance(world, input_state, 1)
+    assert target.health.current == 20 - Config.COMBO_DAMAGES[0] * Config.TUNED_MELEE_MULTIPLIER
+    assert not player.weapon.melee_boost
+    _tap(ctrl, pygame.K_x, world, input_state)
+    while player.weapon.busy:
+        _advance(world, input_state, 1)
+    assert target.health.current == 20 - 2 - Config.COMBO_DAMAGES[1]
+
+
+def test_fourth_note_arms_melee_boost(dummy_env: AssetManager) -> None:
+    world, _ctrl, _input, player = _kit_scene(dummy_env)
+    player.controller.resonance.chain = Config.RESONANCE_HITS - 1
+    target = _DummyTarget(Vector2(245, 330))
+    world.add(target)
+    real = WeaponHit(player.weapon.moves["thrust"], player, target, HitResult.DAMAGED, Vector2(target.center), world)
+    player.controller.resonance._on_hit(real)
+    assert player.weapon.tuned and player.weapon.melee_boost
+
+
+def test_perfect_chord_requires_full_harmony_and_hits_stuns_clears_projectiles(dummy_env: AssetManager) -> None:
+    world, ctrl, input_state, player = _kit_scene(dummy_env)
+    target = _DummyTarget(Vector2(300, 330), health=20)
+    far = _DummyTarget(Vector2(900, 330), health=20)
+    projectile = _CancelWaveProj(Vector2(320, 340))
+    for entity in (target, far, projectile):
+        world.add(entity)
+    harmony = player.controller.harmony
+    assert harmony is not None and target.health is not None and far.health is not None and player.health is not None
+    _tap(ctrl, pygame.K_e, world, input_state)
+    assert target.health.current == 20
+    _advance(world, input_state, 1)
+    harmony.add(Config.HARMONY_MAX)
+    assert player.harmony_fraction == 1.0
+    _tap(ctrl, pygame.K_e, world, input_state)
+    _advance(world, input_state, 2)
+    assert target.health.current == 20 - Config.CHORD_DAMAGE
+    assert target.stunned_for == Config.CHORD_STUN
+    assert far.health.current == 20
+    assert projectile.cancelled
+    assert harmony.value == 0.0
+    assert player.health.guard.active
+    assert not player.health.damage(1)
+
+
+def test_harmony_fills_from_hits_parry_and_damage(dummy_env: AssetManager) -> None:
+    _world, _ctrl, _input, player = _kit_scene(dummy_env)
+    harmony = player.controller.harmony
+    assert harmony is not None and player.health is not None
+    player.health.damage(1)
+    assert harmony.value == Config.HARMONY_PER_HURT
+    player.parry.start()
+    player.parry.try_deflect(Attack(origin=Vector2(player.center.x + 40, player.center.y)), player)
+    assert harmony.value == Config.HARMONY_PER_HURT + Config.HARMONY_PER_PARRY
+
+
+def test_attack_pressed_during_recovery_is_buffered(dummy_env: AssetManager) -> None:
+    world, ctrl, input_state, player = _kit_scene(dummy_env)
+    _tap(ctrl, pygame.K_x, world, input_state)
+    while player.weapon.phase != WeaponPhase.RECOVERY:
+        _advance(world, input_state, 1)
+    _tap(ctrl, pygame.K_x, world, input_state)
+    started = False
+    for _ in range(round(Config.ATTACK_BUFFER_TIME / Config.FIXED_DT) + 4):
+        _advance(world, input_state, 1)
+        if player.weapon.current is not None and player.weapon.current.name == "combo_2" and player.weapon.busy:
+            started = True
+            break
+    assert started
