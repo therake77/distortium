@@ -4,11 +4,18 @@ import argparse
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import ClassVar
 
 from distortium.shared.config import Config
 from distortium.tools.asset_import.framing import ContentCropper, Resizer
 from distortium.tools.asset_import.importer import AssetImporter
-from distortium.tools.asset_import.keyers import ChromaKeyer, Keyer, MaskKeyer, PassthroughKeyer
+from distortium.tools.asset_import.keyers import (
+    BackdropKeyer,
+    ChromaKeyer,
+    Keyer,
+    MaskKeyer,
+    PassthroughKeyer,
+)
 from distortium.tools.asset_import.sheet_splitter import SheetSplitter
 
 Levels = tuple[int, int] | None
@@ -21,11 +28,15 @@ class AssetImportCli:
     original nuevo es agregar una entrada.
     '''
 
-    KEYERS : dict[str, Callable[[Levels], Keyer]] = {
+    KEYERS : ClassVar[dict[str, Callable[[Levels], Keyer]]] = {
         "mask": lambda levels: MaskKeyer(levels),
         "chroma-green": lambda levels: ChromaKeyer(ChromaKeyer.GREEN, levels),
         "chroma-magenta": lambda levels: ChromaKeyer(ChromaKeyer.MAGENTA, levels),
         "alpha": lambda levels: PassthroughKeyer(levels),
+        "backdrop": lambda levels: BackdropKeyer(
+            tolerance=float(levels[0]) if levels is not None else BackdropKeyer.DEFAULT_TOLERANCE,
+            soft_tolerance=float(levels[1]) if levels is not None else None,
+        ),
     }
 
     EPILOG : str = '''tipos de original (--keyer):
@@ -35,6 +46,8 @@ class AssetImportCli:
   chroma-magenta  ilustración a color sobre croma magenta #FF00FF (nivel 2)
   alpha           PNG que ya trae transparencia y se deja tal cual (a color). Con --levels
                   se aplica una rampa al alfa (p. ej. --levels 16 24 borra píxeles sueltos casi invisibles)
+  backdrop        flood-fill desde los bordes muestreando el fondo en las esquinas; conserva
+                  interiores cerrados por contorno oscuro (opcional: --levels TOLERANCIA SUAVIZADO)
 
 ejemplos:
   tira repetible (no se recorta en horizontal):

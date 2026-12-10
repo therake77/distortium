@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
+from collections import deque
 from dataclasses import dataclass
 from typing import ClassVar, override
 
+import pygame
 from pygame import Surface
 
 from distortium.tools.asset_import.planes import Color, LookupTable, Plane, RgbaImage
@@ -185,3 +188,246 @@ class ChromaKeyer(Keyer):
     @staticmethod
     def _clamp(value : float) -> int:
         return max(0, min(255, round(value)))
+
+
+class BackdropKeyer(Keyer):
+    '''Separa figuras sobre un fondo sólido o con ruido ligero mediante flood-fill desde los bordes.
+
+    Muestrea el color de fondo en las cuatro esquinas, elimina por distancia euclidiana RGB las
+    regiones conectadas al contorno exterior, suaviza 1 px del borde resultante y limpia el RGB de
+    los píxeles transparentes sin alterar los interiores cerrados por contorno oscuro.
+    '''
+
+    DEFAULT_TOLERANCE : ClassVar[float] = 24.0
+    DEFAULT_SOFT_MULTIPLIER : ClassVar[float] = 2.5
+
+    tolerance : float
+    soft_tolerance : float
+
+    def __init__(
+            self,
+            tolerance : float = DEFAULT_TOLERANCE,
+            soft_tolerance : float | None = None
+        ) -> None:
+        self.tolerance = float(tolerance)
+        self.soft_tolerance = (
+            float(soft_tolerance)
+            if soft_tolerance is not None
+            else max(self.tolerance * self.DEFAULT_SOFT_MULTIPLIER, self.tolerance + 36.0)
+        )
+
+    @override
+    def _extract(self, image : RgbaImage) -> KeyedImage:
+        width, height = image.size
+        if width == 0 or height == 0:
+            return KeyedImage(image.to_surface())
+        r = bytearray(image.r.values)
+        g = bytearray(image.g.values)
+        b = bytearray(image.b.values)
+        a = bytearray(image.a.values)
+        bg_r, bg_g, bg_b = self._sample_corners(r, g, b, a, width, height)
+        bg_mask = self._flood_background(r, g, b, a, width, height, (bg_r, bg_g, bg_b))
+        self._soften_border(r, g, b, a, bg_mask, width, height, (bg_r, bg_g, bg_b))
+        for idx, is_bg in enumerate(bg_mask):
+            if is_bg or a[idx] == 0:
+                r[idx] = 0
+                g[idx] = 0
+                b[idx] = 0
+                a[idx] = 0
+        size = (width, height)
+        return KeyedImage(
+            RgbaImage(Plane(r, size), Plane(g, size), Plane(b, size), Plane(a, size)).to_surface()
+        )
+
+    @staticmethod
+    def _sample_corners(
+            r : bytearray,
+            g : bytearray,
+            b : bytearray,
+            a : bytearray,
+            width : int,
+            height : int
+        ) -> Color:
+        corners = (0, width - 1, (height - 1) * width, height * width - 1)
+        opaque = [idx for idx in corners if a[idx] > 0]
+        sample = opaque if opaque else list(corners)
+        return (
+            BackdropKeyer._median([r[idx] for idx in sample]),
+            BackdropKeyer._median([g[idx] for idx in sample]),
+            BackdropKeyer._median([b[idx] for idx in sample]),
+        )
+
+    @staticmethod
+    def _median(values : list[int]) -> int:
+        ordered = sorted(values)
+        mid = len(ordered) // 2
+        if len(ordered) % 2 == 1:
+            return ordered[mid]
+        return (ordered[mid - 1] + ordered[mid]) // 2
+
+    def _flood_background(
+            self,
+            r : bytearray,
+            g : bytearray,
+            b : bytearray,
+            a : bytearray,
+            width : int,
+            height : int,
+            bg_color : Color
+        ) -> bytearray:
+        bg_r, bg_g, bg_b = bg_color
+        tol_sq = self.tolerance * self.tolerance
+        total = width * height
+        bg_mask = bytearray(total)
+        queue : deque[int] = deque()
+
+        def is_bg(idx : int) -> bool:
+            if a[idx] == 0:
+                return True
+            dr = r[idx] - bg_r
+            dg = g[idx] - bg_g
+            db = b[idx] - bg_b
+            return dr * dr + dg * dg + db * db <= tol_sq
+
+        for x in range(width):
+            for idx in (x, (height - 1) * width + x):
+                if not bg_mask[idx] and is_bg(idx):
+                    bg_mask[idx] = 1
+                    queue.append(idx)
+        for y in range(1, height - 1):
+            row = y * width
+            for idx in (row, row + width - 1):
+                if not bg_mask[idx] and is_bg(idx):
+                    bg_mask[idx] = 1
+                    queue.append(idx)
+
+        while queue:
+            idx = queue.popleft()
+            x = idx % width
+            y = idx // width
+            if x > 0 and not bg_mask[idx - 1] and is_bg(idx - 1):
+                bg_mask[idx - 1] = 1
+                queue.append(idx - 1)
+            if x + 1 < width and not bg_mask[idx + 1] and is_bg(idx + 1):
+                bg_mask[idx + 1] = 1
+                queue.append(idx + 1)
+            if y > 0 and not bg_mask[idx - width] and is_bg(idx - width):
+                bg_mask[idx - width] = 1
+                queue.append(idx - width)
+            if y + 1 < height and not bg_mask[idx + width] and is_bg(idx + width):
+                bg_mask[idx + width] = 1
+                queue.append(idx + width)
+        return bg_mask
+
+    def _soften_border(
+            self,
+            r : bytearray,
+            g : bytearray,
+            b : bytearray,
+            a : bytearray,
+            bg_mask : bytearray,
+            width : int,
+            height : int,
+            bg_color : Color
+        ) -> None:
+        bg_r, bg_g, bg_b = bg_color
+        span = max(1e-6, self.soft_tolerance - self.tolerance)
+        for y in range(height):
+            row = y * width
+            for x in range(width):
+                idx = row + x
+                if bg_mask[idx] or a[idx] == 0:
+                    continue
+                neighbors = (
+                    (1 if x > 0 and bg_mask[idx - 1] else 0)
+                    + (1 if x + 1 < width and bg_mask[idx + 1] else 0)
+                    + (1 if y > 0 and bg_mask[idx - width] else 0)
+                    + (1 if y + 1 < height and bg_mask[idx + width] else 0)
+                )
+                if neighbors == 0:
+                    continue
+                if neighbors == 4:
+                    a[idx] = 0
+                    continue
+                dist = math.sqrt((r[idx] - bg_r) ** 2 + (g[idx] - bg_g) ** 2 + (b[idx] - bg_b) ** 2)
+                if dist < self.soft_tolerance:
+                    factor = max(0.0, min(1.0, (dist - self.tolerance) / span))
+                    if factor <= 0.0:
+                        a[idx] = 0
+                    else:
+                        a[idx] = max(1, round(a[idx] * factor))
+                        r[idx] = ChromaKeyer._clamp((r[idx] - (1.0 - factor) * bg_r) / factor)
+                        g[idx] = ChromaKeyer._clamp((g[idx] - (1.0 - factor) * bg_g) / factor)
+                        b[idx] = ChromaKeyer._clamp((b[idx] - (1.0 - factor) * bg_b) / factor)
+                else:
+                    a[idx] = max(1, round(a[idx] * (1.0 - 0.12 * neighbors)))
+
+
+class GlowSplitter:
+    '''Separa brillo azulado (``b - max(r, g) > threshold``) hacia una capa aditiva ``_brillo``.'''
+
+    DEFAULT_THRESHOLD : ClassVar[int] = 24
+    DEFAULT_FEATHER : ClassVar[int] = 24
+    SUFFIX : ClassVar[str] = "_brillo"
+
+    threshold : int
+    feather : int
+
+    def __init__(
+            self,
+            threshold : int = DEFAULT_THRESHOLD,
+            feather : int = DEFAULT_FEATHER
+        ) -> None:
+        self.threshold = int(threshold)
+        self.feather = int(feather)
+
+    def split(self, surface : Surface) -> tuple[Surface, Surface]:
+        size = surface.get_size()
+        raw = pygame.image.tobytes(surface, "RGBA")
+        base_buf = bytearray(len(raw))
+        glow_buf = bytearray(len(raw))
+        threshold = self.threshold
+        feather = self.feather
+
+        for i in range(0, len(raw), 4):
+            a = raw[i + 3]
+            if a == 0:
+                continue
+            r, g, b = raw[i], raw[i + 1], raw[i + 2]
+            neutral = max(g, r)
+            excess = b - neutral
+            if excess <= threshold:
+                base_buf[i] = r
+                base_buf[i + 1] = g
+                base_buf[i + 2] = b
+                base_buf[i + 3] = a
+                continue
+
+            weight = 1.0 if feather <= 0 else min(1.0, (excess - threshold) / feather)
+            base_level = min(g, r)
+            glow_g = max(0, g - base_level)
+            glow_b = max(0, b - base_level)
+            glow_a = round(a * weight)
+            if glow_a > 0:
+                glow_buf[i] = 0
+                glow_buf[i + 1] = glow_g
+                glow_buf[i + 2] = glow_b
+                glow_buf[i + 3] = glow_a
+
+            clean_g = max(0, min(255, round(g - weight * glow_g)))
+            clean_b = max(0, min(255, round(b - weight * glow_b)))
+            if base_level < threshold:
+                keep = 1.0 - weight * (1.0 - base_level / max(1, threshold))
+                clean_a = max(0, min(255, round(a * keep)))
+            else:
+                clean_a = a
+            if clean_a > 0:
+                base_buf[i] = r
+                base_buf[i + 1] = clean_g
+                base_buf[i + 2] = clean_b
+                base_buf[i + 3] = clean_a
+
+        return (
+            pygame.image.frombytes(bytes(base_buf), size, "RGBA"),
+            pygame.image.frombytes(bytes(glow_buf), size, "RGBA"),
+        )
