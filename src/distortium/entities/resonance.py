@@ -8,6 +8,7 @@ from distortium.entities.parry import Parry, ParryEvent
 from distortium.entities.weapon import TuningFork, WeaponHit
 from distortium.shared.config import Config
 from distortium.shared.timer import Timer
+from distortium.vfx.particles.particle_tuning import ParticleTuning
 
 
 class Resonance:
@@ -70,6 +71,7 @@ class Resonance:
     def _on_hit(self, hit: WeaponHit) -> None:
         if not hit.result.landed:
             return
+        hit.world.particles.burst(ParticleTuning.HIT, hit.point)
         hit.world.freeze(Config.HIT_STOP)
         hit.world.shake(Config.HIT_SHAKE)
         if self.tuned:
