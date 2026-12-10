@@ -112,9 +112,12 @@ class Parry:
         '''
         if not self.window.active or not attack.parryable:
             return False
-        if self.params.frontal_only and attack.origin is not None:
-            if (attack.origin.x - entity.center.x) * entity.facing < 0:
-                return False
+        if (
+            self.params.frontal_only
+            and attack.origin is not None
+            and (attack.origin.x - entity.center.x) * entity.facing < 0
+        ):
+            return False
         self.window.stop()
         self.recovery.start(self.params.recovery_success)
         self._emit(ParryEvent.SUCCEEDED)

@@ -46,7 +46,7 @@ class BlobSheet:
 
     @staticmethod
     def layout() -> ShelfAtlas:
-        return ShelfAtlas([BlobSheet.cell_size(squash, radius) for squash, radius in BlobSheet.keys()])
+        return ShelfAtlas([BlobSheet.cell_size(squash, radius) for squash, radius in tuple(BlobSheet.keys())])
 
     def frame(self, radius : float, squash : float) -> Surface:
         '''La mancha más cercana a ``radius`` y ``squash``.'''

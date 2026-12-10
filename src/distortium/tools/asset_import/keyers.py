@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import ClassVar, override
 
@@ -277,8 +278,7 @@ class BackdropKeyer(Keyer):
         ) -> bytearray:
         bg_r, bg_g, bg_b = bg_color
         tol_sq = self.tolerance * self.tolerance
-        total = width * height
-        bg_mask = bytearray(total)
+        bg_mask = bytearray(width * height)
         queue : deque[int] = deque()
 
         def is_bg(idx : int) -> bool:
@@ -289,35 +289,49 @@ class BackdropKeyer(Keyer):
             db = b[idx] - bg_b
             return dr * dr + dg * dg + db * db <= tol_sq
 
-        for x in range(width):
-            for idx in (x, (height - 1) * width + x):
-                if not bg_mask[idx] and is_bg(idx):
-                    bg_mask[idx] = 1
-                    queue.append(idx)
-        for y in range(1, height - 1):
-            row = y * width
-            for idx in (row, row + width - 1):
-                if not bg_mask[idx] and is_bg(idx):
-                    bg_mask[idx] = 1
-                    queue.append(idx)
+        self._seed_border(width, height, bg_mask, queue, is_bg)
+        self._expand_flood(width, height, bg_mask, queue, is_bg)
+        return bg_mask
 
+    @staticmethod
+    def _seed_border(
+            width : int,
+            height : int,
+            bg_mask : bytearray,
+            queue : deque[int],
+            is_bg : Callable[[int], bool],
+        ) -> None:
+        border = [idx for x in range(width) for idx in (x, (height - 1) * width + x)]
+        border.extend(idx for y in range(1, height - 1) for idx in (y * width, y * width + width - 1))
+        for idx in border:
+            if not bg_mask[idx] and is_bg(idx):
+                bg_mask[idx] = 1
+                queue.append(idx)
+
+    @staticmethod
+    def _expand_flood(
+            width : int,
+            height : int,
+            bg_mask : bytearray,
+            queue : deque[int],
+            is_bg : Callable[[int], bool],
+        ) -> None:
         while queue:
             idx = queue.popleft()
-            x = idx % width
-            y = idx // width
-            if x > 0 and not bg_mask[idx - 1] and is_bg(idx - 1):
-                bg_mask[idx - 1] = 1
-                queue.append(idx - 1)
-            if x + 1 < width and not bg_mask[idx + 1] and is_bg(idx + 1):
-                bg_mask[idx + 1] = 1
-                queue.append(idx + 1)
-            if y > 0 and not bg_mask[idx - width] and is_bg(idx - width):
-                bg_mask[idx - width] = 1
-                queue.append(idx - width)
-            if y + 1 < height and not bg_mask[idx + width] and is_bg(idx + width):
-                bg_mask[idx + width] = 1
-                queue.append(idx + width)
-        return bg_mask
+            x, y = idx % width, idx // width
+            neighbors = []
+            if x > 0:
+                neighbors.append(idx - 1)
+            if x + 1 < width:
+                neighbors.append(idx + 1)
+            if y > 0:
+                neighbors.append(idx - width)
+            if y + 1 < height:
+                neighbors.append(idx + width)
+            for nxt in neighbors:
+                if not bg_mask[nxt] and is_bg(nxt):
+                    bg_mask[nxt] = 1
+                    queue.append(nxt)
 
     def _soften_border(
             self,

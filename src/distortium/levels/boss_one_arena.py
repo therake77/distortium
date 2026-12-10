@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 import pygame
 from pygame import Rect, Surface, Vector2
 
@@ -16,9 +18,9 @@ from distortium.ui.hud import Hud
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
+from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.gradient_layer import GradientLayer
 from distortium.world.background.image_layer import ImageLayer
-from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.presence_layer import PresenceLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
@@ -68,7 +70,7 @@ class BossOneArenaLevel:
     WALL_SINK : int = 12
     NEAR_HEIGHT : int = 150
     NEAR_TOP : int = -40
-    TIGER_PLACEMENTS : list[tuple[int, int, bool]] = [(2, 180, False), (5, 760, True), (3, 1130, False)]
+    TIGER_PLACEMENTS : ClassVar[list[tuple[int, int, bool]]] = [(2, 180, False), (5, 760, True), (3, 1130, False)]
 
     world : World
     player : Player

@@ -63,6 +63,8 @@ class Config:
     WEAPON_DAMAGE = 1
     COMBO_RESET_TIME = 0.35
     COMBO_DAMAGES = (1, 1, 1, 2)
+    COMBO_TIMINGS = ((0.05, 0.10, 0.17), (0.05, 0.10, 0.17), (0.06, 0.10, 0.20), (0.07, 0.12, 0.21))
+    COMBO_FINISHER_REACH_BONUS = 10.0
     WEAPON_KNOCKBACK = 0.0               # empuje a lo golpeado (los jefes lo ignoran)
     WEAPON_MOVE_FACTOR = 0.35            # en el suelo, la velocidad se multiplica por esto mientras ataca
     WEAPON_THRUST_REACH = 58.0           # px que la punta pasa del borde delantero de la hitbox (alcance de lanza)
@@ -85,7 +87,6 @@ class Config:
     RESONANCE_TUNED_DURATION = 4.0
     RESONANCE_WINDOW = 1.5               # s máximos entre golpes para que la cadena siga
     RESONANCE_RADIUS = 80.0              # px alrededor del profesor que alcanza la onda
-    RESONANCE_DAMAGE = 1
     HIT_STOP = 0.05                      # s que se congela el mundo al acertar
     HIT_SHAKE = 0.12                     # temblor de cámara al acertar (trauma 0..1)
 

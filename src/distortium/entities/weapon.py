@@ -93,10 +93,10 @@ class WeaponMove:
 
     @classmethod
     def combo_1(cls) -> WeaponMove:
-        '''Barrido horizontal inicial del combo.'''
+        windup, active, recovery = Config.COMBO_TIMINGS[0]
         return cls(
             name="combo_1", direction=(1, 0),
-            windup=0.05, active=0.10, recovery=0.17,
+            windup=windup, active=active, recovery=recovery,
             reach=Config.WEAPON_THRUST_REACH, width=Config.WEAPON_THRUST_WIDTH,
             line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[0],
             knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
@@ -105,10 +105,10 @@ class WeaponMove:
 
     @classmethod
     def combo_2(cls) -> WeaponMove:
-        '''Contrabarrido del segundo golpe del combo.'''
+        windup, active, recovery = Config.COMBO_TIMINGS[1]
         return cls(
             name="combo_2", direction=(1, 0),
-            windup=0.05, active=0.10, recovery=0.17,
+            windup=windup, active=active, recovery=recovery,
             reach=Config.WEAPON_THRUST_REACH, width=Config.WEAPON_THRUST_WIDTH,
             line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[1],
             knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
@@ -117,10 +117,10 @@ class WeaponMove:
 
     @classmethod
     def combo_3(cls) -> WeaponMove:
-        '''Golpe abajo del tercer paso del combo.'''
+        windup, active, recovery = Config.COMBO_TIMINGS[2]
         return cls(
             name="combo_3", direction=(1, 0),
-            windup=0.06, active=0.10, recovery=0.20,
+            windup=windup, active=active, recovery=recovery,
             reach=Config.WEAPON_THRUST_REACH, width=Config.WEAPON_THRUST_WIDTH,
             line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[2],
             knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
@@ -129,11 +129,11 @@ class WeaponMove:
 
     @classmethod
     def combo_4(cls) -> WeaponMove:
-        '''Estocada final del cuarto golpe del combo.'''
+        windup, active, recovery = Config.COMBO_TIMINGS[3]
         return cls(
             name="combo_4", direction=(1, 0),
-            windup=0.07, active=0.12, recovery=0.21,
-            reach=Config.WEAPON_THRUST_REACH + 10.0, width=Config.WEAPON_THRUST_WIDTH,
+            windup=windup, active=active, recovery=recovery,
+            reach=Config.WEAPON_THRUST_REACH + Config.COMBO_FINISHER_REACH_BONUS, width=Config.WEAPON_THRUST_WIDTH,
             line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[3],
             knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
             state=MovementState.COMBO_4,

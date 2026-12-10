@@ -5,6 +5,7 @@ from pygame import Surface
 
 from distortium.shared.graphics import Graphic
 
+
 @dataclass
 class Material:
     '''Class that defines the type of a ground block.

@@ -130,7 +130,7 @@ class SoundWave(Entity):
             if self._try_cancel_projectile(entity, world):
                 continue
             box = entity.hurtbox
-            if box is not None and self._in_cone(entity.center, box):
+            if box is not None and self.hits_point(entity.center, box):
                 cone_targets.append(entity)
 
         for target, result in self.strike.sweep(bounding, cast("World", _ConeView(cone_targets))):
@@ -185,19 +185,36 @@ class SoundWave(Entity):
             damage=self.damage,
         )
 
-    def _in_cone(self, point: Vector2, box: Rect | None) -> bool:
+    def hits_point(self, point: Vector2, box: Rect | None = None) -> bool:
+        if box is None:
+            return self._point_in_cone(point)
+        cx = max(float(box.left), min(self.origin.x, float(box.right)))
+        cy = max(float(box.top), min(self.origin.y, float(box.bottom)))
+        if (cx - self.origin.x) ** 2 + (cy - self.origin.y) ** 2 > self.radius * self.radius:
+            return False
+        samples = (
+            point,
+            Vector2(box.left, box.top),
+            Vector2(box.right, box.top),
+            Vector2(box.left, box.bottom),
+            Vector2(box.right, box.bottom),
+            Vector2(box.centerx, box.top),
+            Vector2(box.centerx, box.bottom),
+            Vector2(box.left, box.centery),
+            Vector2(box.right, box.centery),
+            Vector2(cx, cy),
+        )
+        return any(self._point_in_cone(sample) for sample in samples)
+
+    def _point_in_cone(self, point: Vector2) -> bool:
         to_target = point - self.origin
         dist_sq = to_target.length_squared()
         if dist_sq <= 1e-6:
             return True
         dist = math.sqrt(dist_sq)
-        if to_target.dot(self.direction) / dist < self._cos_half_angle - 1e-6:
+        if dist > self.radius:
             return False
-        if box is None:
-            return dist <= self.radius
-        cx = max(float(box.left), min(self.origin.x, float(box.right)))
-        cy = max(float(box.top), min(self.origin.y, float(box.bottom)))
-        return (cx - self.origin.x) ** 2 + (cy - self.origin.y) ** 2 <= self.radius * self.radius
+        return to_target.dot(self.direction) / dist >= self._cos_half_angle - 1e-6
 
     def _bounding_rect(self) -> Rect:
         half_deg = Config.WAVE_CONE_HALF_ANGLE
@@ -227,7 +244,7 @@ class SoundWave(Entity):
         if box is None:
             box = entity.hurtbox or entity.rect
         point = Vector2(box.center) if box.width > 0 and box.height > 0 else entity.center
-        if not self._in_cone(point, box if box.width > 0 else None):
+        if not self.hits_point(point, box if box.width > 0 else None):
             return False
         if callable(cancel_fn):
             cancel_fn(self, world)

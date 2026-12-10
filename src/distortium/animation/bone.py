@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from distortium.render.blend_mode import BlendMode
 from distortium.render.renderer import Color
 
 Point = tuple[float, float]
@@ -49,3 +50,4 @@ class BoneSpec:
     inherit_rotation : bool = True
     contacts : tuple[Point, ...] = ()
     measured : bool = True
+    blend : BlendMode = BlendMode.NORMAL

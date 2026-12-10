@@ -8,7 +8,12 @@ from pygame import Rect, Vector2
 from distortium.bosses.boss_fight import BossFight
 from distortium.entities.player import Player
 from distortium.entities.state_machine import State, StateMachine
-from distortium.levels.level_events import ArenaLocked, CheckpointReached, LevelCompleted, LevelEvents
+from distortium.levels.level_events import (
+    ArenaLocked,
+    CheckpointReached,
+    LevelCompleted,
+    LevelEvents,
+)
 from distortium.world.base import World, WorldSystem
 from distortium.world.ground.ground_layer import TileLayer
 

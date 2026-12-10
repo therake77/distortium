@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from pygame import Rect, Surface, Vector2
 
 from distortium.entities.player import Player
@@ -34,7 +36,7 @@ class HallwayLevel:
     PROP_SCALE : int = 2                # los sprites descargados son de 16x16: se amplían x2
 
     # Mapa del suelo. C = concreto (sólido), # = piso de ladrillo (sólido), = = tablón one-way, . = vacío
-    GRID : list[str] = [
+    GRID : ClassVar[list[str]] = [
         "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",  # 0
         "CC....................................................CCCC....................CC",  # 1
         "CC....................................................CCCC....................CC",  # 2
