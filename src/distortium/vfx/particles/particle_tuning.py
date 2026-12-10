@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from distortium.render.renderer import Color
+from distortium.vfx.particles.particle_emitter import (
+    Burst,
+    Drifting,
+    EmitterSpec,
+    Falling,
+    Rising,
+)
+from distortium.vfx.particles.particle_kind import ParticleKind
+from distortium.world.backdrops.palettes import palette_for
+
+
+@dataclass(frozen=True)
+class AmbientLayerSpec:
+    '''Un emisor continuo del ambiente: ``rate`` partículas por segundo.'''
+    emitter : EmitterSpec
+    rate : float
+
+
+@dataclass(frozen=True)
+class AmbientSpec:
+    '''El ambiente de un piso: sus emisores continuos.'''
+    layers : tuple[AmbientLayerSpec, ...]
+
+
+@dataclass(frozen=True)
+class BurstSpec:
+    '''Una ráfaga: cada emisor con la cantidad de partículas que lanza de golpe.'''
+    emitters : tuple[tuple[EmitterSpec, int], ...]
+
+
+class ParticleTuning:
+    '''Cantidades, velocidades, vidas y tintes de las partículas.'''
+
+    AMBIENT_CAPACITY : int = 120
+    BURST_CAPACITY : int = 128
+    AMBIENT_FADE_IN : float = 0.2
+    AMBIENT_FADE_OUT : float = 0.3
+    BURST_FADE_IN : float = 0.0
+    BURST_FADE_OUT : float = 1.0
+    VIEW_MARGIN : int = 48
+    SPAWN_BAND : int = 24
+
+    GOLD : Color = (242, 206, 116)
+    FLASH : Color = (255, 250, 224)
+    LAVENDER : Color = (196, 176, 255)
+
+    @classmethod
+    def ambient(cls, floor_id : int) -> AmbientSpec:
+        palette = palette_for(floor_id)
+        if floor_id == 1:
+            return AmbientSpec((
+                AmbientLayerSpec(EmitterSpec(ParticleKind.FLAKE, Falling((26.0, 48.0), 14.0), (8.0, 11.0), palette.l1, peak=176), 6.0),
+                AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Drifting((6.0, 16.0), 4.0), (7.0, 10.0), palette.fog, peak=128), 7.0),
+            ))
+        if floor_id == 2:
+            return AmbientSpec((
+                AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Rising((14.0, 30.0), 12.0), (7.0, 10.0), cls.GOLD, peak=192), 9.0),
+                AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Rising((6.0, 12.0), 6.0), (8.0, 12.0), palette.fog, peak=48), 1.2),
+            ))
+        return AmbientSpec((
+            AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Drifting((8.0, 20.0), 6.0), (8.0, 12.0), cls.LAVENDER, peak=160), 8.0),
+            AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Drifting((4.0, 10.0), 4.0), (9.0, 13.0), palette.fog, peak=40), 1.0),
+        ))
+
+    HIT : BurstSpec = BurstSpec((
+        (EmitterSpec(ParticleKind.SPARK, Burst((120.0, 260.0)), (0.18, 0.34), FLASH, damping=5.0), 8),
+        (EmitterSpec(ParticleKind.LIGHT, Burst((0.0, 0.0)), (0.12, 0.12), FLASH, peak=176), 1),
+    ))
+    PARRY : BurstSpec = BurstSpec((
+        (EmitterSpec(ParticleKind.SPARK, Burst((160.0, 300.0)), (0.3, 0.5), GOLD, damping=4.0), 14),
+        (EmitterSpec(ParticleKind.LIGHT, Burst((0.0, 0.0)), (0.2, 0.2), GOLD), 1),
+    ))
+    WAVE : BurstSpec = BurstSpec((
+        (EmitterSpec(ParticleKind.SPARK, Burst((90.0, 200.0)), (0.2, 0.4), FLASH, damping=4.0), 6),
+    ))
