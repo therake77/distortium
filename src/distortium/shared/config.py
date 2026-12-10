@@ -9,7 +9,7 @@ class Config:
     FPS = 60
     START_SCENE = "menu"         # con qué arranca el juego: "menu" (menú principal) o un nivel de LevelRegistry
                                  # ("piso1" | "jefe1"), que se juega directo en modo historia (para desarrollar)
-    LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último, el final del juego
+    LEVEL_ORDER : tuple[str, ...] = ("piso1", "piso2")     # orden de los pisos (Progression): al completar el último, el final del juego
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
     GL_ERROR_CHECKING = True     # solo OpenGL: PyOpenGL verifica errores tras cada llamada (más lento); False al publicar

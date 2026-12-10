@@ -28,6 +28,7 @@ class ChallengeCatalog:
 
     CHALLENGES : tuple[Challenge, ...] = (
         Challenge("tigre", "El tigre de los rumores", "jefe1", "三人成虎"),
+        Challenge("cofre", "El cofre y la perla", "jefe2", "买椟还珠"),
     )
 
     @classmethod

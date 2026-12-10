@@ -233,6 +233,13 @@ def test_story(driver):
     assert driver.wait_for(GameplayScene, limit=6)
     assert driver.scene is not scene
     scene = driver.scene
+    order = Config.LEVEL_ORDER
+    for following in order[1:]:                     # cada piso completo lleva al siguiente
+        scene.level.events.emit(LevelCompleted())
+        driver.wait_for_new(scene)
+        assert driver.wait_for(GameplayScene, limit=6)
+        assert driver.game.flow.session.level == following
+        scene = driver.scene
     scene.level.events.emit(LevelCompleted())       # el último piso: el final
     assert driver.wait_for(EndingScene, limit=6)
     driver.game.draw()

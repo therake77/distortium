@@ -1,0 +1,10 @@
+from enum import StrEnum
+
+
+class ChestEvent(StrEnum):
+    '''Lo que el cofre avisa al director de la pelea (y a quien quiera: sonido, efectos).'''
+    PHASE_TWO = "phase_two"             # se coronó: aparece el espejo
+    LAST_BREATH = "last_breath"         # perdió los ornamentos: queda abierto hasta caer
+    DISSOLVED = "dissolved"             # terminó de deshacerse en polvo dorado
+    WARNED_PARRY = "warned_parry"       # destelló dorado: lo que viene se puede rebatir (mordida, monedas)
+    WARNED_DANGER = "warned_danger"     # destelló rojo: lo que viene hay que esquivarlo (lluvia de gemas)
