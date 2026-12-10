@@ -34,6 +34,7 @@ class ProfessorClips:
             cls.attack_up(lib),
             cls.attack_down(lib),
             cls.hurt(lib),
+            cls.dodge(lib),
             cls.combo_1(lib),
             cls.combo_2(lib),
             cls.combo_3(lib),
@@ -314,6 +315,29 @@ class ProfessorClips:
             0.24,
             loop=True,
             blend_in=0.04,
+        )
+
+    @classmethod
+    def dodge(cls, lib : PoseLibrary | None = None) -> AnimationClip:
+        poses = lib if lib is not None else cls.library()
+        lunge = poses.pose("correr_a").with_angles(**{
+            R.TORSO: -22.0,
+            R.HEAD: -8.0,
+            R.ARM_NEAR: 40.0,
+            R.FOREARM_NEAR: 30.0,
+            R.ARM_FAR: 30.0,
+            R.THIGH_NEAR: -30.0,
+            R.SHIN_NEAR: -20.0,
+            R.THIGH_FAR: 34.0,
+            R.SHIN_FAR: -60.0,
+            R.SKIRT: -30.0,
+        })
+        return AnimationClip(
+            MovementState.DODGE,
+            [Keyframe(0.0, lunge), Keyframe(Config.DODGE_TIME / 2, lunge)],
+            Config.DODGE_TIME,
+            loop=True,
+            blend_in=0.03,
         )
 
     @classmethod
