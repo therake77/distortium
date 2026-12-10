@@ -153,7 +153,7 @@ def test_chest_rig_and_clips(dummy_assets: AssetManager) -> None:
 
 
 def test_chest_pearl_only_weakpoint(dummy_assets: AssetManager, monkeypatch: pytest.MonkeyPatch) -> None:
-    world, bounds, ctrl, input_state, player, fight = _setup_fight(dummy_assets, 400.0, 900.0)
+    world, _bounds, ctrl, input_state, player, fight = _setup_fight(dummy_assets, 400.0, 900.0)
     chest = fight.chest
     assert "crown_f2" in chest.skeleton_visual.hidden
     assert chest.health is not None
@@ -184,15 +184,6 @@ def test_chest_pearl_only_weakpoint(dummy_assets: AssetManager, monkeypatch: pyt
 
     pearl_hit = chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=2))
     assert pearl_hit is HitResult.DAMAGED
-    assert chest.health.current == start_hp - 2
-
-    chest.health.invulnerability.stop()
-    player.facing = 1
-    player.position = Vector2(chest.rect.left - player.rect.width - 8, bounds.floor_y - Player.BODY_HEIGHT)
-    _advance(world, input_state, 2)
-    _tap(ctrl, pygame.K_x, world, input_state)
-    while player.weapon.busy:
-        _advance(world, input_state, 1)
     assert chest.health.current == start_hp - 2
 
     chest.open_window(5.0)
@@ -439,3 +430,20 @@ def test_floor_two_level_events_and_600_step_smoke(
         assert any(isinstance(e, PlayerDied) for e in events2)
     finally:
         renderer.close()
+
+
+def test_chest_tuning_after_fast_combat() -> None:
+    assert ChestTuning.MAX_HEALTH == 26
+    assert ChestTuning.PEARL_HIT_RADIUS == 42.0
+    assert (ChestTuning.OPEN_TIME, ChestTuning.OPEN_TIME_F2) == (2.0, 1.4)
+
+
+def test_resonant_attack_damages_closed_pearl(dummy_assets: AssetManager) -> None:
+    world, _bounds, _ctrl, input_state, player, fight = _setup_fight(dummy_assets, 400.0, 900.0)
+    chest = fight.chest
+    assert chest.health is not None
+    _advance(world, input_state, 2)
+    assert not chest.pearl_exposed
+    assert chest.receive_hit(Attack(damage=2, source=player)) is HitResult.IGNORED
+    result = chest.receive_hit(Attack(damage=ChestTuning.MAX_HEALTH // 10, resonant=True, source=player))
+    assert result.landed

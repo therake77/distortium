@@ -320,6 +320,11 @@ class OnBack(FrogState):
 
     CLIP = C.ON_BACK
 
+    duration : float
+
+    def __init__(self, duration : float = T.ON_BACK_DURATION) -> None:
+        self.duration = duration
+
     @override
     def enter(self, owner : Frog, machine : StateMachine[Frog]) -> None:
         if owner.body is not None:
@@ -330,7 +335,7 @@ class OnBack(FrogState):
     @override
     def update(self, owner : Frog, machine : StateMachine[Frog], dt : float) -> State[Frog] | None:
         self.brake(owner, dt, rate=1400.0)
-        if machine.time >= T.ON_BACK_DURATION:
+        if machine.time >= self.duration:
             return IdleWait(0.3)
         return None
 
