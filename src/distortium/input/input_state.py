@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 import pygame
+from pygame import Vector2
 
 from distortium.input.action import Action
 from distortium.input.key_bindings import KeyBindings
@@ -28,6 +29,8 @@ class InputState:
     held : set[Action]
     pressed : set[Action]
     released : set[Action]
+    aim_world : Vector2 | None
+    mouse_active : bool
 
     def __init__(
             self,
@@ -46,6 +49,8 @@ class InputState:
         self.held = set()
         self.pressed = set()
         self.released = set()
+        self.aim_world = None
+        self.mouse_active = False
 
     def update(self) -> None:
         keys = self.source()
@@ -65,6 +70,14 @@ class InputState:
         self.released = set(self.held)
         self.pressed = set()
         self.held = set()
+
+    def set_aim(self, world_pos : Vector2 | None) -> None:
+        self.aim_world = Vector2(world_pos) if world_pos is not None else None
+        self.mouse_active = world_pos is not None
+
+    def clear_aim(self) -> None:
+        self.aim_world = None
+        self.mouse_active = False
 
     def is_held(self, action : Action) -> bool:
         return action in self.held

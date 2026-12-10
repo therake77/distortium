@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, override
 
 import pygame
-from pygame import Rect
+from pygame import Rect, Vector2
 from pygame.event import Event
 
 from distortium.camera.behaviors import CameraBounds
@@ -65,7 +65,11 @@ class GameplayScene(Scene):
     @override
     def update(self, dt : float) -> None:
         if self.input_enabled:
-            self.flow.input.update()            # pressed/released se calculan respecto al paso anterior
+            self.flow.input.update()
+            if pygame.mouse.get_focused() and (
+                pygame.mouse.get_rel() != (0, 0) or any(pygame.mouse.get_pressed())
+            ):
+                self.flow.input.set_aim(Vector2(pygame.mouse.get_pos()) + self.camera.offset)
         else:
             self.flow.input.clear()
         world = self.level.world

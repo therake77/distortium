@@ -53,6 +53,11 @@ class Player(Entity):
         MovementState.HURT: MovementState.FALL,
         MovementState.ATTACK_UP: MovementState.ATTACK,
         MovementState.ATTACK_DOWN: MovementState.ATTACK,
+        MovementState.COMBO_1: MovementState.ATTACK,
+        MovementState.COMBO_2: MovementState.ATTACK,
+        MovementState.COMBO_3: MovementState.ATTACK,
+        MovementState.COMBO_4: MovementState.ATTACK,
+        MovementState.CARGA_ONDA: MovementState.ATTACK,
     }
     BLINK_ALPHA : int = 70          # opacidad en la mitad "apagada" del parpadeo
 
@@ -105,6 +110,18 @@ class Player(Entity):
     def weapon(self) -> TuningFork:
         return self.controller.weapon
 
+    @property
+    def resonance_step(self) -> int:
+        return self.controller.resonance_step
+
+    @property
+    def tuned(self) -> bool:
+        return self.controller.tuned
+
+    @property
+    def wave_charge_fraction(self) -> float:
+        return self.controller.wave_charge_fraction
+
     @override
     def update(self, dt : float, world : World) -> None:
         super().update(dt, world)
@@ -142,16 +159,16 @@ class Player(Entity):
             self.mist_yield.start()
 
     def _update_weapon_visibility(self) -> None:
-        '''Muestra el arma en mano durante ataque o parry, a la espalda en reposo, y brillo solo si está afinada.'''
+        '''Muestra el arma en mano durante ataque, carga o parry, a la espalda en reposo, y brillo solo si está afinada.'''
         if self.visual is None:
             return
-        in_hand = self.weapon.busy or self.parry.busy
+        in_hand = self.weapon.busy or self.parry.busy or self.controller.charging_wave
         if self.weapon_part is not None:
             self.visual.set_part_hidden(self.weapon_part, in_hand)
         if self.weapon_hand_part is not None:
             self.visual.set_part_hidden(self.weapon_hand_part, not in_hand)
         if self.weapon_glow_part is not None:
-            tuned = bool(getattr(self.weapon, "tuned", False))
+            tuned = bool(getattr(self.weapon, "tuned", False)) or self.controller.tuned
             self.visual.set_part_hidden(self.weapon_glow_part, not (in_hand and tuned))
 
     def _update_blink(self, dt : float) -> None:

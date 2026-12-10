@@ -52,6 +52,7 @@ class Config:
     PARRY_RECOVERY_SUCCESS = 0.08        # s de recuperación tras rebatir: casi inmediata, para contraatacar
     PARRY_FRONTAL_ONLY = True            # solo se rebaten ataques que vienen del lado al que mira
     PARRY_LOCKS_ON_GROUND = True         # en el suelo, mientras dura el parry no se mueve ni salta
+    PARRY_BUFFER_TIME = 0.15
 
     # Vida y daño del jugador
     PLAYER_MAX_HEALTH = 5                # golpes que aguanta
@@ -60,6 +61,8 @@ class Config:
 
     # Diapasón (arma del jugador): estocada horizontal básica
     WEAPON_DAMAGE = 1
+    COMBO_RESET_TIME = 0.35
+    COMBO_DAMAGES = (1, 1, 1, 2)
     WEAPON_KNOCKBACK = 0.0               # empuje a lo golpeado (los jefes lo ignoran)
     WEAPON_MOVE_FACTOR = 0.35            # en el suelo, la velocidad se multiplica por esto mientras ataca
     WEAPON_THRUST_REACH = 58.0           # px que la punta pasa del borde delantero de la hitbox (alcance de lanza)
@@ -78,12 +81,26 @@ class Config:
     PARRY_BONUS_DAMAGE = 1               # daño extra de la estocada que sigue a un parry exitoso
 
     # Resonancia y retroalimentación de los golpes
-    RESONANCE_HITS = 3                   # al golpe número N de una cadena sale la onda
+    RESONANCE_HITS = 4
+    RESONANCE_TUNED_DURATION = 4.0
     RESONANCE_WINDOW = 1.5               # s máximos entre golpes para que la cadena siga
     RESONANCE_RADIUS = 80.0              # px alrededor del profesor que alcanza la onda
     RESONANCE_DAMAGE = 1
     HIT_STOP = 0.05                      # s que se congela el mundo al acertar
     HIT_SHAKE = 0.12                     # temblor de cámara al acertar (trauma 0..1)
+
+    WAVE_CANCEL_TIME = 0.3
+    WAVE_FULL_TIME = 0.9
+    WAVE_SHORT_DAMAGE = 1
+    WAVE_SHORT_RANGE = 240.0
+    WAVE_FULL_DAMAGE = 2
+    WAVE_FULL_RANGE = 460.0
+    WAVE_TUNED_DAMAGE = 3
+    WAVE_TUNED_RANGE = 560.0
+    WAVE_TUNED_STUN = 0.5
+    WAVE_CONE_HALF_ANGLE = 30.0
+    WAVE_CHARGE_MOVE_FACTOR = 0.40
+    WAVE_SPEED = 520.0
 
     # Sonido (generado por código, ver audio/tone_synth.py)
     AUDIO_ENABLED = True

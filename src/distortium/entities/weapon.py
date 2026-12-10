@@ -92,8 +92,64 @@ class WeaponMove:
         )
 
     @classmethod
+    def combo_1(cls) -> WeaponMove:
+        '''Barrido horizontal inicial del combo.'''
+        return cls(
+            name="combo_1", direction=(1, 0),
+            windup=0.05, active=0.10, recovery=0.17,
+            reach=Config.WEAPON_THRUST_REACH, width=Config.WEAPON_THRUST_WIDTH,
+            line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[0],
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
+            state=MovementState.COMBO_1,
+        )
+
+    @classmethod
+    def combo_2(cls) -> WeaponMove:
+        '''Contrabarrido del segundo golpe del combo.'''
+        return cls(
+            name="combo_2", direction=(1, 0),
+            windup=0.05, active=0.10, recovery=0.17,
+            reach=Config.WEAPON_THRUST_REACH, width=Config.WEAPON_THRUST_WIDTH,
+            line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[1],
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
+            state=MovementState.COMBO_2,
+        )
+
+    @classmethod
+    def combo_3(cls) -> WeaponMove:
+        '''Golpe abajo del tercer paso del combo.'''
+        return cls(
+            name="combo_3", direction=(1, 0),
+            windup=0.06, active=0.10, recovery=0.20,
+            reach=Config.WEAPON_THRUST_REACH, width=Config.WEAPON_THRUST_WIDTH,
+            line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[2],
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
+            state=MovementState.COMBO_3,
+        )
+
+    @classmethod
+    def combo_4(cls) -> WeaponMove:
+        '''Estocada final del cuarto golpe del combo.'''
+        return cls(
+            name="combo_4", direction=(1, 0),
+            windup=0.07, active=0.12, recovery=0.21,
+            reach=Config.WEAPON_THRUST_REACH + 10.0, width=Config.WEAPON_THRUST_WIDTH,
+            line=Config.WEAPON_THRUST_LINE, damage=Config.COMBO_DAMAGES[3],
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=Config.WEAPON_MOVE_FACTOR,
+            state=MovementState.COMBO_4,
+        )
+
+    @classmethod
     def defaults(cls) -> list[WeaponMove]:
-        return [cls.thrust(), cls.thrust_up(), cls.thrust_down()]
+        return [
+            cls.thrust(),
+            cls.thrust_up(),
+            cls.thrust_down(),
+            cls.combo_1(),
+            cls.combo_2(),
+            cls.combo_3(),
+            cls.combo_4(),
+        ]
 
 
 @dataclass(frozen=True)
@@ -131,6 +187,7 @@ class TuningFork:
     strike : Strike
     impact_color : Color
     bonus : int                     # daño extra del próximo golpe que acierte
+    tuned : bool
     listeners : list[Callable[[WeaponHit], None]]
     trail : StabTrail | None        # la estela del golpe en curso (desde que entra en ACTIVE)
     _owner : Entity | None
@@ -143,6 +200,7 @@ class TuningFork:
         self.strike = Strike(Team.PLAYER, self._attack)
         self.impact_color = impact_color
         self.bonus = 0
+        self.tuned = False
         self.listeners = []
         self.trail = None
         self._owner = None
