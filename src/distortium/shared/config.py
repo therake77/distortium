@@ -8,6 +8,7 @@ class Config:
     W_WIDTH = 1280
     FPS = 60
     START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("pasillo" | "piso1" | "jefe1")
+    START_IN_MENU = False
     LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último se vuelve al primero
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
@@ -88,6 +89,8 @@ class Config:
     AUDIO_ENABLED = True
     TONE_BASE = 440.0                    # La: la nota del primer golpe
     TONE_VOLUME = 0.25
+    WORLD_DETUNE_CENTS = -50.0
+    TEXT_CACHE_LIMIT = 256
 
     # Controles: cada acción acepta varias teclas y botones del mouse. Dos esquemas a la vez:
     #   mouse + teclado: A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry

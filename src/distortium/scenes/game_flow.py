@@ -1,13 +1,20 @@
+from collections.abc import Callable
+
 from pygame import Vector2
 
 from distortium.input.input_state import InputState
 from distortium.scenes.death_policy import DeathPolicy
+from distortium.scenes.ending_scene import EndingScene
 from distortium.scenes.fade_transition import FadeTransition
+from distortium.scenes.game_over_scene import GameOverScene
 from distortium.scenes.game_session import GameSession
 from distortium.scenes.gameplay_scene import GameplayScene
+from distortium.scenes.pause_scene import PauseScene
 from distortium.scenes.progression import Progression
 from distortium.scenes.scene import Scene
 from distortium.scenes.scene_manager import SceneManager
+from distortium.scenes.title_scene import TitleScene
+from distortium.scenes.vignette_scene import VignetteScene
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 
@@ -32,6 +39,8 @@ class GameFlow:
     session : GameSession
     progression : Progression
     death_policy : DeathPolicy
+    quit_requested : bool
+    _on_quit : Callable[[], None] | None
 
     def __init__(
             self,
@@ -41,7 +50,8 @@ class GameFlow:
             viewport : Vector2,
             session : GameSession,
             progression : Progression,
-            death_policy : DeathPolicy
+            death_policy : DeathPolicy,
+            on_quit : Callable[[], None] | None = None
         ) -> None:
         self.scenes = scenes
         self.assets = assets
@@ -50,15 +60,71 @@ class GameFlow:
         self.session = session
         self.progression = progression
         self.death_policy = death_policy
+        self.quit_requested = False
+        self._on_quit = on_quit
 
     def start(self, level : str) -> None:
         '''Arranca la partida en ``level`` (sin transición: se llama antes del bucle).'''
+        self.quit_requested = False
         self.session.start_level(level)
         self.scenes.change(self._gameplay)
+
+    def start_title(self) -> None:
+        '''Arranca en la pantalla de título (sin transición: para inicio directo al menú).'''
+        self.quit_requested = False
+        self.scenes.change(self._title)
+
+    def start_intro(self) -> None:
+        '''Inicia las viñetas de introducción con fundido.'''
+        self.scenes.change(self._intro, FadeTransition())
+
+    def start_from_intro(self) -> None:
+        '''Entra al primer piso de la progresión al terminar la introducción.'''
+        first = self.progression.first
+        self.scenes.change(lambda: self._enter(first), FadeTransition())
+
+    def pause(self) -> None:
+        '''Apila la pausa sobre la escena activa sin destruirla.'''
+        if self.scenes.transitioning or isinstance(self.scenes.current, PauseScene):
+            return
+        self.input.clear()
+        self.scenes.push(PauseScene(self))
+
+    def resume(self) -> None:
+        '''Cierra la pausa activa y devuelve el control a la escena inferior.'''
+        if isinstance(self.scenes.current, PauseScene):
+            self.scenes.pop()
+            self.input.clear()
+
+    def restart_level(self) -> None:
+        '''Reinicia el nivel actual desde el checkpoint de sesión.'''
+        self.scenes.change(self._gameplay, FadeTransition())
 
     def retry_level(self) -> None:
         '''Reconstruye el nivel actual entero, con el jugador en el checkpoint de la sesión.'''
         self.scenes.change(self._gameplay, FadeTransition(Config.DEATH_FADE_COLOR))
+
+    def open_game_over(self) -> None:
+        '''Muestra la pantalla de derrota en niebla.'''
+        self.scenes.change(self._game_over, FadeTransition(Config.DEATH_FADE_COLOR))
+
+    def start_ending(self) -> None:
+        '''Abre el cielo de estrellas del final.'''
+        self.scenes.change(self._ending, FadeTransition())
+
+    def start_ending_vignettes(self) -> None:
+        '''Muestra las viñetas finales tras el cielo de estrellas.'''
+        self.scenes.change(self._ending_vignettes, FadeTransition())
+
+    def return_to_title(self) -> None:
+        '''Vuelve al menú principal con fundido.'''
+        self.scenes.change(self._title, FadeTransition())
+
+    def quit_game(self) -> None:
+        '''Solicita cerrar la aplicación de forma limpia.'''
+        self.quit_requested = True
+        if self._on_quit is not None:
+            self._on_quit()
 
     def complete_level(self) -> None:
         '''Pasa al nivel siguiente de ``Progression`` con un fundido a negro.'''
@@ -80,3 +146,18 @@ class GameFlow:
 
     def _gameplay(self) -> Scene:
         return GameplayScene(self)
+
+    def _title(self) -> Scene:
+        return TitleScene(self)
+
+    def _intro(self) -> Scene:
+        return VignetteScene.intro(self)
+
+    def _game_over(self) -> Scene:
+        return GameOverScene(self)
+
+    def _ending(self) -> Scene:
+        return EndingScene(self)
+
+    def _ending_vignettes(self) -> Scene:
+        return VignetteScene.ending(self)

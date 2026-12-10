@@ -18,8 +18,8 @@ from distortium.levels.boss_encounter import BossEncounter
 from distortium.levels.level_events import LevelEvents
 from distortium.render.renderer import Color
 from distortium.shared.asset_manager import AssetManager
+from distortium.ui.hud import Hud
 from distortium.ui.hud_sprites import HudSprites
-from distortium.ui.provisional_hud import ProvisionalHud
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.sliding_layer import SlidingLayer
@@ -116,7 +116,24 @@ class TigerArena:
             self.pillars, self.marks, random.Random(self.seed),
         )
         assert player.health is not None
-        world.hud.layers.append(ProvisionalHud(player.health, self.hud_sprites, self.fight, TigerTuning.PHASE_TWO_AT))
+        attached = False
+        for layer in world.hud.layers:
+            if isinstance(layer, Hud):
+                layer.boss = self.fight
+                layer.threshold = TigerTuning.PHASE_TWO_AT
+                layer.resonance = player.controller.resonance
+                attached = True
+                break
+        if not attached:
+            world.hud.layers.append(
+                Hud(
+                    player.health,
+                    self.hud_sprites,
+                    self.fight,
+                    TigerTuning.PHASE_TWO_AT,
+                    resonance=player.controller.resonance,
+                )
+            )
         if self.gloom is not None:
             self.gloom.show(instant)
         if self.ceiling is not None:

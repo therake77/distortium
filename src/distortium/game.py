@@ -2,6 +2,7 @@ import pygame
 from pygame import Vector2
 from pygame.time import Clock
 
+from distortium.audio.sound_bank import SoundBank
 from distortium.input.input_state import InputState
 from distortium.render.renderer import Renderer
 from distortium.render.renderer_factory import RendererFactory
@@ -22,7 +23,7 @@ class Game:
     ``Config.START_LEVEL``.
     '''
 
-    CAPTION : str = "Distortium | A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry | Teclado: flechas, Z saltar, X atacar, C parry | Abajo + saltar: bajar de plataforma | Esc: salir"
+    CAPTION : str = "Distortium | A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry | Teclado: flechas, Z saltar, X atacar, C parry | Abajo + saltar: bajar de plataforma | Esc: pausa"
     CLEAR_COLOR : tuple[int, int, int] = (12, 10, 14)
 
     running : bool
@@ -46,10 +47,18 @@ class Game:
         self.scenes = SceneManager()
         self.flow = GameFlow(
             self.scenes, self.assets, self.input, Vector2(Config.W_WIDTH, Config.W_HEIGHT),
-            GameSession(Config.START_LEVEL), Progression(Config.LEVEL_ORDER), RetryLevel()
+            GameSession(Config.START_LEVEL), Progression(Config.LEVEL_ORDER), RetryLevel(),
+            on_quit=self._stop,
         )
-        self.flow.start(Config.START_LEVEL)
+        SoundBank.shared().preload()
+        if Config.START_IN_MENU:
+            self.flow.start_title()
+        else:
+            self.flow.start(Config.START_LEVEL)
         self.scenes.take_loaded()
+
+    def _stop(self) -> None:
+        self.running = False
 
     def run(self) -> None:
         self.running = True
@@ -70,10 +79,10 @@ class Game:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                self.running = False
             else:
                 self.scenes.handle_event(event)
+                if self.flow.quit_requested:
+                    self.running = False
 
     def update(self, frame_time : float) -> int:
         '''Avanza la simulación en pasos fijos de ``Config.FIXED_DT`` y devuelve cuántos dio.
