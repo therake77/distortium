@@ -5,14 +5,12 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, override
 
 from pygame import Vector2
-from pygame.mixer import Sound
 
 from distortium.entities.base import Entity
 from distortium.entities.effects import FlareEffect, RingEffect
 from distortium.entities.parry import Parry, ParryEvent
 from distortium.render.blend_mode import BlendMode
 from distortium.render.renderer import Color, Renderer
-from distortium.shared.config import Config
 
 if TYPE_CHECKING:
     from distortium.vfx.vfx_library import VfxLibrary
@@ -77,11 +75,12 @@ class ParryFeedback:
     '''Lo que se ve al rebatir con el diapasón cruzado (``Parry`` no sabe de esto: se engancha a sus eventos).
 
     - ``STARTED``: un brillo tenue recorre el asta al levantar la guardia.
-    - ``SUCCEEDED``: suena ``sound`` (``Config.PARRY_SOUND``) en el acto; el asta se ilumina entera, como
-      un diapasón golpeado; en las púas estalla un destello en estrella con anillos blancos y del color
+    - ``SUCCEEDED``: el asta se ilumina entera, como un diapasón golpeado; en las púas estalla un destello en estrella con anillos blancos y del color
       de acento del piso; el mundo se congela un instante (``FREEZE``, el peso del impacto), pasa a
       cámara lenta (``SLOW``) y la cámara tiembla. Así rebatir se siente distinto de acertar un golpe.
     - ``WHIFFED``: un anillo gris y opaco en las púas (el mismo "sonido falso" de un golpe que no daña).
+
+    El sonido no es asunto de esta clase: lo toca ``CombatAudio``, que escucha el mismo evento.
 
     Los eventos llegan cuando ocurren (a veces durante el ``update`` de un enemigo) y se resuelven en el
     siguiente ``update``, que trae el mundo donde sumar los efectos.
@@ -101,7 +100,6 @@ class ParryFeedback:
     spear : SpearLocator
     fallback : Callable[[], Vector2]            # dónde poner los destellos si no se sabe dónde está el diapasón
     accent : Color
-    sound : Sound | None                        # el golpe del parry (``None``: en silencio)
     pending : list[ParryEvent]
 
     def __init__(
@@ -109,21 +107,15 @@ class ParryFeedback:
             parry : Parry,
             spear : SpearLocator,
             fallback : Callable[[], Vector2],
-            accent : Color,
-            sound : Sound | None = None
+            accent : Color
         ) -> None:
         self.spear = spear
         self.fallback = fallback
         self.accent = accent
-        self.sound = sound
-        if sound is not None:
-            sound.set_volume(Config.PARRY_SOUND_VOLUME)
         self.pending = []
         parry.subscribe(self._on_event)
 
     def _on_event(self, event : ParryEvent) -> None:
-        if event == ParryEvent.SUCCEEDED and self.sound is not None:
-            self.sound.play()           # el sonido no espera al siguiente update: suena con el impacto
         self.pending.append(event)
 
     def reset(self) -> None:

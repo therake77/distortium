@@ -12,7 +12,7 @@ from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
-from distortium.shared.config import Config
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
@@ -91,11 +91,11 @@ class BossOneArenaLevel:
         layers.append(self._ground_strip(assets, floor_y))
         self.world = World(Background(self._background(assets, floor_y)), Ground(layers),
                            foreground=Background(self._foreground(assets)), vfx=self.vfx)
+        self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 1))   # copos y niebla del piso 1
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else self.arena.player_spawn
-        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state,
-                             parry_sound=assets.load_sound(Config.PARRY_SOUND))
+        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
         self.events.watch_player(self.player)
 

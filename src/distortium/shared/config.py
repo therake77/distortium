@@ -35,6 +35,7 @@ class Config:
     UI_BUTTON = (34, 30, 38)
     UI_BUTTON_FOCUS = (64, 54, 44)
     UI_PAUSE_VEIL = (8, 6, 10, 170)      # velo sobre el juego congelado en la pausa
+    TEXT_CACHE_LIMIT = 256               # imágenes de texto guardadas a la vez (TextCache descarta la menos usada)
     RECORDS_PATH : Path | None = None    # registros del desafío (JSON); None: %APPDATA%/distortium/records.json
     RECORDS_RECENT = 10                  # partidas que se guardan por desafío
 
@@ -153,10 +154,20 @@ class Config:
     HIT_STOP = 0.05                      # s que se congela el mundo al acertar
     HIT_SHAKE = 0.12                     # temblor de cámara al acertar (trauma 0..1)
 
-    # Sonido (generado por código, ver audio/tone_synth.py)
+    # Sonido. Las notas de la resonancia se generan por código (audio/tone_synth.py); los efectos son
+    # archivos de assets/sounds/ (audio/sound_library.py, uno por SoundCue)
     AUDIO_ENABLED = True
     TONE_BASE = 440.0                    # La: la nota del primer golpe
     TONE_VOLUME = 0.25
+    SFX_VOLUME = 1.0                     # volumen de los efectos (los WAV ya vienen nivelados entre sí)
+
+    # Música de fondo (audio/music_player.py): un tema en bucle de 0:00 a MUSIC_LOOP_END, con un fundido
+    # al volver al principio; la pausa y las viñetas la bajan (ducking)
+    MUSIC_TRACK = "soundtrack/The_Unwinding_Staircase.mp3"
+    MUSIC_LOOP_END = 159.0               # s: dónde vuelve al principio (antes del final del archivo)
+    MUSIC_LOOP_FADE = 1.0                # s de fundido de salida antes de volver al principio
+    MUSIC_VOLUME = 0.45
+    MUSIC_DUCK_FACTOR = 0.35             # fracción del volumen mientras está bajada
 
     # Controles: cada acción acepta varias teclas y botones del mouse. Dos esquemas a la vez:
     #   mouse + teclado: A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry, Shift izq. dash

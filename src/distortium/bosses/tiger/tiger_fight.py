@@ -7,6 +7,7 @@ from pygame import Vector2
 
 from distortium.animation.skeleton import Skeleton
 from distortium.bosses.boss_fight import BossFight
+from distortium.bosses.boss_info import BossInfo
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.bosses.tiger.floor_mark import FloorMark
 from distortium.bosses.tiger.pillar import Pillar
@@ -42,6 +43,8 @@ class TigerFight(BossFight):
     encerrar al jugador (ver ``TigerArenaBuilder``). La muerte del jugador no es asunto de la pelea:
     el jugador cede a la niebla y la escena reconstruye el nivel (``DeathPolicy``).
     '''
+
+    INFO : BossInfo = BossInfo("El Tigre y los Tres que Susurran", "三人成虎", "Tres personas hacen un tigre")
 
     world : World
     player : Player
@@ -90,6 +93,11 @@ class TigerFight(BossFight):
         self.machine = StateMachine(self, TigerPhase())
 
     # ------------------------------------------------------------------ consultas (HUD, pruebas)
+
+    @property
+    @override
+    def info(self) -> BossInfo:
+        return self.INFO
 
     @property
     @override

@@ -1,5 +1,6 @@
 from abc import abstractmethod
 
+from distortium.bosses.boss_info import BossInfo
 from distortium.world.base import WorldSystem
 
 
@@ -15,7 +16,15 @@ class BossFight(WorldSystem):
     en curso: el registrador mide cuánto dura cada una), ``boss_fraction`` (la vida que le queda al
     jefe, 0..1) y ``finished`` (el jefe llegó a 0, aunque todavía se esté deshaciendo: ahí se para el
     reloj). Cada jefe los sobrescribe; por defecto, una sola fase y ``finished`` igual a ``cleared``.
+
+    ``info``: quién es el jefe (``BossInfo``: nombre, proverbio y traducción), para el HUD, el cartel de
+    victoria y los desafíos.
     '''
+
+    @property
+    @abstractmethod
+    def info(self) -> BossInfo:
+        '''Nombre, proverbio y traducción del jefe.'''
 
     @property
     @abstractmethod

@@ -4,6 +4,8 @@ from collections.abc import Callable
 
 from pygame import Rect, Vector2
 
+from distortium.audio.sound_cue import SoundCue
+from distortium.audio.sound_library import SoundLibrary
 from distortium.input.action import Action
 from distortium.input.input_state import InputState
 from distortium.render.renderer import Renderer
@@ -23,18 +25,27 @@ class Menu:
 
     Al elegir algo traba la entrada (``InputState.latch``): la tecla o el clic que confirmó no se
     cuela en la escena siguiente como un salto o un ataque.
+
+    Suena (``sounds``): ``UI_MOVE`` cuando el foco cambia de botón o se vuelve atrás, ``UI_ACCEPT`` al elegir.
     '''
 
     buttons : list[Button]
     focus : int
     on_back : Callable[[], None] | None
+    sounds : SoundLibrary
     _pointer : Vector2 | None       # dónde estaba el cursor el paso anterior (para ver si se movió)
 
-    def __init__(self, buttons : list[Button], on_back : Callable[[], None] | None = None) -> None:
+    def __init__(
+            self,
+            buttons : list[Button],
+            on_back : Callable[[], None] | None = None,
+            sounds : SoundLibrary | None = None
+        ) -> None:
         if not buttons:
             raise ValueError("[Menu]: hace falta al menos un botón")
         self.buttons = list(buttons)
         self.on_back = on_back
+        self.sounds = sounds if sounds is not None else SoundLibrary.shared()
         self.focus = 0
         self._pointer = None
         if not self.buttons[0].enabled:
@@ -62,11 +73,14 @@ class Menu:
         return self.buttons[self.focus]
 
     def update(self, input_state : InputState) -> None:
+        previous = self.focus
         if input_state.was_pressed(Action.UP):
             self._move(-1)
         elif input_state.was_pressed(Action.DOWN):
             self._move(1)
         self._hover(input_state.pointer)
+        if self.focus != previous:
+            self.sounds.play(SoundCue.UI_MOVE)
         if input_state.was_pressed(Action.CONFIRM):
             if input_state.held_by_mouse(Action.CONFIRM):
                 target = self._under(input_state.pointer)
@@ -74,10 +88,12 @@ class Menu:
                 target = self.focused
             if target is not None and target.enabled:
                 input_state.latch()
+                self.sounds.play(SoundCue.UI_ACCEPT)
                 target.on_press()
                 return
         if input_state.was_pressed(Action.BACK) and self.on_back is not None:
             input_state.latch()
+            self.sounds.play(SoundCue.UI_MOVE)
             self.on_back()
 
     def draw(self, renderer : Renderer, text : TextCache) -> None:
