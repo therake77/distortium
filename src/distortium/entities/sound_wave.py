@@ -14,6 +14,7 @@ from distortium.entities.combat import Strike, Team
 from distortium.entities.effects import RingEffect
 from distortium.render.renderer import Color, Renderer
 from distortium.shared.config import Config
+from distortium.vfx.particles.particle_tuning import ParticleTuning
 
 if TYPE_CHECKING:
     from distortium.vfx.vfx_library import VfxLibrary
@@ -138,6 +139,8 @@ class SoundWave(Entity):
                 continue
             for ring in RingEffect.impact(world.vfx, Vector2(target.center), self.color):
                 world.add(ring)
+            if self.tier is WaveTier.TUNED:
+                world.particles.burst(ParticleTuning.WAVE, Vector2(target.center), self.color[:3])
             world.freeze(Config.HIT_STOP)
             world.shake(Config.HIT_SHAKE)
             if self.stun_duration > 0.0:

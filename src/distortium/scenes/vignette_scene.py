@@ -2,19 +2,35 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, ClassVar, override
 
 import pygame
-from pygame import Rect, Vector2
+from pygame import Rect, Surface, Vector2
 from pygame.event import Event
 
+from distortium.animation.pose_library import PoseLibrary
+from distortium.animation.rig import RigSpec
+from distortium.animation.skeleton import Skeleton
 from distortium.audio.sound_bank import SoundBank, SoundCue
+from distortium.levels.professor_rig import ProfessorRig
+from distortium.render.blend_mode import BlendMode
 from distortium.render.renderer import Color, Renderer
 from distortium.scenes.scene import Scene
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
+from distortium.vfx.particles.particle_tuning import AmbientSpec, ParticleTuning
+from distortium.vfx.vfx_library import VfxLibrary
 
 if TYPE_CHECKING:
     from distortium.scenes.game_flow import GameFlow
+
+
+@dataclass(frozen=True)
+class VignetteProfessor:
+    pose: str
+    position: tuple[float, float]
+    height: float
+    flip: bool = False
 
 
 @dataclass(frozen=True)
@@ -22,22 +38,46 @@ class VignetteFrame:
     kind: str
     title: str
     line: str
+    image: str | None = None
+    professor: VignetteProfessor | None = None
 
 
 class VignetteScene(Scene):
     '''Viñetas en silueta con una línea de texto por cuadro, avanzar y opción de saltar.'''
 
     INTRO_VIGNETTES: tuple[VignetteFrame, ...] = (
-        VignetteFrame("office_night", "La oficina, de noche", "23:40. Otra vez el último en irse."),
-        VignetteFrame("monitor", "La pantalla", "Ganó el proyecto de siempre, con los contactos de siempre."),
-        VignetteFrame("door", "La puerta", "Necesito caminar."),
-        VignetteFrame("hallway", "El pasillo", "Los mismos rumores. Las mismas cifras. Cada uno encerrado en lo suyo."),
-        VignetteFrame("mist", "La niebla", "¿Para qué sigo haciendo esto?"),
-        VignetteFrame("other_side", "El otro lado", "Un diapasón. La, 440 hercios."),
+        VignetteFrame(
+            "office_night", "La oficina, de noche", "23:40. Otra vez el último en irse.",
+            image="vignettes/intro_01_oficina.png",
+        ),
+        VignetteFrame(
+            "monitor", "La pantalla", "Ganó el proyecto de siempre, con los contactos de siempre.",
+            image="vignettes/intro_02_pantalla.png",
+        ),
+        VignetteFrame(
+            "door", "La puerta", "Necesito caminar.",
+            image="vignettes/intro_03_puerta.png",
+            professor=VignetteProfessor("idle", (0.36, 0.9), 150.0),
+        ),
+        VignetteFrame(
+            "hallway", "El pasillo", "Los mismos rumores. Las mismas cifras. Cada uno encerrado en lo suyo.",
+            image="vignettes/intro_04_pasillo.png",
+            professor=VignetteProfessor("correr_a", (0.5, 0.9), 150.0),
+        ),
+        VignetteFrame(
+            "mist", "La niebla", "¿Para qué sigo haciendo esto?",
+            image="vignettes/intro_05_niebla.png",
+            professor=VignetteProfessor("idle", (0.5, 0.9), 150.0),
+        ),
+        VignetteFrame(
+            "other_side", "El otro lado", "Un diapasón. La, 440 hercios.",
+            image="vignettes/intro_06_otro_lado.png",
+            professor=VignetteProfessor("idle", (0.4, 0.9), 150.0),
+        ),
     )
     ENDING_VIGNETTES: tuple[VignetteFrame, ...] = (
-        VignetteFrame("office_wake", "La oficina", "23:41."),
-        VignetteFrame("desk_fork", "El escritorio", ""),
+        VignetteFrame("office_wake", "La oficina", "23:41.", image="vignettes/final_01_oficina.png"),
+        VignetteFrame("desk_fork", "El escritorio", "", image="vignettes/final_02_escritorio.png"),
     )
 
     BG_DARK: Color = (8, 8, 12)
@@ -59,6 +99,15 @@ class VignetteScene(Scene):
     skip_rect: Rect
     _elapsed: float
     _completed: bool
+    _images: dict[str, Surface | None]
+    _skeleton: Skeleton | None
+    _poses: PoseLibrary | None
+    _vfx: VfxLibrary | None
+    _particles: AmbientParticleLayer | None
+    PARTICLES: ClassVar[dict[str, AmbientSpec]] = {
+        "mist": ParticleTuning.VIGNETTE_MIST,
+        "other_side": ParticleTuning.VIGNETTE_FORK,
+    }
 
     def __init__(
             self,
@@ -75,6 +124,11 @@ class VignetteScene(Scene):
         self.index = 0
         self._elapsed = 0.0
         self._completed = False
+        self._images = {}
+        self._skeleton = None
+        self._poses = None
+        self._vfx = None
+        self._particles = None
         self.skip_rect = self._build_skip_rect()
 
     @classmethod
@@ -110,6 +164,8 @@ class VignetteScene(Scene):
     @override
     def update(self, dt: float) -> None:
         self._elapsed += dt
+        if self._particles is not None:
+            self._particles.update(dt)
 
     def advance(self) -> None:
         if self._completed:
@@ -118,6 +174,7 @@ class VignetteScene(Scene):
         if self.index + 1 < len(self.frames):
             self.index += 1
             self._elapsed = 0.0
+            self._particles = None
             return
         self._finish()
 
@@ -136,11 +193,18 @@ class VignetteScene(Scene):
 
         frame_rect = Rect(80, 56, max(200, width - 160), max(180, height - 210))
         renderer.fill_rect(frame_rect, (16, 15, 22))
-        self._draw_silhouette_scene(renderer, frame_rect, self.frames[self.index].kind)
+        frame = self.frames[self.index]
+        image = self._frame_image(frame, frame_rect)
+        if image is not None:
+            renderer.draw(image, Vector2(frame_rect.topleft))
+        else:
+            self._draw_silhouette_scene(renderer, frame_rect, frame.kind)
+        if frame.professor is not None:
+            self._draw_professor(renderer, frame_rect, frame.professor)
+        self._draw_particles(renderer, frame_rect, frame.kind)
 
         fade = min(1.0, self._elapsed / self.FADE_IN_TIME)
         text_alpha = max(0, min(255, round(255 * fade)))
-        frame = self.frames[self.index]
         if frame.line:
             renderer.draw_text(
                 frame.line,
@@ -169,6 +233,55 @@ class VignetteScene(Scene):
             color=self.BONE,
             align="center",
         )
+
+    def _frame_image(self, frame: VignetteFrame, box: Rect) -> Surface | None:
+        if frame.image is None:
+            return None
+        if frame.image not in self._images:
+            self._images[frame.image] = self._load_image(frame.image, box)
+        return self._images[frame.image]
+
+    def _load_image(self, name: str, box: Rect) -> Surface | None:
+        assets = self.flow.assets
+        if not (assets.root / name).is_file():
+            return None
+        try:
+            image = assets.load_image(name)
+        except pygame.error:
+            return None
+        if image.get_size() != box.size:
+            image = pygame.transform.smoothscale(image, box.size)
+        return image
+
+    def _draw_professor(self, renderer: Renderer, box: Rect, professor: VignetteProfessor) -> None:
+        if self._skeleton is None or self._poses is None:
+            self._skeleton = Skeleton.load(self._silhouette_rig(), self.flow.assets, professor.height)
+            self._poses = PoseLibrary(ProfessorRig.pack())
+        ground = Vector2(
+            box.x + professor.position[0] * box.width,
+            box.y + professor.position[1] * box.height,
+        )
+        self._skeleton.draw(renderer, ground, self._poses.pose(professor.pose), flip_x=professor.flip)
+
+    def _draw_particles(self, renderer: Renderer, box: Rect, kind: str) -> None:
+        spec = self.PARTICLES.get(kind)
+        if spec is None:
+            return
+        if self._particles is None:
+            if self._vfx is None:
+                self._vfx = VfxLibrary(self.flow.assets)
+            bounds = box if kind == "mist" else Rect(box.centerx - 90, box.bottom - 190, 260, 170)
+            self._particles = AmbientParticleLayer(self._vfx, spec, bounds=bounds)
+        self._particles.draw(renderer, Vector2())
+
+    @staticmethod
+    def _silhouette_rig() -> RigSpec:
+        rig = ProfessorRig.spec()
+        bones = tuple(
+            replace(bone, tint=VignetteScene.SILHOUETTE) if bone.blend is BlendMode.NORMAL else bone
+            for bone in rig.bones
+        )
+        return RigSpec(rig.name, bones)
 
     def _finish(self) -> None:
         self._completed = True
@@ -235,8 +348,6 @@ class VignetteScene(Scene):
         door = Rect(box.centerx + 40, floor_y - 240, 110, 240)
         renderer.fill_rect(door, (*self.LIGHT_COLD, 85))
         renderer.fill_rect(Rect(door.x + 8, door.y + 8, door.width - 16, door.height - 8), (22, 24, 32))
-        renderer.fill_rect(Rect(box.centerx - 110, floor_y - 120, 34, 120), self.SILHOUETTE)
-        renderer.fill_rect(Rect(box.centerx - 95, floor_y - 96, 6, 34), self.BONE)
 
     def _draw_hallway(self, renderer: Renderer, box: Rect, floor_y: int) -> None:
         renderer.fill_rect(Rect(box.x, box.y, box.width, floor_y - box.y), self.WALL)
@@ -246,12 +357,9 @@ class VignetteScene(Scene):
             flicker = 190 if idx != 2 else 70 + int(60 * abs(math.sin(self._elapsed * 14)))
             renderer.fill_rect(Rect(x + 8, box.y + 36, 58, 8), (*self.LIGHT_COLD, flicker))
             renderer.fill_rect(Rect(x - 10, box.y + 44, 94, 90), (*self.LIGHT_COLD, 22))
-        renderer.fill_rect(Rect(box.centerx - 14, floor_y - 96, 28, 96), self.SILHOUETTE)
-        renderer.fill_rect(Rect(box.centerx - 3, floor_y - 76, 6, 30), self.BONE)
 
     def _draw_mist_scene(self, renderer: Renderer, box: Rect, floor_y: int) -> None:
         renderer.fill_rect(Rect(box.x, box.y, box.width, floor_y - box.y), self.MID)
-        renderer.fill_rect(Rect(box.centerx - 14, floor_y - 96, 28, 96), self.SILHOUETTE)
         mist_rise = int(min(180, 60 + self._elapsed * 45))
         renderer.fill_rect(Rect(box.x, floor_y - mist_rise, box.width, mist_rise + 52), (*self.MIST, 195))
 
@@ -263,7 +371,6 @@ class VignetteScene(Scene):
             x = box.x + 50 + idx * 96
             renderer.fill_rect(Rect(x, floor_y - h, w, h), (26 + idx * 10, 22 + idx * 10, 30 + idx * 10))
         renderer.fill_rect(Rect(box.x, floor_y - 60, box.width, 60), (*self.MIST, 95))
-        renderer.fill_rect(Rect(box.centerx - 80, floor_y - 96, 28, 96), self.SILHOUETTE)
         renderer.fill_rect(Rect(box.centerx + 10, floor_y - 12, 86, 5), self.MIST)
         renderer.fill_rect(Rect(box.centerx + 96, floor_y - 16, 24, 3), self.LIGHT_WARM)
         renderer.fill_rect(Rect(box.centerx + 96, floor_y - 8, 24, 3), self.LIGHT_WARM)

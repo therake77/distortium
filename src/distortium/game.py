@@ -2,6 +2,7 @@ import pygame
 from pygame import Vector2
 from pygame.time import Clock
 
+from distortium.audio.music_player import MusicPlayer
 from distortium.audio.sound_bank import SoundBank
 from distortium.input.input_state import InputState
 from distortium.render.renderer import Renderer
@@ -32,6 +33,7 @@ class Game:
     assets : AssetManager
     input : InputState          # lo actualiza la escena activa, una vez por paso fijo
     scenes : SceneManager
+    music : MusicPlayer
     flow : GameFlow
     accumulator : float         # tiempo real pendiente de simular (s)
 
@@ -39,18 +41,21 @@ class Game:
         self.running = False
         self.clock = Clock()
         self.accumulator = 0.0
+        pygame.mixer.pre_init(44100, -16, 2, 512)
         pygame.init()
         self.renderer = RendererFactory.create(Config.RENDER_BACKEND, Config.W_WIDTH, Config.W_HEIGHT, self.CAPTION)
         # El AssetManager convierte las imágenes con convert_alpha(): necesita la ventana ya creada
         self.assets = AssetManager(Config.ASSETS_DIR)
         self.input = InputState()
         self.scenes = SceneManager()
+        self.music = MusicPlayer.create(Config.ASSETS_DIR)
         self.flow = GameFlow(
             self.scenes, self.assets, self.input, Vector2(Config.W_WIDTH, Config.W_HEIGHT),
             GameSession(Config.START_LEVEL), Progression(Config.LEVEL_ORDER), GameOverPolicy(),
-            on_quit=self._stop,
+            on_quit=self._stop, music=self.music,
         )
         SoundBank.shared().preload()
+        self.music.start()
         if Config.START_IN_MENU:
             self.flow.start_title()
         else:
@@ -71,6 +76,7 @@ class Game:
                 self.draw()
         finally:
             # Antes de pygame.quit: liberar la GPU necesita la ventana (y su contexto) vivos
+            self.music.stop()
             self.renderer.close()
             pygame.quit()
 
@@ -95,6 +101,7 @@ class Game:
         Si en este frame se construyó una escena nueva (con la pantalla cubierta por un fundido),
         el tiempo que tardó la carga se descarta, como al arrancar.
         '''
+        self.music.update(frame_time)
         self.accumulator += min(frame_time, Config.MAX_FRAME_TIME)
         steps = 0
         while self.accumulator >= Config.FIXED_DT:

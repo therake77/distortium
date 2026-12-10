@@ -9,6 +9,7 @@ from distortium.entities.effects import MistEffect, RingEffect
 from distortium.entities.parry import Parry, ParryEvent
 from distortium.render.renderer import Color
 from distortium.shared.config import Config
+from distortium.vfx.particles.particle_tuning import ParticleTuning
 
 if TYPE_CHECKING:
     from distortium.entities.base import Entity
@@ -65,6 +66,7 @@ class ParryFeedback:
         self.world.add(RingEffect(self.world.vfx, point, 6, 46, 0.24, self.GOLD, width=3, frames=7))
         self.world.add(RingEffect(self.world.vfx, point, 3, 28, 0.16, self.FLASH, width=4, frames=5))
         self.world.add(MistEffect(self.world.vfx, point, 4, 24, 0.18, self.GOLD, frames=5))
+        self.world.particles.burst(ParticleTuning.PARRY, point)
         self.world.freeze(self.FREEZE_TIME)
         self.world.shake(self.SHAKE_AMOUNT)
 
