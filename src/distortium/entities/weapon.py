@@ -188,6 +188,7 @@ class TuningFork:
     impact_color : Color
     bonus : int                     # daño extra del próximo golpe que acierte
     tuned : bool
+    melee_boost : bool              # el próximo golpe cuerpo a cuerpo que acierte multiplica su daño (tras afinar)
     listeners : list[Callable[[WeaponHit], None]]
     trail : StabTrail | None        # la estela del golpe en curso (desde que entra en ACTIVE)
     _owner : Entity | None
@@ -201,6 +202,7 @@ class TuningFork:
         self.impact_color = impact_color
         self.bonus = 0
         self.tuned = False
+        self.melee_boost = False
         self.listeners = []
         self.trail = None
         self._owner = None
@@ -291,7 +293,7 @@ class TuningFork:
         return Attack(
             origin=owner.center if owner is not None else None,
             source=owner,
-            damage=move.damage + self.bonus,
+            damage=(move.damage + self.bonus) * (Config.TUNED_MELEE_MULTIPLIER if self.melee_boost else 1),
             knockback=Vector2(move.knockback, 0),
         )
 
@@ -301,6 +303,7 @@ class TuningFork:
             point = TuningFork._contact(area, target, TuningFork.axis(entity, move))
             if result.landed:
                 self.bonus = 0
+                self.melee_boost = False
                 for ring in RingEffect.impact(world.vfx, point, self.impact_color):
                     world.add(ring)
             elif result is HitResult.IGNORED:

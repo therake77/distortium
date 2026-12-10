@@ -7,10 +7,14 @@ from pygame import Vector2
 from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.entities.brain import Brain
 from distortium.entities.combo import ComboChain
+from distortium.entities.dodge import Dodge
+from distortium.entities.harmony import Harmony
+from distortium.entities.health import Health
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryParams
 from distortium.entities.parry_feedback import ParryFeedback
+from distortium.entities.perfect_chord import PerfectChord
 from distortium.entities.resonance import Resonance
 from distortium.entities.sound_wave import SoundWave, WaveTier
 from distortium.entities.weapon import TuningFork, WeaponHit, WeaponPhase
@@ -54,6 +58,9 @@ class PlayerController(Brain):
     weapon : TuningFork        # el diapasón; ``_attack`` elige qué movimiento dispara cada input
     combo : ComboChain
     resonance : Resonance
+    dodge : Dodge
+    harmony : Harmony | None   # lo crea ``bind_health`` (necesita la vida del dueño)
+    attack_buffer : Timer      # un ataque pulsado durante la estocada en curso se dispara al quedar libre el arma
     push_timer : Timer         # mientras está activo, ``push_velocity.x`` manda sobre el input horizontal
     push_velocity : Vector2
     enabled : bool
@@ -65,6 +72,8 @@ class PlayerController(Brain):
     _charge_armed : bool
     _wave_charge_time : float
     _was_combo_move : bool
+    _grounded : bool
+    health : Health | None
 
     def __init__(
             self,
@@ -82,6 +91,9 @@ class PlayerController(Brain):
         self.weapon.subscribe(self._on_weapon_hit)
         self.combo = ComboChain()
         self.resonance = Resonance(self.weapon, self.parry)
+        self.dodge = Dodge()
+        self.harmony = None
+        self.attack_buffer = Timer(Config.ATTACK_BUFFER_TIME)
         self.push_timer = Timer(0.0)
         self.push_velocity = Vector2(0, 0)
         self.enabled = True
@@ -97,6 +109,16 @@ class PlayerController(Brain):
         self._charge_armed = False
         self._wave_charge_time = 0.0
         self._was_combo_move = False
+        self._grounded = False
+        self.health = None
+
+    @property
+    def harmony_fraction(self) -> float:
+        return self.harmony.fraction if self.harmony is not None else 0.0
+
+    @property
+    def dodge_ready(self) -> bool:
+        return self.dodge.ready(self._grounded)
 
     @property
     def charging_wave(self) -> bool:
@@ -116,13 +138,23 @@ class PlayerController(Brain):
             return 0.0
         return min(1.0, self._wave_charge_time / max(1e-6, Config.WAVE_FULL_TIME))
 
+    def bind_health(self, health : Health) -> None:
+        '''Conecta la vida del dueño: el parry cura y la Armonía sube al recibir daño.'''
+        self.health = health
+        self.resonance.health = health
+        self.harmony = Harmony(self.weapon, self.parry, health)
+
     @override
     def update(self, dt : float, entity : Entity, world : World) -> None:
         body = entity.body
         if body is None:
             return
+        self._grounded = body.contacts.down
         self.parry_feedback.bind(entity, world)
         self._tick_timers(dt, body)
+        self.dodge.update(dt, body.contacts.down)
+        self._chord(entity, world)
+        self._dodge(entity, body, world)
         self._parry(dt)
         self._attack(dt, entity, body, world)
         self._consume_parry_buffer()
@@ -137,7 +169,7 @@ class PlayerController(Brain):
     # ------------------------------------------------------------------ pasos
 
     def _tick_timers(self, dt : float, body : Body) -> None:
-        timers = (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer, self.parry_buffer)
+        timers = (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer, self.parry_buffer, self.attack_buffer)
         for timer in timers:
             timer.update(dt)
         if body.contacts.down:
@@ -146,9 +178,33 @@ class PlayerController(Brain):
             self.jump_buffer.start()
         body.drop_through = self.drop_through.active
 
+    def _chord(self, entity : Entity, world : World) -> None:
+        '''Acorde perfecto: con la Armonía llena, una onda radial que da unos instantes de invulnerabilidad.'''
+        if not self._pressed(Action.CHORD) or self.push_timer.active or self.harmony is None or not self.harmony.consume():
+            return
+        self._interrupt_for_parry(reset_windup=False)
+        if entity.health is not None:
+            entity.health.guard.start(Config.CHORD_IFRAMES)
+        SoundBank.shared().play(SoundCue.CHORD)
+        world.add(PerfectChord(world.vfx, Vector2(entity.center), entity))
+
+    def _dodge(self, entity : Entity, body : Body, world : World) -> None:
+        if not self._pressed(Action.DODGE) or self.push_timer.active or self.parry.busy:
+            return
+        direction = self._axis() or entity.facing
+        if not self.dodge.start(direction, body.contacts.down):
+            return
+        self._interrupt_for_parry(reset_windup=self.weapon.phase == WeaponPhase.WINDUP)
+        self.attack_buffer.stop()
+        self.jumping = False
+        entity.facing = direction
+        if entity.health is not None:
+            entity.health.guard.start(Config.DODGE_IFRAMES)
+        SoundBank.shared().play(SoundCue.DODGE)
+
     def _parry(self, dt : float) -> None:
         self.parry.update(dt)
-        if not self._pressed(Action.PARRY) or self.push_timer.active:
+        if not self._pressed(Action.PARRY) or self.push_timer.active or self.dodge.active:
             return
         if self.weapon.phase == WeaponPhase.ACTIVE:
             self.parry_buffer.start()
@@ -188,7 +244,13 @@ class PlayerController(Brain):
         if self._charging_wave:
             self._update_wave_charge(dt, entity, world)
             return
-        if self._pressed(Action.ATTACK) and not self.parry.busy and not self.push_timer.active and not self.weapon.busy:
+        if self._pressed(Action.ATTACK):
+            self.attack_buffer.start()
+        if (
+            self.attack_buffer.active
+            and not self.parry.busy and not self.push_timer.active and not self.weapon.busy and not self.dodge.active
+        ):
+            self.attack_buffer.stop()
             self._start_attack(body)
         if self._charge_armed and not self._held(Action.ATTACK):
             self._charge_armed = False
@@ -281,6 +343,9 @@ class PlayerController(Brain):
         if self.push_timer.active:
             body.velocity.x = self.push_velocity.x      # el empuje manda sobre el input
             return
+        if self.dodge.active:
+            body.velocity.x = self.dodge.direction * Config.DODGE_SPEED
+            return
         if self.wall_jump_lock.active:
             return  # conserva el impulso del wall jump
         direction = self._axis()
@@ -371,6 +436,8 @@ class PlayerController(Brain):
             self.state = MovementState(self.weapon.current.state)
         if self._charging_wave:
             self.state = MovementState.CARGA_ONDA
+        if self.dodge.active:
+            self.state = MovementState.DODGE
         if self.parry.busy:
             self.state = MovementState.PARRY    # pisa al resto; ``Parry.phase`` dice en qué fase está
         if self.push_timer.active:
@@ -390,6 +457,8 @@ class PlayerController(Brain):
         self._was_combo_move = False
         self.combo.reset()
         self.parry_buffer.stop()
+        self.attack_buffer.stop()
+        self.dodge.reset()
         self.jumping = False
         body.velocity.x = velocity.x
         if velocity.y != 0:
@@ -397,7 +466,7 @@ class PlayerController(Brain):
 
     def reset(self) -> None:
         '''Vuelve al estado inicial (al reaparecer): sin timers, sin empuje, con control.'''
-        timers = (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer, self.parry_buffer)
+        timers = (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer, self.parry_buffer, self.attack_buffer)
         for timer in timers:
             timer.stop()
         self.parry.window.stop()        # se conserva el objeto: la UI puede estar suscrita a sus eventos
@@ -408,6 +477,9 @@ class PlayerController(Brain):
         self._was_combo_move = False
         self.combo.reset()
         self.resonance.reset()
+        self.dodge.reset()
+        if self.harmony is not None:
+            self.harmony.reset()
         self.jumping = False
         self.wall_sliding = False
         self.enabled = True
