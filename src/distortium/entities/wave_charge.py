@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
@@ -29,6 +30,15 @@ class ChargePhase(StrEnum):
     RELEASING = "releasing"    # clava el pomo en el suelo: a los ``WAVE_STAMP_TIME`` s sale la onda
 
 
+@dataclass(frozen=True)
+class WaveFired:
+    '''Lo que ``WaveCharge`` avisa cuando sale una onda: con qué tramo, desde dónde y si era la afinada.'''
+
+    tier : WaveTier
+    point : Vector2
+    tuned : bool
+
+
 class WaveCharge:
     '''La onda sonora cargada del diapasón: mantener atacar carga, soltar clava el pomo y sale la onda.
 
@@ -45,6 +55,9 @@ class WaveCharge:
     No sabe de teclas: ``PlayerController`` le dice en cada paso si atacar sigue apretado, si se puede
     empezar a cargar y hacia dónde se apunta. ``fork`` (lo da el ``Player``) ubica el diapasón para los
     efectos y para el punto de impacto. Mientras dura, ``AimGuide`` muestra hacia dónde saldrá la onda.
+
+    Cada onda que sale se avisa a los suscriptores (``subscribe``, patrón Observer) con un ``WaveFired``:
+    el sonido y las partículas se enganchan ahí.
     '''
 
     RING_EVERY : float = 0.14       # s entre anillos que se cierran hacia las púas mientras carga
@@ -72,6 +85,7 @@ class WaveCharge:
     ring_timer : Timer
     pulse_timer : Timer
     guide : AimGuide | None
+    listeners : list[Callable[[WaveFired], None]]
 
     def __init__(self, resonance : Resonance, accent : Color) -> None:
         self.resonance = resonance
@@ -93,6 +107,10 @@ class WaveCharge:
         self.ring_timer = Timer(self.RING_EVERY)
         self.pulse_timer = Timer(self.TUNED_PULSE)
         self.guide = None
+        self.listeners = []
+
+    def subscribe(self, listener : Callable[[WaveFired], None]) -> None:
+        self.listeners.append(listener)
 
     # ------------------------------------------------------------------ consultas
 
@@ -197,6 +215,9 @@ class WaveCharge:
         point = self.stamp_point()
         world.add(SoundWave(world.vfx, point, self.aim, self.tier, self.accent,
                             floor_y=self.floor_y if self.grounded else None))
+        fired = WaveFired(self.tier, Vector2(point), self.tier is self.tiers[-1])
+        for listener in list(self.listeners):
+            listener(fired)
         strong = self.tier.name != "corta"
         world.add(RingEffect(world.vfx, point, 4, 30 if strong else 20, 0.28, self.RING, width=2, frames=6))
         if self.grounded:

@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, override
 
 from pygame import Vector2
-from pygame.mixer import Sound
 
+from distortium.audio.combat_audio import CombatAudio
+from distortium.audio.sound_library import SoundLibrary
 from distortium.entities.appearance import Appearance
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
@@ -22,6 +23,7 @@ from distortium.entities.weapon import TuningFork
 from distortium.input.input_state import InputState
 from distortium.physics.body import Body
 from distortium.shared.config import Config
+from distortium.vfx.particles.combat_particles import CombatParticles
 
 if TYPE_CHECKING:
     from distortium.world.base import World
@@ -42,8 +44,12 @@ class Player(Entity):
     golpear solo se ve su estela (``StabTrail`` o ``SweepTrail``).
 
     Rebatir: toma el diapasón en la mano (``guard_part``, se oculta el de la espalda) y ``parry_feedback``
-    suma el sonido (``parry_sound``), los brillos, el destello y la cámara lenta (``ParryFeedback``). El
-    impacto de lo rebatido lo hace retroceder un poco (``PlayerController.recoil``).
+    suma los brillos, el destello y la cámara lenta (``ParryFeedback``). El impacto de lo rebatido lo hace
+    retroceder un poco (``PlayerController.recoil``).
+
+    Sonido y partículas: ``audio`` (``CombatAudio``, con los efectos de ``sounds``) y ``particles``
+    (``CombatParticles``) escuchan los eventos del parry, el arma, la onda, la vida y el movimiento; el
+    jugador solo los conecta al crearse.
 
     Muerte: al quedarse sin vida pierde el control y "cede a la niebla" (``mist_yield``); al terminar,
     ``mist_yield`` avisa a sus suscriptores (el nivel emite ``PlayerDied``).
@@ -77,6 +83,8 @@ class Player(Entity):
     guard_part : str | None         # la misma arma en la mano (solo se ve al rebatir)
     guard_ends : tuple[tuple[float, float], tuple[float, float]] | None
     parry_feedback : ParryFeedback
+    audio : CombatAudio
+    particles : CombatParticles
     _blink : float
 
     def __init__(
@@ -87,7 +95,7 @@ class Player(Entity):
             params : MovementParams | None = None,
             parry_params : ParryParams | None = None,
             weapon : TuningFork | None = None,
-            parry_sound : Sound | None = None
+            sounds : SoundLibrary | None = None
         ) -> None:
         missing = [state for state in self.STATES if state not in appearance.states]
         if missing:
@@ -109,8 +117,11 @@ class Player(Entity):
             team=Team.PLAYER
         )
         self.mist_yield = MistYield()
-        self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color,
-                                            parry_sound)
+        self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color)
+        self.audio = CombatAudio(sounds)
+        self.audio.bind(self)
+        self.particles = CombatParticles(self.fork_tip, self.weapon.impact_color)
+        self.particles.bind(self)
         self.controller.charge.fork = self.spear
         self.controller.charge.tip = self.fork_tip
         self._update_weapon_visibility()
@@ -131,6 +142,7 @@ class Player(Entity):
         super().update(dt, world)
         self._update_weapon_visibility()
         self.parry_feedback.update(world)
+        self.particles.update(world)
         self._update_blink(dt)
         self.mist_yield.update(dt, self, world)
 
@@ -156,6 +168,7 @@ class Player(Entity):
         self.health.reset()
         self.controller.reset()
         self.parry_feedback.reset()
+        self.particles.reset()
         self.mist_yield.reset()
         self.alive = True
         if self.visual is not None:

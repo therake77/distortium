@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, override
 
 from pygame import Vector2
@@ -7,6 +8,7 @@ from pygame import Vector2
 from distortium.entities.brain import Brain
 from distortium.entities.combat import Team
 from distortium.entities.effects import MistEffect
+from distortium.entities.movement_event import MovementEvent
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryEvent, ParryParams
@@ -53,6 +55,9 @@ class PlayerController(Brain):
     dirección, un paso atrás, sin girarse). No da invulnerabilidad: sirve para salir del alcance de un
     golpe, no para atravesarlo. Corta la recuperación de un golpe propio y la carga de la onda; mientras
     dura no se ataca, rebate ni salta (esos toques se recuerdan y salen al terminar).
+
+    Eventos (patrón Observer): ``subscribe`` recibe un ``MovementEvent`` al saltar, aterrizar y arrancar
+    un dash. El sonido y los efectos se enganchan ahí; el controlador no sabe de ellos.
     '''
 
     RIPOSTE_POSE : float = 0.22     # s que se ve el contragolpe del parry (si no hace otra cosa)
@@ -87,6 +92,8 @@ class PlayerController(Brain):
     wall_sliding : bool
     normal_max_fall : float | None   # max_fall original del body; el wall slide lo baja temporalmente
     state : MovementState
+    airborne : bool                  # en el aire en el paso anterior (para avisar ``LANDED`` al tocar el suelo)
+    listeners : list[Callable[[MovementEvent], None]]
 
     def __init__(
             self,
@@ -125,6 +132,15 @@ class PlayerController(Brain):
         self.wall_sliding = False
         self.normal_max_fall = None
         self.state = MovementState.IDLE
+        self.airborne = False
+        self.listeners = []
+
+    def subscribe(self, listener : Callable[[MovementEvent], None]) -> None:
+        self.listeners.append(listener)
+
+    def _emit(self, event : MovementEvent) -> None:
+        for listener in list(self.listeners):
+            listener(event)
 
     @override
     def update(self, dt : float, entity : Entity, world : World) -> None:
@@ -152,6 +168,9 @@ class PlayerController(Brain):
         if body.contacts.down:
             self.coyote.start()
             self.air_dashes = self.params.air_dashes
+            if self.airborne:
+                self._emit(MovementEvent.LANDED)
+        self.airborne = not body.contacts.down
         if self._pressed(Action.JUMP):
             self.jump_buffer.start()
         body.drop_through = self.drop_through.active
@@ -257,6 +276,7 @@ class PlayerController(Brain):
         box = entity.rect
         world.add(MistEffect(world.vfx, Vector2(box.centerx - direction * 6, box.bottom - 4), 6, 24, 0.35,
                              self.DASH_PUFF, velocity=Vector2(-direction * 70, -10), squash=0.45))
+        self._emit(MovementEvent.DASHED)
 
     def _end_dash(self, body : Body) -> None:
         '''Al terminar baja a la velocidad de correr (si no, seguiría deslizando) y empieza la espera.'''
@@ -504,6 +524,7 @@ class PlayerController(Brain):
         self.resonance.reset()
         self.jumping = False
         self.wall_sliding = False
+        self.airborne = False
         self.enabled = True
         self.state = MovementState.IDLE
 
@@ -524,6 +545,7 @@ class PlayerController(Brain):
         self.jump_buffer.stop()
         self.coyote.stop()
         self.jumping = True
+        self._emit(MovementEvent.JUMPED)
 
     @staticmethod
     def _approach(current : float, target : float, step : float) -> float:

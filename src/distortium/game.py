@@ -2,6 +2,8 @@ import pygame
 from pygame import Vector2
 from pygame.time import Clock
 
+from distortium.audio.music_player import MusicPlayer
+from distortium.audio.sound_library import SoundLibrary
 from distortium.challenges.records import ChallengeRecords
 from distortium.input.input_state import InputState
 from distortium.render.renderer import Renderer
@@ -28,6 +30,9 @@ class Game:
 
     ``records``: los registros del modo desafío; por defecto los de ``Config.RECORDS_PATH`` (las pruebas
     pasan unos en una carpeta temporal).
+
+    Sonido: carga de antemano los efectos (``SoundLibrary``) y crea la música (``music``), que se la pasa
+    a ``GameFlow`` y avanza una vez por frame con el tiempo real.
     '''
 
     CAPTION : str = "Distortium | A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry | Teclado: flechas, Z saltar, X atacar, C parry | Shift izq./V dash | Abajo + saltar: bajar de plataforma | Esc: pausa"
@@ -40,6 +45,7 @@ class Game:
     input : InputState          # lo actualiza la escena activa, una vez por paso fijo
     scenes : SceneManager
     flow : GameFlow
+    music : MusicPlayer
     accumulator : float         # tiempo real pendiente de simular (s)
 
     def __init__(self, records : ChallengeRecords | None = None) -> None:
@@ -52,15 +58,19 @@ class Game:
         self.assets = AssetManager(Config.ASSETS_DIR)
         self.input = InputState()
         self.scenes = SceneManager()
+        self.music = MusicPlayer.create(Config.ASSETS_DIR)
+        SoundLibrary.shared().preload()
         progression = Progression(Config.LEVEL_ORDER)
         self.flow = GameFlow(
             self.scenes, self.assets, self.input, Vector2(Config.W_WIDTH, Config.W_HEIGHT),
             GameSession(progression.first), progression, RetryLevel(),
             records if records is not None else ChallengeRecords(),
             TextCache(Config.ASSETS_DIR / Config.UI_FONT if Config.UI_FONT is not None else None),
-            self.stop
+            self.stop,
+            self.music
         )
         self.flow.start(Config.START_SCENE)
+        self.music.start()
         self.scenes.take_loaded()
 
     def run(self) -> None:
@@ -71,8 +81,10 @@ class Game:
                 frame_time = self.clock.tick(Config.FPS) / 1000.0
                 self.handle_events()
                 self.update(frame_time)
+                self.music.update(frame_time)
                 self.draw()
         finally:
+            self.music.stop()
             # Antes de pygame.quit: liberar la GPU necesita la ventana (y su contexto) vivos
             self.renderer.close()
             pygame.quit()

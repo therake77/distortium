@@ -7,6 +7,7 @@ from pygame import Vector2
 
 from distortium.entities.base import Entity
 from distortium.render.renderer import Renderer
+from distortium.vfx.particles.burst_layer import BurstLayer
 from distortium.world.background.base import Background
 from distortium.world.ground.ground import Ground
 
@@ -39,6 +40,9 @@ class World:
     ``freeze``: congela la simulación un instante (*hit stop* al acertar un golpe); el dibujo sigue.
     ``vfx``: las imágenes de los efectos visuales (``VfxLibrary``), cargadas una vez por el nivel que
     arma el mundo. Quien crea un efecto desde ``update`` las toma de aquí (``world.vfx``).
+    ``particles``: las ráfagas de partículas de impacto (``BurstLayer``), un servicio del mundo como
+    ``shake`` o ``freeze``: quien quiera una ráfaga la pide con ``world.particles.burst(...)``. Se arma la
+    primera vez que se pide y queda como última capa del primer plano.
     '''
 
     background : Background
@@ -52,6 +56,7 @@ class World:
     slowed : float          # s que quedan de cámara lenta
     slow_factor : float     # a qué fracción corre el tiempo mientras ``slowed`` > 0
     vfx : VfxLibrary
+    _particles : BurstLayer | None
 
     def __init__(
             self,
@@ -75,6 +80,14 @@ class World:
         self.frozen = 0.0
         self.slowed = 0.0
         self.slow_factor = 1.0
+        self._particles = None
+
+    @property
+    def particles(self) -> BurstLayer:
+        if self._particles is None:
+            self._particles = BurstLayer(self.vfx)
+            self.foreground.layers.append(self._particles)
+        return self._particles
 
     def add(self, entity : Entity) -> None:
         self.entities.append(entity)

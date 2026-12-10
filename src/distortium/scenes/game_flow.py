@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from pygame import Vector2
 
+from distortium.audio.music_player import MusicPlayer
 from distortium.challenges.challenge import Challenge
 from distortium.challenges.records import ChallengeRecords, RecordUpdate
 from distortium.challenges.run_stats import RunStats
@@ -42,6 +43,10 @@ class GameFlow:
     pasa de piso o reintenta (``Progression``, ``DeathPolicy``); el desafío muestra los resultados. Esc
     abre la pausa (``PauseScene``, apilada encima del juego congelado), que puede abandonar (el modo
     decide adónde se vuelve).
+
+    ``music``: la música de fondo (``MusicPlayer``), una sola para todo el juego: empieza en el menú y
+    sigue entre escenas. Siempre existe (sin audio, en silencio), así que las escenas la usan sin
+    preguntar: ``flow.music.duck()`` la baja (pausa, viñetas) y ``flow.music.restore()`` la devuelve.
     '''
 
     scenes : SceneManager
@@ -54,6 +59,7 @@ class GameFlow:
     records : ChallengeRecords
     text : TextCache
     on_quit : Callable[[], None]
+    music : MusicPlayer
 
     def __init__(
             self,
@@ -66,7 +72,8 @@ class GameFlow:
             death_policy : DeathPolicy,
             records : ChallengeRecords,
             text : TextCache,
-            on_quit : Callable[[], None]
+            on_quit : Callable[[], None],
+            music : MusicPlayer | None = None
         ) -> None:
         self.scenes = scenes
         self.assets = assets
@@ -78,6 +85,7 @@ class GameFlow:
         self.records = records
         self.text = text
         self.on_quit = on_quit
+        self.music = music if music is not None else MusicPlayer.silent()
 
     def start(self, scene : str) -> None:
         '''Arranca el juego (sin transición: se llama antes del bucle). ``scene`` es "menu" o el nombre
