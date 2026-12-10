@@ -95,6 +95,10 @@ class Frog(RiggedCreature):
             return Rect(box.left, box.bottom - T.ON_BACK_HURTBOX_HEIGHT, box.width, T.ON_BACK_HURTBOX_HEIGHT)
         return self.rect
 
+    def stun(self, duration : float) -> None:
+        if not self.dying:
+            self.machine.change(OnBack(duration))
+
     def target_dx(self) -> float:
         return self.target.center.x - self.center.x
 

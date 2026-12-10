@@ -30,6 +30,7 @@ from distortium.bosses.tiger.whisperer_clips import WhispererClips
 from distortium.bosses.tiger.whisperer_rig import WhispererRig
 from distortium.entities.base import Entity
 from distortium.entities.combat import Team
+from distortium.entities.perfect_chord import PerfectChord
 from distortium.input.input_state import InputState
 from distortium.levels.level_registry import LevelRegistry
 from distortium.physics.body import Body
@@ -422,3 +423,34 @@ def test_jefe1_and_piso1_smoke_and_fight_metadata(level_name: str, monkeypatch: 
     finally:
         renderer.close()
         pygame.quit()
+
+
+def test_tiger_tuning_after_fast_combat() -> None:
+    assert TigerTuning.MAX_HEALTH == 40
+    assert TigerTuning.FIGURE_HEALTH == 2
+    assert TigerTuning.REGEN_PER_VOICE == 0.25
+    assert TigerTuning.STALK_TIME == (0.35, 0.7)
+    for windup in (TigerTuning.SWIPE_WINDUP, TigerTuning.CHARGE_WINDUP, TigerTuning.POUNCE_WINDUP, TigerTuning.LYING_SWIPE_WINDUP):
+        assert windup >= 0.42
+
+
+def test_perfect_chord_hurts_whisperer_and_clears_whispers(dummy_pygame: None) -> None:
+    assets = AssetManager(Config.ASSETS_DIR)
+    skeleton = Skeleton.load(WhispererRig.spec(), assets, TigerTuning.FIGURE_REST_HEIGHT)
+    pillar = Pillar(PillarSprite(assets, 500), 400.0, 640.0, (255, 255, 255))
+    player = Entity(Vector2(380.0, 540.0), body=Body(size=Vector2(30, 58)), team=Team.PLAYER)
+    whisperer = Whisperer(skeleton, pillar, player, facing=1, first_wave_delay=5.0)
+    world = _dummy_world(VfxLibrary(assets))
+    wave = WhisperWave(world.vfx, Vector2(400.0, 560.0), player)
+    for entity in (player, pillar, whisperer, wave):
+        world.add(entity)
+    assert whisperer.health is not None
+    pillar.raise_up(0.01)
+    for _ in range(10):
+        world.update(Config.FIXED_DT)
+    assert pillar.is_up
+    wave.position = Vector2(whisperer.center) + Vector2(60.0, 0.0)
+    world.add(PerfectChord(world.vfx, Vector2(whisperer.center), player))
+    world.update(Config.FIXED_DT)
+    assert not wave.alive
+    assert whisperer.health.current < TigerTuning.FIGURE_HEALTH
