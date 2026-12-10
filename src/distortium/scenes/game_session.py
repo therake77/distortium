@@ -16,8 +16,8 @@ class GameSession:
 
     level : str
     checkpoint : Vector2 | None
-    level_time : float          # s jugados en ``level`` (incluye los reintentos)
-    run_time : float            # s jugados desde el primer piso
+    level_time : float
+    run_time : float
 
     def __init__(self, level : str) -> None:
         self.level = level

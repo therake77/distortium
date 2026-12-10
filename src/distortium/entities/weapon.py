@@ -188,7 +188,7 @@ class TuningFork:
     impact_color : Color
     bonus : int                     # daño extra del próximo golpe que acierte
     tuned : bool
-    melee_boost : bool              # el próximo golpe cuerpo a cuerpo que acierte multiplica su daño (tras afinar)
+    melee_boost : bool
     listeners : list[Callable[[WeaponHit], None]]
     trail : StabTrail | None        # la estela del golpe en curso (desde que entra en ACTIVE)
     _owner : Entity | None

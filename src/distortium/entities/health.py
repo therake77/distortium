@@ -29,7 +29,7 @@ class Health:
     maximum : float
     current : float
     invulnerability : Timer       # ventana tras recibir daño
-    guard : Timer                 # invulnerable sin parpadeo (esquiva, Acorde): no cuenta como golpe recibido
+    guard : Timer
     locked : bool                 # invulnerable por decisión de otro (p. ej. el tigre tendido en la fase 2)
     listeners : list[Callable[[HealthEvent, float], None]]
 
