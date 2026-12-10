@@ -25,6 +25,7 @@ from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.bosses.tiger.floor_mark import FloorMark
 from distortium.entities.attack import Attack
 from distortium.entities.combat import HitResult
+from distortium.entities.perfect_chord import PerfectChord
 from distortium.entities.player import Player
 from distortium.input.action import Action
 from distortium.input.input_state import InputState
@@ -424,3 +425,23 @@ def test_floor_three_level_smoke_and_events(sdl_dummy: None) -> None:
         assert any(isinstance(e, PlayerDied) for e in death_events)
     finally:
         renderer.close()
+
+
+def test_frog_tuning_after_fast_combat() -> None:
+    assert FrogTuning.MAX_HEALTH == 34
+
+
+def test_perfect_chord_stuns_frog_on_back(sdl_dummy: None) -> None:
+    assets = AssetManager(Config.ASSETS_DIR)
+    world, arena = _make_world(assets, floor_y=512)
+    player = _make_player(assets, RecordingInput(), 600.0, arena.floor_y)
+    world.add(player)
+    skeleton = Skeleton.load(FrogRig.spec(), assets, FrogTuning.HEIGHT)
+    frog = Frog(Vector2(760.0, arena.floor_y - FrogTuning.BODY_SIZE[1]), skeleton, player, arena, random.Random(1))
+    world.add(frog)
+    assert frog.health is not None
+    start = frog.health.current
+    world.add(PerfectChord(world.vfx, Vector2(player.center), player))
+    world.update(Config.FIXED_DT)
+    assert frog.health.current == start - Config.CHORD_DAMAGE
+    assert frog.on_back
