@@ -14,6 +14,7 @@ from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 from distortium.ui.hud import Hud
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
@@ -178,6 +179,7 @@ class FloorOneLevel:
         if self.arena.gloom is not None:
             background.append(self.arena.gloom)     # al final del fondo: oscurece todo menos suelo y entidades
         self.world = World(Background(background), ground, foreground=Background([self.ceiling]), vfx=self.vfx)
+        self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 1))
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
