@@ -5,6 +5,7 @@ from typing import override
 
 from pygame import Rect, Vector2
 
+from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.bosses.boss_fight import BossFight
 from distortium.entities.player import Player
 from distortium.entities.state_machine import State, StateMachine
@@ -14,6 +15,8 @@ from distortium.levels.level_events import (
     LevelCompleted,
     LevelEvents,
 )
+from distortium.shared.config import Config
+from distortium.ui.banner import Banner
 from distortium.world.base import World, WorldSystem
 from distortium.world.ground.ground_layer import TileLayer
 
@@ -39,7 +42,7 @@ class BossEncounter(WorldSystem):
     nuevo sin recorrer el pasillo.
     '''
 
-    CLEAR_PAUSE : float = 1.2
+    CLEAR_PAUSE : float = 1.5
 
     arena : Rect                # zona de la arena en el mundo (los nuevos límites de la cámara)
     entry_x : float             # línea que el borde izquierdo del jugador debe cruzar
@@ -144,6 +147,18 @@ class ArenaCleared(EncounterState):
 
     def __init__(self) -> None:
         self.reported = False
+
+    @override
+    def enter(self, owner : BossEncounter, machine : StateMachine[BossEncounter]) -> None:
+        if owner.world is None:
+            return
+        fight = owner.fight
+        proverb = str(getattr(fight, "boss_proverb", ""))
+        translation = str(getattr(fight, "boss_translation", ""))
+        lines = tuple(line for line in (proverb, translation) if line)
+        Banner.of(owner.world).show("RESUELTO", lines, Config.VICTORY_BANNER_TIME)
+        owner.world.freeze(Config.HIT_STOP * 3)
+        SoundBank.shared().play(SoundCue.VICTORY)
 
     @override
     def update(self, owner : BossEncounter, machine : StateMachine[BossEncounter], dt : float) -> State[BossEncounter] | None:
