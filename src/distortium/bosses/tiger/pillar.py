@@ -20,42 +20,28 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Ledge:
-    '''Un saliente del pilar donde se puede parar, medido sobre el PNG original (``PillarSprite.IMAGE``).
-
-    ``top``: y del borde superior del asiento. ``left``/``right``: extremo horizontal de la tabla.
-    '''
+    '''Un saliente del pilar donde se puede parar, medido en coordenadas nativas del pilar apilado.'''
 
     top : float
     left : float
     right : float
 
 
+def _stacked_ledges(count : int, step_y : int, top : float, left : float, right : float) -> tuple[Ledge, ...]:
+    return tuple(Ledge(top + index * step_y, left, right) for index in range(count))
+
+
 class PillarSprite:
-    '''El pilar de sillas apiladas (máscara blanca, se tiñe) a su tamaño en pantalla, compartido por los
-    tres pilares, y los recortes que se usan mientras sube.
+    '''Columna de sillas apiladas construida a partir de ``13_silla_pilar.png``, escalada a pantalla.'''
 
-    Mientras sube, solo se ve la parte que asomó por encima del suelo: se dibuja un recorte de la parte
-    de arriba de la imagen. Los recortes se cuantizan cada ``CROP_STEP`` px y se guardan (son
-    ``subsurface``: no copian píxeles), así ambos backends reutilizan las mismas texturas.
-
-    ``LEDGES``: los asientos que sobresalen alternando lados, más la tabla plana de arriba, medidos sobre
-    el arte. La colisión los ensancha ``LEDGE_MARGIN`` px hacia afuera para que trepar sea cómodo.
-    '''
-
-    IMAGE : str = "sprites/pilar/n1_pilar.png"
+    IMAGE : str = "sprites/new/Distortium_Jefe1b_Susurrante/partes/13_silla_pilar.png"
     CROP_STEP : int = 4
-    LEDGES : tuple[Ledge, ...] = (
-        Ledge(2, 9, 293),           # tabla plana de arriba (donde se agacha la figura)
-        Ledge(149, 140, 262),       # derecha
-        Ledge(281, 2, 160),         # izquierda
-        Ledge(454, 140, 280),
-        Ledge(617, 14, 160),
-        Ledge(766, 140, 282),
-        Ledge(916, 11, 160),
-        Ledge(1062, 140, 284),
-        Ledge(1210, 11, 160),
-        Ledge(1388, 140, 262),
-    )
+    CHAIR_COUNT : int = 9
+    STEP_Y : int = 200
+    SEAT_TOP : float = 290.0
+    SEAT_LEFT : float = 80.0
+    SEAT_RIGHT : float = 425.0
+    LEDGES : tuple[Ledge, ...] = _stacked_ledges(CHAIR_COUNT, STEP_Y, SEAT_TOP, SEAT_LEFT, SEAT_RIGHT)
 
     image : Surface
     scale : float
@@ -63,9 +49,15 @@ class PillarSprite:
 
     def __init__(self, assets : AssetManager, height : int) -> None:
         original = assets.load_image(self.IMAGE)
-        self.scale = height / original.get_height()
-        width = max(1, round(original.get_width() * self.scale))
-        self.image = pygame.transform.smoothscale(original, (width, height))
+        orig_w, orig_h = original.get_size()
+        native_h = orig_h + (self.CHAIR_COUNT - 1) * self.STEP_Y
+        self.scale = height / native_h
+        width = max(1, round(orig_w * self.scale))
+        chair_h = max(1, round(orig_h * self.scale))
+        chair = pygame.transform.smoothscale(original, (width, chair_h))
+        self.image = Surface((width, height), pygame.SRCALPHA)
+        for index in range(self.CHAIR_COUNT - 1, -1, -1):
+            self.image.blit(chair, (0, round(index * self.STEP_Y * self.scale)))
         self._crops = {}
 
     @property
@@ -86,17 +78,11 @@ class PillarSprite:
 
 
 class Pillar(Entity):
-    '''Un pilar de la arena: sube del suelo SOLO como animación y, ya arriba, es geometría fija.
-
-    La colisión es una ``TileLayer`` de plataformas one-way finas (``TILE`` px) en los asientos del
-    dibujo, que vive en el suelo del nivel con ``collidable`` apagado hasta que el pilar termina de
-    subir. Como todo es one-way, activarla nunca puede dejar al jugador encerrado dentro del pilar:
-    si estaba dentro, cae al saliente de abajo o al suelo. Al bajar se apaga antes de moverse.
-    '''
+    '''Un pilar de la arena: sube del suelo como animación y, arriba, activa sus plataformas one-way.'''
 
     DRAW_LAYER : int = 20
     TILE : int = 8
-    LEDGE_MARGIN : int = 8          # px extra de cada saliente hacia afuera (más generoso que el dibujo)
+    LEDGE_MARGIN : int = 8
     DUST_EVERY : float = 0.18
 
     sprite : PillarSprite
@@ -104,8 +90,8 @@ class Pillar(Entity):
     floor_y : float
     tint : Color
     layer : TileLayer
-    progress : float                # 0 abajo (oculto), 1 arriba
-    direction : int                 # 1 subiendo, -1 bajando, 0 quieto
+    progress : float
+    direction : int
     duration : float
     delay : float
     _dust : float
@@ -124,8 +110,6 @@ class Pillar(Entity):
         self.delay = 0.0
         self._dust = 0.0
 
-    # ------------------------------------------------------------------ órdenes
-
     def raise_up(self, duration : float, delay : float = 0.0) -> None:
         self.direction = 1
         self.duration = duration
@@ -141,8 +125,6 @@ class Pillar(Entity):
         self.layer.collidable = False
         self.progress = 0.0
         self.direction = 0
-
-    # ------------------------------------------------------------------ consultas
 
     @property
     def is_up(self) -> bool:
@@ -160,10 +142,8 @@ class Pillar(Entity):
 
     @property
     def top_y(self) -> float:
-        '''y del mundo de la tabla de arriba en este momento.'''
+        '''y del mundo del asiento superior en este momento.'''
         return self.floor_y - self.visible_height + PillarSprite.LEDGES[0].top * self.sprite.scale
-
-    # ------------------------------------------------------------------ simulación
 
     @override
     def update(self, dt : float, world : World) -> None:
@@ -184,7 +164,7 @@ class Pillar(Entity):
         if self.progress >= 1.0:
             self.progress = 1.0
             self.direction = 0
-            self.layer.collidable = True        # recién ahora: los pilares son geometría fija
+            self.layer.collidable = True
             world.shake(0.3)
         elif self.progress <= 0.0:
             self.progress = 0.0
@@ -196,13 +176,10 @@ class Pillar(Entity):
         crop = self.sprite.crop(visible)
         if crop is None:
             return
-        # Temblor mientras sube o baja: un píxel de lado a lado
         jitter = 0 if self.direction == 0 else (1 if int(self.progress * 60) % 2 else -1)
         x = self.center_x - crop.get_width() / 2 + jitter - camera_offset.x
         y = self.floor_y - crop.get_height() - camera_offset.y
-        renderer.draw(crop, Vector2(round(x), round(y)), tint=self.tint)
-
-    # ------------------------------------------------------------------ colisión
+        renderer.draw(crop, Vector2(round(x), round(y)))
 
     def _build_layer(self) -> TileLayer:
         '''Las one-way de los salientes, en una rejilla fina anclada a la esquina del pilar ya arriba.'''
@@ -218,7 +195,6 @@ class Pillar(Entity):
         for ledge in PillarSprite.LEDGES:
             row = min(rows - 1, round(ledge.top * scale / ts))
             left, right = ledge.left * scale, ledge.right * scale
-            # Hacia afuera, el saliente se ensancha ``margin``
             if left < middle * 0.5:
                 left -= margin
             if right > middle * 1.5:
