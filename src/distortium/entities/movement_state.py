@@ -11,6 +11,7 @@ class MovementState(StrEnum):
     JUMP = "jump"
     FALL = "fall"
     WALL_SLIDE = "wall_slide"
+    DASH = "dash"              # desplazamiento corto y rápido (por defecto, paso atrás)
     PARRY = "parry"            # guardia: el diapasón cruzado en diagonal (ventana activa)
     PARRY_RIPOSTE = "parry_riposte"    # rebatió: empuja el asta hacia adelante y vuelve a la guardia
     PARRY_RECOVER = "parry_recover"    # la ventana pasó sin rebatir: la punta cae, expuesto

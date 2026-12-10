@@ -30,13 +30,15 @@ class ProfessorClips:
     }
     IDLE_PERIOD : float = 3.2           # una respiración
     RUN_PERIOD : float = 0.56           # dos pasos (con PLAYER_RUN_SPEED = 240 px/s, ~67 px por paso)
-    PARRY_HIT : float = 0.05            # s hasta la guardia (bien dentro de PARRY_WINDOW)
+    PARRY_WINDUP : float = 0.03         # s de la anticipación del parry (solo se ve: la ventana ya está activa)
+    PARRY_HIT : float = 0.06            # s hasta la guardia (bien dentro de PARRY_WINDOW)
+    PARRY_SETTLE : float = 0.11         # s en que la guardia se asienta tras pasarse un poco
     PARRY_HOLD : float = Config.PARRY_WINDOW    # s que se sostiene la guardia
     RIPOSTE_END : float = 0.22          # s del contragolpe tras rebatir (= PlayerController.RIPOSTE_POSE)
 
     @classmethod
     def all(cls) -> dict[str, AnimationClip]:
-        clips = [cls.idle(), cls.run(), cls.jump(), cls.fall(), cls.wall_slide(), cls.parry(),
+        clips = [cls.idle(), cls.run(), cls.dash(), cls.jump(), cls.fall(), cls.wall_slide(), cls.parry(),
                  cls.parry_riposte(), cls.parry_recover(), cls.wave_charge(), cls.wave_release(), cls.sweep(),
                  cls.counter_sweep(), cls.slam(), cls.attack(), cls.attack_up(), cls.attack_down(), cls.hurt()]
         return {clip.name: clip for clip in clips}
@@ -100,6 +102,21 @@ class ProfessorClips:
         ], cls.RUN_PERIOD, loop=True, blend_in=0.08)
 
     @classmethod
+    def dash(cls) -> AnimationClip:
+        '''Dash (casi siempre un paso atrás, mirando al frente): agachado, el torso echado atrás, la
+        pierna cercana adelante y la lejana estirada hacia donde va, brazos abiertos para equilibrarse y
+        el faldón que se queda adelante por la inercia. Dura lo que el dash (``PLAYER_DASH_TIME``).'''
+        launch = cls._pose(**{
+            R.TORSO: 10, R.HEAD: -8,
+            R.THIGH_NEAR: 34, R.SHIN_NEAR: -46, R.THIGH_FAR: -30, R.SHIN_FAR: -12,
+            R.ARM_NEAR: 40, R.FOREARM_NEAR: 30, R.ARM_FAR: -36, R.FOREARM_FAR: 40,
+            R.SKIRT: 16,
+        })
+        glide = launch.with_angles(**{R.TORSO: 8, R.ARM_NEAR: 48, R.ARM_FAR: -42, R.SKIRT: 24})
+        return AnimationClip(MovementState.DASH, [Keyframe(0.0, launch), Keyframe(Config.PLAYER_DASH_TIME, glide)],
+                             Config.PLAYER_DASH_TIME, loop=False, blend_in=0.03)
+
+    @classmethod
     def _guard(cls) -> Pose:
         '''Guardia del parry: el diapasón cruzado en diagonal delante del cuerpo (púas arriba y atrás,
         pomo abajo y adelante),
@@ -113,35 +130,63 @@ class ProfessorClips:
 
     @classmethod
     def parry(cls) -> AnimationClip:
-        '''Rebatir: sube el diapasón de golpe y lo cruza en diagonal (``_guard``); mientras dura la ventana
-        las púas tiemblan apenas, como un diapasón listo para sonar.'''
+        '''Rebatir: se carga un instante hacia atrás (el diapasón bajo, el torso atrás, las rodillas
+        ceden), lo sube de golpe cruzándolo en diagonal pasándose un poco (más agachado, brazos más
+        adelante) y se asienta en la guardia (``_guard``); mientras dura la ventana las púas tiemblan
+        apenas, como un diapasón listo para sonar. La anticipación es solo visual: la ventana de ``Parry``
+        empieza al apretar.'''
         guard = cls._guard()
+        windup = cls._pose(**{
+            R.TORSO: 6, R.HEAD: -4,
+            R.ARM_NEAR: 8, R.FOREARM_NEAR: 72, R.ARM_FAR: -6, R.FOREARM_FAR: 58,
+            R.THIGH_NEAR: 16, R.SHIN_NEAR: -18, R.THIGH_FAR: -14, R.SHIN_FAR: -6,
+            R.SKIRT: -4, R.WEAPON_HAND: 18,
+        })
+        snap = guard.with_angles(**{
+            R.TORSO: -9, R.HEAD: 5, R.ARM_NEAR: 72, R.FOREARM_NEAR: 56, R.ARM_FAR: 42,
+            R.THIGH_NEAR: 30, R.SHIN_NEAR: -36, R.THIGH_FAR: -22, R.SHIN_FAR: -12,
+            R.SKIRT: 10, R.WEAPON_HAND: -5,
+        })
         quiver = guard.with_angles(**{R.WEAPON_HAND: -2, R.FOREARM_NEAR: 66})
         return AnimationClip(MovementState.PARRY, [
-            Keyframe(0.0, cls._pose(**{R.ARM_NEAR: 30, R.FOREARM_NEAR: 50})),
-            Keyframe(cls.PARRY_HIT, guard),
-            Keyframe(cls.PARRY_HIT + 0.04, quiver),
-            Keyframe(cls.PARRY_HIT + 0.08, guard),
+            Keyframe(0.0, cls._pose(**{R.ARM_NEAR: 20, R.FOREARM_NEAR: 50})),
+            Keyframe(cls.PARRY_WINDUP, windup),
+            Keyframe(cls.PARRY_HIT, snap),
+            Keyframe(cls.PARRY_SETTLE, guard),
+            Keyframe(cls.PARRY_SETTLE + 0.04, quiver),
+            Keyframe(cls.PARRY_SETTLE + 0.08, guard),
             Keyframe(cls.PARRY_HOLD, quiver),
         ], cls.PARRY_HOLD, loop=False, blend_in=0.02)
 
     @classmethod
     def parry_riposte(cls) -> AnimationClip:
-        '''Rebatió: empuja el asta hacia adelante (un contragolpe corto, la punta se acuesta un poco) y
-        vuelve a la guardia, más suelta.'''
+        '''Rebatió: primero el impacto lo hace ceder (el torso va atrás, las rodillas se comprimen, los
+        brazos se recogen contra el pecho y las púas se van atrás; el faldón sigue adelante por la inercia),
+        después empuja el asta hacia adelante pasándose un poco (un contragolpe corto, la punta se acuesta)
+        y vuelve a la guardia, más suelta. Acompaña al retroceso (``PARRY_RECOIL_*``).'''
+        give = cls._pose(**{
+            R.TORSO: 7, R.HEAD: -6,
+            R.ARM_NEAR: 46, R.FOREARM_NEAR: 82, R.ARM_FAR: 22, R.FOREARM_FAR: 74,
+            R.THIGH_NEAR: 36, R.SHIN_NEAR: -46, R.THIGH_FAR: -28, R.SHIN_FAR: -16,
+            R.SKIRT: 14, R.WEAPON_HAND: 10,
+        })
         push = cls._pose(**{
             R.TORSO: -12, R.HEAD: 8,
             R.ARM_NEAR: 92, R.FOREARM_NEAR: 22, R.ARM_FAR: 64, R.FOREARM_FAR: 36,
             R.THIGH_NEAR: 32, R.SHIN_NEAR: -22, R.THIGH_FAR: -22, R.SHIN_FAR: -6,
             R.SKIRT: -6, R.WEAPON_HAND: -12,
         })
+        overshoot = push.with_angles(**{R.TORSO: -16, R.ARM_NEAR: 98, R.FOREARM_NEAR: 16, R.WEAPON_HAND: -16,
+                                        R.THIGH_NEAR: 34, R.SKIRT: -10})
         settle = cls._guard().with_angles(**{R.ARM_NEAR: 56, R.FOREARM_NEAR: 58, R.WEAPON_HAND: -4})
         return AnimationClip(MovementState.PARRY_RIPOSTE, [
             Keyframe(0.0, cls._guard()),
-            Keyframe(0.05, push),
-            Keyframe(0.10, push),
+            Keyframe(0.035, give),
+            Keyframe(0.07, give.with_angles(**{R.TORSO: 5, R.SHIN_NEAR: -44})),
+            Keyframe(0.11, overshoot),
+            Keyframe(0.15, push),
             Keyframe(cls.RIPOSTE_END, settle),
-        ], cls.RIPOSTE_END, loop=False, blend_in=0.02)
+        ], cls.RIPOSTE_END, loop=False, blend_in=0.01)
 
     @classmethod
     def parry_recover(cls) -> AnimationClip:

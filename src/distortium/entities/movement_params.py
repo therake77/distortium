@@ -26,6 +26,10 @@ class MovementParams:
     wall_jump_lock : float
     drop_through_time : float
     pogo_speed : float
+    dash_speed : float
+    dash_time : float
+    dash_cooldown : float
+    air_dashes : int
 
     @classmethod
     def from_config(cls) -> MovementParams:
@@ -44,4 +48,8 @@ class MovementParams:
             wall_jump_lock=Config.PLAYER_WALL_JUMP_LOCK,
             drop_through_time=Config.PLAYER_DROP_THROUGH_TIME,
             pogo_speed=Config.WEAPON_POGO_SPEED,
+            dash_speed=Config.PLAYER_DASH_SPEED,
+            dash_time=Config.PLAYER_DASH_TIME,
+            dash_cooldown=Config.PLAYER_DASH_COOLDOWN,
+            air_dashes=Config.PLAYER_AIR_DASHES,
         )

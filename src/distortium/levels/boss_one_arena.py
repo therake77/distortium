@@ -12,6 +12,7 @@ from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
+from distortium.shared.config import Config
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
@@ -93,7 +94,8 @@ class BossOneArenaLevel:
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else self.arena.player_spawn
-        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
+        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state,
+                             parry_sound=assets.load_sound(Config.PARRY_SOUND))
         self.world.add(self.player)
         self.events.watch_player(self.player)
 

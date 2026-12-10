@@ -44,6 +44,12 @@ class Config:
     PLAYER_WALL_JUMP_VELOCITY = (260.0, 620.0)   # (alejándose de la pared, hacia arriba) en px/s
     PLAYER_WALL_JUMP_LOCK = 0.15         # s en que el input horizontal se ignora tras un wall jump
     PLAYER_DROP_THROUGH_TIME = 0.20      # s en que se ignoran las one-way al bajar por ellas
+    # Dash: un desplazamiento corto y rápido para ganar distancia (sin invulnerabilidad: no atraviesa golpes)
+    PLAYER_DASH_SPEED = 660.0            # px/s durante el dash
+    PLAYER_DASH_TIME = 0.15              # s que dura: ~100 px, lo justo para salir del zarpazo del tigre
+    PLAYER_DASH_COOLDOWN = 0.45          # s de espera desde que termina un dash hasta poder hacer otro
+    PLAYER_AIR_DASHES = 1                # dashes por salto (se recuperan al tocar el suelo)
+    PLAYER_DASH_BUFFER = 0.25            # s que se recuerda un dash que no puede salir (cubre anticipación + daño del golpe más lento, 0,24 s)
 
     # Parry (rebatir): durante la ventana, un ataque que llega se rebate; fallar deja al jugador expuesto
     PARRY_WINDOW = 0.26                  # s de ventana activa
@@ -52,6 +58,10 @@ class Config:
     PARRY_RECOVERY_SUCCESS = 0.08        # s de recuperación tras rebatir: casi inmediata, para contraatacar
     PARRY_FRONTAL_ONLY = True            # solo se rebaten ataques que vienen del lado al que mira
     PARRY_LOCKS_ON_GROUND = True         # en el suelo, mientras dura el parry no se mueve ni salta
+    PARRY_RECOIL_DISTANCE = 28.0         # px que el impacto de un golpe rebatido empuja al profesor hacia atrás
+    PARRY_RECOIL_TIME = 0.12             # s en que recorre esa distancia, frenando (no bloquea el contragolpe)
+    PARRY_SOUND = "sounds/parry.mp3"     # suena al rebatir (en assets/)
+    PARRY_SOUND_VOLUME = 0.5             # el archivo viene muy fuerte (pico al máximo)
 
     # Vida y daño del jugador
     PLAYER_MAX_HEALTH = 5                # golpes que aguanta
@@ -136,8 +146,8 @@ class Config:
     TONE_VOLUME = 0.25
 
     # Controles: cada acción acepta varias teclas y botones del mouse. Dos esquemas a la vez:
-    #   mouse + teclado: A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry
-    #   solo teclado:    flechas mover y apuntar, Z saltar, X atacar, C parry
+    #   mouse + teclado: A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry, Shift izq. dash
+    #   solo teclado:    flechas mover y apuntar, Z saltar, X atacar, C parry, V dash
     # Arriba NO salta: así "arriba + atacar" es la estocada hacia arriba sin saltar.
     KEYS_LEFT = (pygame.K_LEFT, pygame.K_a)
     KEYS_RIGHT = (pygame.K_RIGHT, pygame.K_d)
@@ -146,6 +156,7 @@ class Config:
     KEYS_JUMP = (pygame.K_SPACE, pygame.K_z)
     KEYS_PARRY = (pygame.K_c,)
     KEYS_ATTACK = (pygame.K_x,)
+    KEYS_DASH = (pygame.K_LSHIFT, pygame.K_v)
     # Botones del mouse: índices de pygame.mouse.get_pressed() (0 izquierdo, 1 medio, 2 derecho)
     MOUSE_LEFT = 0
     MOUSE_RIGHT = 2

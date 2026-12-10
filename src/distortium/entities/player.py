@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, override
 
 from pygame import Vector2
+from pygame.mixer import Sound
 
 from distortium.entities.appearance import Appearance
 from distortium.entities.attack import Attack
@@ -41,7 +42,8 @@ class Player(Entity):
     golpear solo se ve su estela (``StabTrail`` o ``SweepTrail``).
 
     Rebatir: toma el diapasón en la mano (``guard_part``, se oculta el de la espalda) y ``parry_feedback``
-    suma los brillos, el destello y la cámara lenta (``ParryFeedback``).
+    suma el sonido (``parry_sound``), los brillos, el destello y la cámara lenta (``ParryFeedback``). El
+    impacto de lo rebatido lo hace retroceder un poco (``PlayerController.recoil``).
 
     Muerte: al quedarse sin vida pierde el control y "cede a la niebla" (``mist_yield``); al terminar,
     ``mist_yield`` avisa a sus suscriptores (el nivel emite ``PlayerDied``).
@@ -55,6 +57,7 @@ class Player(Entity):
     STATES : tuple[str, ...] = (MovementState.IDLE, MovementState.RUN, MovementState.JUMP, MovementState.FALL)
     FALLBACKS : dict[str, str] = {
         MovementState.WALL_SLIDE: MovementState.FALL,
+        MovementState.DASH: MovementState.RUN,
         MovementState.HURT: MovementState.FALL,
         MovementState.ATTACK_UP: MovementState.ATTACK,
         MovementState.ATTACK_DOWN: MovementState.ATTACK,
@@ -83,7 +86,8 @@ class Player(Entity):
             input_state : InputState,
             params : MovementParams | None = None,
             parry_params : ParryParams | None = None,
-            weapon : TuningFork | None = None
+            weapon : TuningFork | None = None,
+            parry_sound : Sound | None = None
         ) -> None:
         missing = [state for state in self.STATES if state not in appearance.states]
         if missing:
@@ -105,7 +109,8 @@ class Player(Entity):
             team=Team.PLAYER
         )
         self.mist_yield = MistYield()
-        self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color)
+        self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color,
+                                            parry_sound)
         self.controller.charge.fork = self.spear
         self.controller.charge.tip = self.fork_tip
         self._update_weapon_visibility()
@@ -131,7 +136,11 @@ class Player(Entity):
 
     @override
     def deflects(self, attack : Attack) -> bool:
-        return self.parry.try_deflect(attack, self)
+        '''Rebate con el parry; si lo logra, el impacto lo empuja un poco lejos de donde vino el golpe.'''
+        if not self.parry.try_deflect(attack, self):
+            return False
+        self.controller.recoil(attack.origin, self.center, self.facing)
+        return True
 
     @override
     def knock_back(self, velocity : Vector2, duration : float) -> None:

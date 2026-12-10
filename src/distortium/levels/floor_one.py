@@ -178,7 +178,8 @@ class FloorOneLevel:
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
-        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
+        self.player = Player(spawn, ProfessorAppearance.load(assets), input_state,
+                             parry_sound=assets.load_sound(Config.PARRY_SOUND))
         self.world.add(self.player)
         self.events.watch_player(self.player)
 

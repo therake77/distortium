@@ -10,3 +10,4 @@ class Action(Enum):
     JUMP = auto()
     PARRY = auto()
     ATTACK = auto()
+    DASH = auto()

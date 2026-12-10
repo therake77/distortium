@@ -6,6 +6,7 @@ from pygame import Vector2
 
 from distortium.entities.brain import Brain
 from distortium.entities.combat import Team
+from distortium.entities.effects import MistEffect
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryEvent, ParryParams
@@ -42,9 +43,20 @@ class PlayerController(Brain):
     ``push`` fuerza una velocidad durante un rato por encima del control (retroceso al recibir un
     golpe, el rugido del tigre). Con ``enabled`` en False se ignora el input
     (muerte, escenas): el cuerpo sigue cayendo y frenando.
+
+    Retroceso del parry (``recoil``): al rebatir, el impacto empuja al profesor ``PARRY_RECOIL_DISTANCE``
+    px lejos del golpe en ``PARRY_RECOIL_TIME`` s, frenando. A diferencia de ``push`` no es un golpe
+    recibido: no cambia la animación, no corta nada ni bloquea el contragolpe. En el aire empuja igual en
+    horizontal y no toca la vertical.
+
+    Dash (``Action.DASH``): un desplazamiento corto y rápido hacia donde apuntan las flechas (sin
+    dirección, un paso atrás, sin girarse). No da invulnerabilidad: sirve para salir del alcance de un
+    golpe, no para atravesarlo. Corta la recuperación de un golpe propio y la carga de la onda; mientras
+    dura no se ataca, rebate ni salta (esos toques se recuerdan y salen al terminar).
     '''
 
     RIPOSTE_POSE : float = 0.22     # s que se ve el contragolpe del parry (si no hace otra cosa)
+    DASH_PUFF : tuple[int, int, int, int] = (210, 204, 198, 150)     # niebla que levanta el dash al arrancar
     THREAT_RANGE : float = 360.0    # px: hasta dónde busca una amenaza hacia la cual girarse al rebatir
 
     input : InputState
@@ -59,8 +71,15 @@ class PlayerController(Brain):
     charge : WaveCharge        # la onda sonora cargada
     resonance : Resonance
     push_timer : Timer         # mientras está activo, ``push_velocity.x`` manda sobre el input horizontal
+    recoil_timer : Timer       # retroceso del parry: mientras está activo, el cuerpo se aleja del golpe frenando
+    recoil_direction : int     # -1 o 1: hacia dónde empuja el retroceso en curso
     riposte_pose : Timer       # tras rebatir, la pose del contragolpe se ve aunque la recuperación sea corta
     parry_buffer : Timer       # un parry apretado mientras el golpe propio todavía daña: sale al terminar
+    dash : Timer               # mientras está activo, el cuerpo va a ``params.dash_speed`` sin caer
+    dash_cooldown : Timer      # espera desde que termina un dash hasta poder hacer otro
+    dash_buffer : Timer        # un dash apretado mientras no puede salir (golpe propio dañando): sale apenas pueda
+    dash_direction : int       # -1 o 1: hacia dónde va el dash en curso
+    air_dashes : int           # dashes que le quedan antes de volver a tocar el suelo
     push_velocity : Vector2
     enabled : bool
     jumping : bool            # subiendo por un salto propio (para el salto variable)
@@ -84,8 +103,15 @@ class PlayerController(Brain):
         self.resonance = Resonance(self.weapon, self.parry)
         self.charge = WaveCharge(self.resonance, self.weapon.impact_color)
         self.push_timer = Timer(0.0)
+        self.recoil_timer = Timer(Config.PARRY_RECOIL_TIME)
+        self.recoil_direction = -1
         self.riposte_pose = Timer(self.RIPOSTE_POSE)
         self.parry_buffer = Timer(Config.PARRY_BUFFER)
+        self.dash = Timer(self.params.dash_time)
+        self.dash_cooldown = Timer(self.params.dash_cooldown)
+        self.dash_buffer = Timer(Config.PLAYER_DASH_BUFFER)
+        self.dash_direction = 1
+        self.air_dashes = self.params.air_dashes
         self.parry.subscribe(self._on_parry)
         self.push_velocity = Vector2(0, 0)
         self.enabled = True
@@ -104,7 +130,9 @@ class PlayerController(Brain):
         if body is None:
             return
         self._tick_timers(dt, body)
+        self._tick_dash(dt, body)
         self._parry(dt, entity, world)
+        self._dash(entity, body, world)
         self._attack(dt, entity, body, world)
         self._horizontal(dt, entity, body)
         self._jump(entity, body, world)
@@ -116,10 +144,12 @@ class PlayerController(Brain):
     # ------------------------------------------------------------------ pasos
 
     def _tick_timers(self, dt : float, body : Body) -> None:
-        for timer in (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer):
+        for timer in (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer,
+                      self.recoil_timer):
             timer.update(dt)
         if body.contacts.down:
             self.coyote.start()
+            self.air_dashes = self.params.air_dashes
         if self._pressed(Action.JUMP):
             self.jump_buffer.start()
         body.drop_through = self.drop_through.active
@@ -148,7 +178,8 @@ class PlayerController(Brain):
         self.parry.update(dt)
         if self._pressed(Action.PARRY):
             self.parry_buffer.start()
-        if not self.parry_buffer.active or self.push_timer.active or self.charge.phase == ChargePhase.RELEASING:
+        if (not self.parry_buffer.active or self.push_timer.active or self.dash.active
+                or self.charge.phase == ChargePhase.RELEASING):
             return
         if self.weapon.busy:
             if self.weapon.phase != WeaponPhase.RECOVERY:
@@ -160,6 +191,75 @@ class PlayerController(Brain):
         if self.parry.start():
             self.parry_buffer.stop()
             self._face_threat(entity, world)
+
+    def _tick_dash(self, dt : float, body : Body) -> None:
+        '''Avanza los timers del dash y lo termina (por tiempo o al chocar con una pared del lado hacia el
+        que va). Corre antes de ``_parry`` y ``_attack``: un parry o un ataque recordados durante el dash
+        salen en el mismo paso en que termina.'''
+        was_dashing = self.dash.active
+        self.dash.update(dt)
+        self.dash_cooldown.update(dt)
+        self.dash_buffer.update(dt)
+        if self.dash.active and self._dash_blocked(body, self.dash_direction):
+            self.dash.stop()
+        if was_dashing and not self.dash.active:
+            self._end_dash(body)
+
+    def _dash(self, entity : Entity, body : Body, world : World) -> None:
+        '''Dash: arranca si puede (``_can_dash``) y, si no, se recuerda ``PLAYER_DASH_BUFFER`` s (así un
+        dash apretado mientras el golpe propio todavía sale arranca apenas entra la recuperación).'''
+        if self._pressed(Action.DASH):
+            self.dash_buffer.start()
+        if not self.dash_buffer.active:
+            return
+        direction = self._axis() or -entity.facing
+        if self._can_dash(body, direction):
+            self._start_dash(entity, body, world, direction)
+
+    def _can_dash(self, body : Body, direction : int) -> bool:
+        '''No sale rebatiendo (ni en su recuperación), empujado, con el pomo clavando la onda, mientras el
+        golpe propio todavía sale (anticipación o daño), en espera, sin dashes de aire o contra una pared.'''
+        if self.dash.active or self.dash_cooldown.active or self.push_timer.active or self.parry.busy:
+            return False
+        if self.charge.phase == ChargePhase.RELEASING:
+            return False
+        if self.weapon.busy and self.weapon.phase != WeaponPhase.RECOVERY:
+            return False
+        if not body.contacts.down and self.air_dashes <= 0:
+            return False
+        return not self._dash_blocked(body, direction)
+
+    @staticmethod
+    def _dash_blocked(body : Body, direction : int) -> bool:
+        '''¿Hay una pared pegada del lado hacia el que va?'''
+        return body.contacts.right if direction > 0 else body.contacts.left
+
+    def _start_dash(self, entity : Entity, body : Body, world : World, direction : int) -> None:
+        '''Corta la recuperación del golpe y la carga de la onda, y sale disparado sin caer.'''
+        if self.weapon.busy:
+            self.weapon.cancel()
+            self.combo.reset()
+        if self.charge.charging:
+            self.charge.cancel()
+        self.riposte_pose.stop()
+        self.recoil_timer.stop()
+        self.dash_buffer.stop()
+        self.dash_direction = direction
+        self.dash.start()
+        if not body.contacts.down:
+            self.air_dashes -= 1
+        self.jumping = False
+        body.velocity.x = direction * self.params.dash_speed
+        body.velocity.y = 0.0
+        box = entity.rect
+        world.add(MistEffect(world.vfx, Vector2(box.centerx - direction * 6, box.bottom - 4), 6, 24, 0.35,
+                             self.DASH_PUFF, velocity=Vector2(-direction * 70, -10), squash=0.45))
+
+    def _end_dash(self, body : Body) -> None:
+        '''Al terminar baja a la velocidad de correr (si no, seguiría deslizando) y empieza la espera.'''
+        limit = self.params.run_speed
+        body.velocity.x = max(-limit, min(limit, body.velocity.x))
+        self.dash_cooldown.start()
 
     def _face_threat(self, entity : Entity, world : World) -> None:
         '''Mira hacia la entidad enemiga viva más cercana (un jefe, un susurro en el aire), si hay una cerca.'''
@@ -177,11 +277,14 @@ class PlayerController(Brain):
     def _attack(self, dt : float, entity : Entity, body : Body, world : World) -> None:
         '''Elige el movimiento según la dirección: arriba o abajo (solo en el aire) son siempre la
         estocada; sin dirección, el siguiente golpe del combo. Mantener atacar carga la onda sonora
-        apenas el arma queda libre.'''
+        apenas el arma queda libre. Durante el dash un toque se recuerda como el siguiente golpe del combo
+        (sale al terminar, si sigue dentro de ``WEAPON_BUFFER``).'''
         self.resonance.update(dt)
         allowed = not self.parry.busy and not self.push_timer.active and not self.charge.busy
         if self._pressed(Action.ATTACK) and allowed:
-            if self._held(Action.UP):
+            if self.dash.active:
+                self.combo.request()
+            elif self._held(Action.UP):
                 if self.weapon.start("thrust_up"):
                     self.combo.reset()
             elif self._held(Action.DOWN) and not body.contacts.down:
@@ -189,9 +292,9 @@ class PlayerController(Brain):
                     self.combo.reset()
             else:
                 self.combo.request()
-        self.combo.update(dt, self.weapon, allowed)
+        self.combo.update(dt, self.weapon, allowed and not self.dash.active)
         self.weapon.update(dt, entity, world)
-        can_charge = not self.weapon.busy and not self.parry.busy and not self.push_timer.active
+        can_charge = not self.weapon.busy and not self.parry.busy and not self.push_timer.active and not self.dash.active
         self.charge.update(dt, world, self._held(Action.ATTACK), can_charge, self._aim(entity),
                            body.contacts.down, entity.rect.bottom)
         if self.charge.busy:
@@ -227,6 +330,12 @@ class PlayerController(Brain):
         if self.push_timer.active:
             body.velocity.x = self.push_velocity.x      # el empuje manda sobre el input
             return
+        if self.dash.active:
+            body.velocity.x = self.dash_direction * self.params.dash_speed     # sin girarse: el paso atrás sigue mirando al frente
+            return
+        if self.recoil_timer.active:
+            body.velocity.x = self.recoil_direction * self._recoil_speed()     # el impacto del parry, sin girarse
+            return
         if self.weapon.lunging > 0 and body.contacts.down:
             body.velocity.x = entity.facing * self.weapon.lunging    # el paso adelante de la estocada final
             return
@@ -244,7 +353,7 @@ class PlayerController(Brain):
             entity.facing = direction
 
     def _jump(self, entity : Entity, body : Body, world : World) -> None:
-        if not self.jump_buffer.active or self._parry_locks(body) or self.push_timer.active:
+        if not self.jump_buffer.active or self._parry_locks(body) or self.push_timer.active or self.dash.active:
             return
 
         # Abajo + saltar sobre una plataforma one-way: bajar a través de ella
@@ -287,7 +396,11 @@ class PlayerController(Brain):
             self.jumping = False
 
     def _gravity(self, body : Body) -> None:
-        '''Gravedad asimétrica: sube con la normal, cae con más.'''
+        '''Gravedad asimétrica: sube con la normal, cae con más. Durante el dash no cae.'''
+        if self.dash.active:
+            body.gravity_scale = 0.0
+            body.velocity.y = 0.0
+            return
         body.gravity_scale = self.params.fall_multiplier if body.velocity.y > 0 else 1.0
 
     def _wall_slide(self, entity : Entity, body : Body, world : World) -> None:
@@ -311,8 +424,8 @@ class PlayerController(Brain):
             self.state = MovementState.WALL_SLIDE
         elif not grounded:
             self.state = MovementState.JUMP if body.velocity.y < 0 else MovementState.FALL
-        elif abs(body.velocity.x) > 1.0:
-            self.state = MovementState.RUN
+        elif abs(body.velocity.x) > 1.0 and not self.recoil_timer.active:
+            self.state = MovementState.RUN      # el retroceso del parry no es correr: sigue la pose del contragolpe
         else:
             self.state = MovementState.IDLE
         if self.weapon.busy and self.weapon.current is not None:
@@ -321,6 +434,8 @@ class PlayerController(Brain):
             self.state = MovementState.WAVE_CHARGE
         elif self.charge.busy:
             self.state = MovementState.WAVE_RELEASE
+        if self.dash.active:
+            self.state = MovementState.DASH
         if self.parry.window.active:
             self.state = MovementState.PARRY    # pisa al resto
         elif self.parry.busy:
@@ -338,6 +453,9 @@ class PlayerController(Brain):
         se aplica una vez (0: no cambia la vertical). Corta la estocada y el salto en curso.'''
         self.push_velocity = Vector2(velocity)
         self.push_timer.start(duration)
+        self.recoil_timer.stop()
+        self.dash.stop()
+        self.dash_buffer.stop()
         self.weapon.cancel()
         self.combo.reset()
         self.charge.cancel()
@@ -347,14 +465,36 @@ class PlayerController(Brain):
         if velocity.y != 0:
             body.velocity.y = velocity.y
 
+    def recoil(self, origin : Vector2 | None, center : Vector2, facing : int) -> None:
+        '''Retroceso al rebatir: lejos de ``origin`` (de donde vino el golpe); sin origen, hacia atrás de
+        ``facing``. Un empuje (``push``) o un dash lo cortan.'''
+        if origin is not None and abs(origin.x - center.x) > 1:
+            self.recoil_direction = 1 if center.x > origin.x else -1
+        else:
+            self.recoil_direction = -facing
+        self.recoil_timer.start()
+
+    def _recoil_speed(self) -> float:
+        '''Velocidad del retroceso: arranca en ``2 * distancia / tiempo`` y baja en línea recta hasta 0, así
+        recorre ``PARRY_RECOIL_DISTANCE`` px en ``PARRY_RECOIL_TIME`` s.'''
+        duration = self.recoil_timer.duration
+        if duration <= 0:
+            return 0.0
+        peak = 2 * Config.PARRY_RECOIL_DISTANCE / duration
+        return peak * self.recoil_timer.remaining / duration
+
     def reset(self) -> None:
         '''Vuelve al estado inicial (al reaparecer): sin timers, sin empuje, con control.'''
-        for timer in (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer):
+        for timer in (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer,
+                      self.recoil_timer):
             timer.stop()
         self.parry.window.stop()        # se conserva el objeto: la UI puede estar suscrita a sus eventos
         self.parry.recovery.stop()
         self.parry_buffer.stop()
         self.riposte_pose.stop()
+        for timer in (self.dash, self.dash_cooldown, self.dash_buffer):
+            timer.stop()
+        self.air_dashes = self.params.air_dashes
         self.weapon.cancel()
         self.combo.reset()
         self.charge.cancel()

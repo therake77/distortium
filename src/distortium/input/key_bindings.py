@@ -36,6 +36,7 @@ class KeyBindings:
                 Action.JUMP: Config.KEYS_JUMP,
                 Action.PARRY: Config.KEYS_PARRY,
                 Action.ATTACK: Config.KEYS_ATTACK,
+                Action.DASH: Config.KEYS_DASH,
             },
             {
                 Action.PARRY: Config.MOUSE_PARRY,

@@ -20,7 +20,8 @@ class Resonance:
       ``consume``). La verdad que se repite afina el instrumento. Después la cadena vuelve a empezar.
     - Cada acierto congela el mundo un instante (*hit stop*, ``HIT_STOP``) y hace temblar un poco la
       cámara; los anillos de vibración los suelta el propio ``TuningFork``.
-    - Rebatir suena como un tono puro y deja el próximo golpe con daño extra (``PARRY_BONUS_DAMAGE``).
+    - Rebatir deja el próximo golpe con daño extra (``PARRY_BONUS_DAMAGE``). El sonido del parry no es
+      un tono: es un archivo (``Config.PARRY_SOUND``) y lo hace sonar ``ParryFeedback``.
 
     Se engancha a los eventos del arma y del parry: ninguno de los dos sabe que existe. Las ondas sonoras
     no suben la cadena: solo los golpes del diapasón la afinan.
@@ -28,7 +29,6 @@ class Resonance:
 
     NOTES : tuple[int, ...] = (0, 2, 4, 7)      # semitonos sobre La 440: La, Si, Do#, Mi
     CHORD : tuple[int, ...] = (0, 4, 7, 12)      # La mayor con la octava
-    PARRY_NOTE : tuple[int, ...] = (12,)         # tono puro, una octava arriba
     RING : tuple[int, int, int, int] = (236, 230, 222, 220)
     FLARE : tuple[int, int, int] = (255, 236, 220)
     TUNE_STOP : float = 0.1                      # s de hit stop al afinarse (más que un golpe normal)
@@ -45,7 +45,7 @@ class Resonance:
         self.chain = 0
         self.window = Timer(Config.RESONANCE_WINDOW)
         self.tuned_timer = Timer(Config.RESONANCE_TUNED_TIME)
-        self.synth.preload(*((note,) for note in self.NOTES), self.CHORD, self.PARRY_NOTE)
+        self.synth.preload(*((note,) for note in self.NOTES), self.CHORD)
         weapon.subscribe(self._on_hit)
         parry.subscribe(self._on_parry)
 
@@ -98,5 +98,4 @@ class Resonance:
 
     def _on_parry(self, event : ParryEvent) -> None:
         if event == ParryEvent.SUCCEEDED:
-            self.synth.play(*self.PARRY_NOTE)
             self.weapon.empower(Config.PARRY_BONUS_DAMAGE)
