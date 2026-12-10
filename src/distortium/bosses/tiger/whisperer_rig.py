@@ -31,6 +31,8 @@ class WhispererRig:
 
     FOOT_CONTACTS : tuple[tuple[float, float], ...] = ((120.0, 286.0), (350.0, 298.0))
 
+    HAND_SCALE : float = 0.67
+
     @classmethod
     def pack(cls) -> RigPack:
         return RigPack.load(cls.JSON_PATH)
@@ -41,6 +43,10 @@ class WhispererRig:
             contacts={
                 cls.FOOT_NEAR: cls.FOOT_CONTACTS,
                 cls.FOOT_FAR: cls.FOOT_CONTACTS,
+            },
+            scale={
+                cls.HAND_NEAR: cls.HAND_SCALE,
+                cls.HAND_FAR: cls.HAND_SCALE,
             },
             inherit_rotation={
                 cls.LEG_UPPER_NEAR: False,

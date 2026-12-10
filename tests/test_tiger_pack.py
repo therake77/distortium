@@ -8,6 +8,7 @@ import pytest
 from pygame import Surface, Vector2
 
 from distortium.animation.pose import Pose
+from distortium.animation.pose_library import PoseLibrary
 from distortium.animation.skeleton import Skeleton
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.bosses.tiger.pillar import Pillar, PillarSprite
@@ -38,6 +39,7 @@ from distortium.render.renderer import Color
 from distortium.render.renderer_factory import RendererFactory
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
+from distortium.tools.rig_pack.reference_sheets import OffscreenSurfaceRenderer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.base import Background
 from distortium.world.base import World
@@ -136,6 +138,55 @@ def test_tiger_rig_19_bones_contacts_and_eye_punto(dummy_pygame: None) -> None:
     assert nod_eye.y > idle_eye.y
 
 
+def _tiger_skeleton() -> Skeleton:
+    return Skeleton.load(TigerRig.spec(), AssetManager(Config.ASSETS_DIR), TigerTuning.HEIGHT)
+
+
+def test_tiger_idle_silhouette_proportion(dummy_pygame: None) -> None:
+    skeleton = _tiger_skeleton()
+    pose = TigerClips.idle().keyframes[0].pose
+    canvas = Surface((900, 500), pygame.SRCALPHA)
+    renderer = OffscreenSurfaceRenderer(canvas)
+    skeleton.draw(renderer, Vector2(450.0, 450.0), pose)
+    box = canvas.get_bounding_rect(min_alpha=40)
+    assert 1.35 <= box.width / box.height <= 1.70
+
+
+def test_tiger_no_piece_larger_than_chest(dummy_pygame: None) -> None:
+    bones = {bone.spec.name: bone for bone in _tiger_skeleton().bones}
+    chest = bones[TigerRig.CHEST].size
+    chest_area = chest.x * chest.y
+    for name, bone in bones.items():
+        assert bone.size.x * bone.size.y <= chest_area, name
+
+
+def test_tiger_paw_drawn_over_its_shin(dummy_pygame: None) -> None:
+    skeleton = _tiger_skeleton()
+    order = [skeleton.bones[index].spec.name for index in skeleton.draw_order]
+    for shin, paw in (
+        (TigerRig.FRONT_SHIN_NEAR, TigerRig.FRONT_PAW_NEAR),
+        (TigerRig.FRONT_SHIN_FAR, TigerRig.FRONT_PAW_FAR),
+        (TigerRig.HIND_SHIN_NEAR, TigerRig.HIND_PAW_NEAR),
+        (TigerRig.HIND_SHIN_FAR, TigerRig.HIND_PAW_FAR),
+    ):
+        assert order.index(paw) > order.index(shin)
+
+
+@pytest.mark.parametrize("pose_name", sorted(PoseLibrary(TigerRig.pack()).poses))
+def test_tiger_paws_reach_the_floor_in_reference_poses(dummy_pygame: None, pose_name: str) -> None:
+    skeleton = _tiger_skeleton()
+    pose = TigerClips._from_ref(pose_name)
+    paws = {TigerRig.FRONT_PAW_NEAR, TigerRig.FRONT_PAW_FAR, TigerRig.HIND_PAW_NEAR, TigerRig.HIND_PAW_FAR}
+    gaps = {
+        placement.bone.spec.name: -max(point.y for point in Skeleton._points(placement, placement.bone.contacts))
+        for placement in skeleton.solve(pose)
+        if placement.bone.spec.name in paws
+    }
+    assert min(gaps.values()) <= 2.0
+    if pose_name == "idle":
+        assert max(gaps.values()) <= 2.0
+
+
 def test_tiger_clips_use_19_bone_ids_and_cover_states() -> None:
     clips = TigerClips.all()
     required = {
@@ -220,6 +271,16 @@ def test_tiger_hurtbox_tight_and_eye_glint_windups(dummy_pygame: None) -> None:
         assert stalk_glints == []
     finally:
         renderer.close()
+
+
+def test_whisperer_hand_not_wider_than_forearm(dummy_pygame: None) -> None:
+    skeleton = Skeleton.load(WhispererRig.spec(), AssetManager(Config.ASSETS_DIR), TigerTuning.FIGURE_REST_HEIGHT)
+    bones = {bone.spec.name: bone for bone in skeleton.bones}
+    for hand, forearm in (
+        (WhispererRig.HAND_NEAR, WhispererRig.ARM_LOWER_NEAR),
+        (WhispererRig.HAND_FAR, WhispererRig.ARM_LOWER_FAR),
+    ):
+        assert bones[hand].bounds.width <= bones[forearm].bounds.width
 
 
 def test_whisperer_rig_and_clips_new_pack(dummy_pygame: None) -> None:

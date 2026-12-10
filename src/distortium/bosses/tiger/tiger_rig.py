@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import ClassVar
 
 from distortium.animation.rig import RigSpec
 from distortium.animation.rig_pack import RigOverlay, RigPack, RigPackAdapter
@@ -37,6 +38,29 @@ class TigerRig:
     HIP_BELLY_CONTACTS : tuple[tuple[float, float], ...] = ((300.0, 520.0),)
     CHEST_BELLY_CONTACTS : tuple[tuple[float, float], ...] = ((320.0, 625.0),)
 
+    BONE_SCALE : ClassVar[dict[str, float]] = {
+        HIP: 1.25,
+        CHEST: 1.3,
+        NECK: 0.85,
+        HEAD: 1.7,
+        JAW: 1.7,
+        TAIL_BASE: 1.2,
+        TAIL_TIP: 1.5,
+        FRONT_THIGH_FAR: 1.6,
+        FRONT_THIGH_NEAR: 1.6,
+        FRONT_SHIN_FAR: 1.4,
+        FRONT_SHIN_NEAR: 1.4,
+        FRONT_PAW_FAR: 0.7,
+        FRONT_PAW_NEAR: 0.7,
+        HIND_THIGH_FAR: 1.6,
+        HIND_THIGH_NEAR: 1.6,
+        HIND_SHIN_FAR: 1.4,
+        HIND_SHIN_NEAR: 1.4,
+        HIND_PAW_FAR: 1.15,
+        HIND_PAW_NEAR: 1.15,
+    }
+    REST_ANGLE : ClassVar[dict[str, float]] = {TAIL_BASE: 215.0, TAIL_TIP: -30.0}
+
     @classmethod
     def pack(cls) -> RigPack:
         return RigPack.load(cls.JSON_PATH)
@@ -51,7 +75,9 @@ class TigerRig:
                 cls.HIND_PAW_FAR: cls.HIND_PAW_CONTACTS,
                 cls.HIP: cls.HIP_BELLY_CONTACTS,
                 cls.CHEST: cls.CHEST_BELLY_CONTACTS,
-            }
+            },
+            scale=cls.BONE_SCALE,
+            rest_angle=cls.REST_ANGLE,
         )
 
     @classmethod
