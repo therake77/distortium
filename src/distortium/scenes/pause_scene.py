@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import override
 
-from pygame import Vector2
+from pygame import Rect, Vector2
 
 from distortium.render.renderer import Renderer
 from distortium.scenes.menu_scene import MenuScene
@@ -13,21 +13,40 @@ from distortium.ui.menu import Menu
 
 class PauseScene(MenuScene):
     '''La pausa: se apila encima del juego (``SceneManager.push``), que queda congelado y se ve debajo
-    tras un velo. Continuar (o Esc) la saca; Abandonar le pasa la decisión al modo de juego (la historia
-    vuelve al menú principal, el desafío a la selección, sin guardar el intento).'''
+    tras un velo oscuro, con una tarjeta en el centro. Continuar (o Esc) la saca; Abandonar le pasa la
+    decisión al modo de juego (la historia vuelve al menú principal, el desafío a la selección, sin
+    guardar el intento). Como no es opaca, su fondo (``MenuScene.build_backdrop``) no pinta nada.'''
 
     OPAQUE = False
     HINT = ""
+    CARD_SIZE : tuple[int, int] = (380, 290)
+    BUTTON_SIZE : tuple[int, int] = (260, 50)
+
+    @override
+    def enter(self) -> None:
+        self.flow.music.duck()          # la música baja mientras dura la pausa
+
+    @override
+    def exit(self) -> None:
+        self.flow.music.restore()
 
     @override
     def build_menu(self) -> Menu:
         flow = self.flow
+        card = self.card
         return Menu.column([
             Button("Continuar", flow.resume),
             Button("Abandonar", flow.abandon),
-        ], Vector2(self.screen.centerx, 400), on_back=flow.resume)
+        ], Vector2(card.centerx, card.top + 182), size=self.BUTTON_SIZE, gap=16, on_back=flow.resume)
+
+    @property
+    def card(self) -> Rect:
+        width, height = self.CARD_SIZE
+        return Rect(self.screen.centerx - width // 2, self.screen.centery - height // 2, width, height)
 
     @override
     def draw_content(self, renderer : Renderer) -> None:
         renderer.fill_rect(self.screen, Config.UI_PAUSE_VEIL)
-        self.write(renderer, "Pausa", Vector2(self.screen.centerx, 200), self.TITLE_SIZE, Config.UI_TEXT, "center")
+        card = self.card
+        self.draw_card(renderer, card)
+        self.write(renderer, "PAUSA", Vector2(card.centerx, card.top + 30), self.HEADING_SIZE + 8, Config.UI_TEXT, "center")

@@ -9,7 +9,7 @@ class Config:
     FPS = 60
     START_SCENE = "menu"         # con qué arranca el juego: "menu" (menú principal) o un nivel de LevelRegistry
                                  # ("piso1" | "jefe1"), que se juega directo en modo historia (para desarrollar)
-    LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último se vuelve al primero
+    LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último, el final del juego
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
     GL_ERROR_CHECKING = True     # solo OpenGL: PyOpenGL verifica errores tras cada llamada (más lento); False al publicar
@@ -25,16 +25,25 @@ class Config:
     FADE_OUT_TIME = 0.6                  # s cubriéndose
     FADE_HOLD_TIME = 0.25                # s con la pantalla cubierta (la escena nueva ya corre detrás)
     FADE_IN_TIME = 0.7                   # s descubriéndose
+    DEATH_RETRY_FADE_OUT = 0.25          # reintentar desde el game over: un fundido pálido corto (s cubriéndose,
+    DEATH_RETRY_FADE_HOLD = 0.1          # cubierta
+    DEATH_RETRY_FADE_IN = 0.35           # y descubriéndose)
 
-    # Menús y registros del modo desafío (provisional: la parte gráfica de la interfaz está por hacer)
+    # Menús y registros del modo desafío: niebla oscura, tarjetas con borde y el rojo del aviso del tigre
+    # para el foco (la estética de las pantallas de feat/combate-rapido). Colores con alfa: se mezclan.
     UI_FONT : str | None = None          # fuente de la interfaz, en assets/ (p. ej. "fonts/x.ttf"); None: la de pygame
-    UI_BACKGROUND = (12, 10, 14)
-    UI_TEXT = (226, 220, 210)
-    UI_TEXT_DIM = (132, 126, 120)
-    UI_ACCENT = (255, 214, 120)          # el dorado del destello del parry: el foco de los menús
-    UI_BUTTON = (34, 30, 38)
-    UI_BUTTON_FOCUS = (64, 54, 44)
-    UI_PAUSE_VEIL = (8, 6, 10, 170)      # velo sobre el juego congelado en la pausa
+    UI_BACKGROUND = (10, 8, 14)          # fondo de los menús
+    UI_GAME_OVER_BACKGROUND = (24, 22, 28)   # el game over es más pálido: el profesor cedió a la niebla
+    UI_TEXT = (232, 226, 214)            # hueso: títulos y texto con foco
+    UI_TEXT_DIM = (146, 138, 152)        # texto secundario y botones sin foco
+    UI_ACCENT = (200, 55, 45)            # rojo: el borde del botón con foco, la línea del título, "Derrota"
+    UI_HIGHLIGHT = (242, 206, 116)       # dorado: victoria, récords, el nombre del desafío elegido
+    UI_CARD = (18, 15, 24, 235)          # tarjeta que agrupa título y botones
+    UI_CARD_BORDER = (68, 58, 76, 230)
+    UI_BUTTON = (28, 24, 36, 220)
+    UI_BUTTON_FOCUS = (46, 28, 36, 240)
+    UI_PAUSE_VEIL = (8, 6, 12, 185)      # velo sobre el juego congelado en la pausa
+    VICTORY_BANNER_TIME = 2.0            # s que se ve el cartel de victoria (cubre la pausa antes de pasar de piso)
     TEXT_CACHE_LIMIT = 256               # imágenes de texto guardadas a la vez (TextCache descarta la menos usada)
     RECORDS_PATH : Path | None = None    # registros del desafío (JSON); None: %APPDATA%/distortium/records.json
     RECORDS_RECENT = 10                  # partidas que se guardan por desafío

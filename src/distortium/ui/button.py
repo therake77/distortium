@@ -12,13 +12,14 @@ from distortium.shared.config import Config
 class Button:
     '''Un botón de menú: un rectángulo en pantalla, su texto y lo que hace al elegirlo (``on_press``).
 
-    No lee la entrada: lo maneja un ``Menu`` (foco, mouse, confirmar). Se dibuja provisional: un
-    rectángulo liso y el texto centrado; con foco, más claro, con el texto dorado y una franja a la
-    izquierda. ``enabled`` en False lo deja visible pero apagado y no se puede elegir.
+    No lee la entrada: lo maneja un ``Menu`` (foco, mouse, confirmar). Se dibuja como una opción de
+    tarjeta: fondo translúcido con un borde fino; con foco, el borde en rojo (``Config.UI_ACCENT``), el
+    fondo más cálido y el texto claro. ``enabled`` en False lo deja visible pero apagado y no se puede
+    elegir.
     '''
 
-    TEXT_SIZE : int = 34
-    MARK_WIDTH : int = 6
+    TEXT_SIZE : int = 28
+    BORDER : int = 1
 
     label : str
     rect : Rect
@@ -35,12 +36,11 @@ class Button:
         return self.rect.collidepoint(point.x, point.y)
 
     def draw(self, renderer : Renderer, text : TextCache, focused : bool) -> None:
-        renderer.fill_rect(self.rect, Config.UI_BUTTON_FOCUS if focused and self.enabled else Config.UI_BUTTON)
-        if focused and self.enabled:
-            renderer.fill_rect(Rect(self.rect.left, self.rect.top, self.MARK_WIDTH, self.rect.height), Config.UI_ACCENT)
-        if not self.enabled:
-            color = Config.UI_TEXT_DIM
-        else:
-            color = Config.UI_ACCENT if focused else Config.UI_TEXT
+        active = focused and self.enabled
+        renderer.fill_rect(self.rect.inflate(self.BORDER * 2, self.BORDER * 2), Config.UI_ACCENT if active else Config.UI_CARD_BORDER)
+        renderer.fill_rect(self.rect, Config.UI_BUTTON_FOCUS if active else Config.UI_BUTTON)
+        color = Config.UI_TEXT if active else Config.UI_TEXT_DIM
         height = text.measure(self.label, self.TEXT_SIZE).y
-        text.draw(renderer, self.label, Vector2(self.rect.centerx, self.rect.centery - height / 2), self.TEXT_SIZE, color, "center")
+        alpha = 255 if self.enabled else 110
+        text.draw(renderer, self.label, Vector2(self.rect.centerx, self.rect.centery - height / 2), self.TEXT_SIZE,
+                  (*color, alpha), "center")

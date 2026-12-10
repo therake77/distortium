@@ -12,6 +12,7 @@ from distortium.levels.level_events import ArenaLocked, CheckpointReached, Level
 from distortium.levels.level_registry import LevelRegistry
 from distortium.render.renderer import Renderer
 from distortium.scenes.scene import Scene
+from distortium.ui.victory_banner import VictoryBanner
 
 if TYPE_CHECKING:
     from distortium.scenes.game_flow import GameFlow
@@ -32,6 +33,9 @@ class GameplayScene(Scene):
     - ``LevelCompleted`` y ``PlayerDied``: se los pasa a ``GameFlow``, que decide la escena siguiente
       (según el modo de juego de la sesión).
 
+    Al nivel le suma el cartel de victoria (``VictoryBanner``, en el HUD del mundo), que escucha el
+    ``BossDefeated`` del encuentro: así cualquier nivel con jefe lo tiene, en la historia y en el desafío.
+
     Esc (``Action.BACK``) abre la pausa (``GameFlow.pause``): el juego queda congelado debajo.
     '''
 
@@ -40,6 +44,7 @@ class GameplayScene(Scene):
     flow : GameFlow
     level : Level
     camera : Camera
+    banner : VictoryBanner
     started : bool              # ya dio al menos un paso
     skipped : bool              # el paso anterior el mundo estaba congelado: nadie vio sus toques
 
@@ -52,6 +57,7 @@ class GameplayScene(Scene):
         self.started = False
         self.skipped = False
         self.level.events.subscribe(self._on_level_event)
+        self.banner = VictoryBanner.attach(self.level.world, self.level.events, flow.text)
 
     @override
     def update(self, dt : float) -> None:

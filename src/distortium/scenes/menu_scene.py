@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING, override
 
 from pygame import Rect, Vector2
 
-from distortium.render.renderer import Renderer
+from distortium.render.renderer import Color, Renderer
+from distortium.scenes.menu_backdrop import MenuBackdrop, PlainBackdrop
 from distortium.scenes.scene import Scene
 from distortium.shared.config import Config
 from distortium.ui.menu import Menu
@@ -18,10 +19,13 @@ class MenuScene(Scene):
     '''Base de las pantallas de menú (patrón Template Method): lee la entrada, maneja su ``Menu`` y dibuja
     fondo -> ``draw_content`` (lo propio de cada pantalla) -> botones -> ayuda de controles.
 
-    Provisional: fondo liso (``Config.UI_BACKGROUND``), rectángulos y texto con la fuente por defecto. Si
-    la escena no es opaca (la pausa) no pinta el fondo: se ve el juego congelado debajo.
+    El fondo es un ``MenuBackdrop`` (patrón Strategy, por composición): cada pantalla elige el suyo con
+    ``build_backdrop`` (por defecto, liso con ``Config.UI_BACKGROUND``; uno con niebla y partículas es
+    ``AmbientBackdrop``). Una escena que no es opaca (la pausa) usa un fondo sin color y se ve el juego
+    congelado debajo. ``draw_card`` dibuja la tarjeta con borde que agrupa título y botones.
 
-    Mientras hay una transición (``input_enabled`` en False) la entrada se limpia y el menú no responde.
+    Mientras hay una transición (``input_enabled`` en False) la entrada se limpia y el menú no responde,
+    pero el fondo sigue animándose.
     '''
 
     TITLE_SIZE : int = 72
@@ -30,20 +34,29 @@ class MenuScene(Scene):
     HINT_SIZE : int = 20
     HINT : str = "Flechas o W/S: elegir  ·  Enter, Espacio o Z: aceptar  ·  Esc: volver"
 
+    CARD_BORDER : int = 2                   # px del borde de las tarjetas
+
     flow : GameFlow
     menu : Menu
+    backdrop : MenuBackdrop
 
     def __init__(self, flow : GameFlow) -> None:
         super().__init__()
         self.flow = flow
+        self.backdrop = self.build_backdrop()
         self.menu = self.build_menu()
 
     @abstractmethod
     def build_menu(self) -> Menu:
         '''Los botones de la pantalla (se llama al construirla).'''
 
+    def build_backdrop(self) -> MenuBackdrop:
+        '''El fondo de la pantalla (se llama al construirla): liso, o nada si la escena no es opaca.'''
+        return PlainBackdrop(Config.UI_BACKGROUND if self.OPAQUE else None)
+
     @override
     def update(self, dt : float) -> None:
+        self.backdrop.update(dt)
         if not self.input_enabled:
             self.flow.input.clear()
             return
@@ -53,8 +66,7 @@ class MenuScene(Scene):
     @override
     def draw(self, renderer : Renderer) -> None:
         renderer.reset_view()
-        if self.OPAQUE:
-            renderer.fill_rect(self.screen, Config.UI_BACKGROUND)
+        self.backdrop.draw(renderer, self.screen)
         self.draw_content(renderer)
         self.menu.draw(renderer, self.flow.text)
         if self.HINT:
@@ -71,8 +83,14 @@ class MenuScene(Scene):
         return Rect(0, 0, round(self.flow.viewport.x), round(self.flow.viewport.y))
 
     def write(self, renderer : Renderer, text : str, position : Vector2, size : int,
-              color : tuple[int, int, int] | None = None, align : str = "left") -> None:
+              color : Color | None = None, align : str = "left") -> None:
         self.flow.text.draw(renderer, text, position, size, color if color is not None else Config.UI_TEXT, align)
+
+    def draw_card(self, renderer : Renderer, rect : Rect) -> None:
+        '''La tarjeta translúcida con borde que agrupa el contenido de una pantalla.'''
+        border = self.CARD_BORDER
+        renderer.fill_rect(rect.inflate(border * 2, border * 2), Config.UI_CARD_BORDER)
+        renderer.fill_rect(rect, Config.UI_CARD)
 
 
 def format_time(seconds : float | None) -> str:
