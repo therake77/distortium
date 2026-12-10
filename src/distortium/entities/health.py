@@ -18,6 +18,8 @@ class Health:
 
     - ``damage`` resta vida salvo durante la invulnerabilidad (``invulnerability`` s después de cada
       golpe, o mientras ``invulnerable`` esté forzado). Devuelve si el golpe contó.
+    - ``shield_for`` protege un rato por una acción propia (el acorde perfecto). Es otro timer que el de
+      la invulnerabilidad tras un golpe: no hace parpadear al jugador ni se confunde con haber recibido daño.
     - ``heal`` suma vida (con decimales: la regeneración por segundo puede ser fraccionaria) sin pasar
       de ``maximum``.
     - Al llegar a 0 avisa ``DIED`` una sola vez; ``reset`` la deja como nueva.
@@ -29,6 +31,7 @@ class Health:
     maximum : float
     current : float
     invulnerability : Timer       # ventana tras recibir daño
+    shield : Timer                # protección por una acción propia (el acorde perfecto), sin parpadeo
     locked : bool                 # invulnerable por decisión de otro (p. ej. el tigre tendido en la fase 2)
     listeners : list[Callable[[HealthEvent, float], None]]
 
@@ -38,6 +41,7 @@ class Health:
         self.maximum = maximum
         self.current = maximum
         self.invulnerability = Timer(invulnerability)
+        self.shield = Timer(0.0)
         self.locked = False
         self.listeners = []
 
@@ -52,7 +56,11 @@ class Health:
 
     @property
     def invulnerable(self) -> bool:
-        return self.locked or self.invulnerability.active
+        return self.locked or self.invulnerability.active or self.shield.active
+
+    def shield_for(self, duration : float) -> None:
+        '''Invulnerable ``duration`` s por una acción propia (no por un golpe recibido).'''
+        self.shield.start(max(self.shield.remaining, duration))
 
     def subscribe(self, listener : Callable[[HealthEvent, float], None]) -> None:
         '''``listener(evento, cantidad)``: cuánto daño o curación hubo (0 en ``DIED``).'''
@@ -60,6 +68,7 @@ class Health:
 
     def update(self, dt : float) -> None:
         self.invulnerability.update(dt)
+        self.shield.update(dt)
 
     def damage(self, amount : float) -> bool:
         '''Resta ``amount`` de vida. Devuelve ``False`` si no contó (invulnerable, muerta o sin daño).'''
@@ -90,6 +99,7 @@ class Health:
     def reset(self) -> None:
         self.current = self.maximum
         self.invulnerability.stop()
+        self.shield.stop()
         self.locked = False
 
     def _emit(self, event : HealthEvent, amount : float) -> None:

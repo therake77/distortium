@@ -34,6 +34,14 @@ class HitResult(StrEnum):
         return self in (HitResult.DAMAGED, HitResult.KILLED)
 
 
+class WaveReaction(StrEnum):
+    '''Cómo responde una entidad a una onda del jugador (la onda sonora, el acorde perfecto): ver
+    ``Entity.react_to_wave``. Las que reaccionan no reciben además el golpe de la onda.'''
+    NONE = "none"              # no le pasa nada especial: la onda la golpea como a cualquiera
+    CANCELED = "canceled"      # se deshizo (un susurro: dos ondas que se encuentran se cancelan)
+    DEFLECTED = "deflected"    # la onda la desvió (una moneda que sale rebotada)
+
+
 class Strike:
     '''Un golpe activo: un área que alcanza UNA vez a cada objetivo que toque mientras dura.
 

@@ -4,7 +4,6 @@ from pygame import Vector2
 
 from distortium.audio.tone_synth import ToneSynth
 from distortium.entities.effects import FlareEffect, RingEffect
-from distortium.entities.parry import Parry, ParryEvent
 from distortium.entities.weapon import TuningFork, WeaponHit
 from distortium.shared.config import Config
 from distortium.shared.timer import Timer
@@ -20,11 +19,12 @@ class Resonance:
       ``consume``). La verdad que se repite afina el instrumento. Después la cadena vuelve a empezar.
     - Cada acierto congela el mundo un instante (*hit stop*, ``HIT_STOP``) y hace temblar un poco la
       cámara; los anillos de vibración los suelta el propio ``TuningFork``.
-    - Rebatir deja el próximo golpe con daño extra (``PARRY_BONUS_DAMAGE``). El sonido del parry no es
-      un tono: es un archivo (``Config.PARRY_SOUND``) y lo hace sonar ``ParryFeedback``.
+    - Mientras está afinado, los golpes cuerpo a cuerpo hacen más daño: lo aplica ``TunedMultiplier``
+      (un ``DamageModifier`` del arma) leyendo ``tuned``. El bonus de daño tras rebatir no es suyo: es de
+      ``ParryRewards``.
 
-    Se engancha a los eventos del arma y del parry: ninguno de los dos sabe que existe. Las ondas sonoras
-    no suben la cadena: solo los golpes del diapasón la afinan.
+    Se engancha a los eventos del arma: el arma no sabe que existe. Las ondas sonoras no suben la cadena:
+    solo los golpes del diapasón la afinan.
     '''
 
     NOTES : tuple[int, ...] = (0, 2, 4, 7)      # semitonos sobre La 440: La, Si, Do#, Mi
@@ -40,7 +40,7 @@ class Resonance:
     tuned_timer : Timer
     tunings : int                  # veces que se afinó (estadísticas del modo desafío)
 
-    def __init__(self, weapon : TuningFork, parry : Parry, synth : ToneSynth | None = None) -> None:
+    def __init__(self, weapon : TuningFork, synth : ToneSynth | None = None) -> None:
         self.weapon = weapon
         self.synth = synth if synth is not None else ToneSynth.shared()
         self.chain = 0
@@ -49,7 +49,6 @@ class Resonance:
         self.tunings = 0
         self.synth.preload(*((note,) for note in self.NOTES), self.CHORD)
         weapon.subscribe(self._on_hit)
-        parry.subscribe(self._on_parry)
 
     @property
     def tuned(self) -> bool:
@@ -98,7 +97,3 @@ class Resonance:
         hit.world.shake(Config.HIT_SHAKE * 2)
         if self.weapon.trail is not None:
             self.weapon.trail.brighten()        # el golpe que afina deja una estela más brillante
-
-    def _on_parry(self, event : ParryEvent) -> None:
-        if event == ParryEvent.SUCCEEDED:
-            self.weapon.empower(Config.PARRY_BONUS_DAMAGE)

@@ -19,6 +19,10 @@ class BossFight(WorldSystem):
 
     ``info``: quién es el jefe (``BossInfo``: nombre, proverbio y traducción), para el HUD, el cartel de
     victoria y los desafíos.
+
+    Lectura para el HUD (``Hud``, protocolo ``BossReadout``): además de ``info``, ``boss_fraction`` y
+    ``phase``, ``pending_fraction`` (vida que el jefe recuperaría si nadie lo impide: el tramo que late en
+    la barra) y ``timer_fraction`` (lo que queda de una fase con tiempo). Por defecto 0: no se muestran.
     '''
 
     @property
@@ -42,3 +46,11 @@ class BossFight(WorldSystem):
     @property
     def finished(self) -> bool:
         return self.cleared
+
+    @property
+    def pending_fraction(self) -> float:
+        return 0.0
+
+    @property
+    def timer_fraction(self) -> float:
+        return 0.0

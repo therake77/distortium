@@ -8,7 +8,7 @@ from pygame import Rect, Vector2
 
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
-from distortium.entities.combat import HitResult, Strike, Team
+from distortium.entities.combat import HitResult, Strike, Team, WaveReaction
 from distortium.entities.effects import RingEffect
 from distortium.render.renderer import Color, Renderer
 from distortium.shared.config import Config
@@ -50,8 +50,10 @@ class SoundWave(Entity):
 
     Daña una vez a cada objetivo que el frente delantero cruce dentro del cono, con un ``Attack`` a
     distancia (``ranged``): las figuras que susurran lo ignoran (los rumores no se desmienten de lejos).
-    Deshace los susurros que cruza (cualquier entidad con ``dispel``). La afinada aturde un instante
-    (``stagger``). En el suelo, lo que quedaría por debajo del piso no se dibuja (``floor_y``).
+    Antes de golpear le pregunta a cada entidad de otro bando que el frente cruza cómo reacciona a la onda
+    (``Entity.react_to_wave``): un susurro se deshace, una moneda rebota; las que reaccionan no reciben el
+    golpe y no se les vuelve a preguntar. La afinada sacude un instante a lo que daña (``Entity.stagger``).
+    En el suelo, lo que quedaría por debajo del piso no se dibuja (``floor_y``).
 
     Se dibuja con el trazo de ``assets/vfx/onda_trazo.png`` repetido a lo largo de cada arco (``draw_arc``):
     así un frente de cualquier radio no necesita su propia imagen.
@@ -74,6 +76,7 @@ class SoundWave(Entity):
     time : float
     reached : float                 # radio del frente delantero en el paso anterior
     strike : Strike
+    reacted : set[int]              # ids de las entidades que ya reaccionaron a esta onda
 
     def __init__(
             self,
@@ -96,6 +99,7 @@ class SoundWave(Entity):
         self.time = 0.0
         self.reached = 0.0
         self.strike = Strike(Team.PLAYER, self._attack)
+        self.reacted = set()
 
     # ------------------------------------------------------------------ forma
 
@@ -128,16 +132,14 @@ class SoundWave(Entity):
         now = self.radius(self.time)
         near, far = self.reached - self.BAND, now + self.BAND
         self.reached = now
-        self._dispel(near, far, world)
+        self._react(near, far, world)
         for target in self._crossed(near, far, world):
             result = self.strike.hit(target)
             if result is HitResult.IGNORED:
                 continue
             self._impact(target, world)
             if result.landed and self.tier.stagger > 0:
-                stagger = getattr(target, "stagger", None)
-                if callable(stagger):
-                    stagger(self.tier.stagger)
+                target.stagger(self.tier.stagger)
         if self.time >= self.duration:
             self.kill()
 
@@ -199,19 +201,22 @@ class SoundWave(Entity):
         '''Las entidades de otro bando con alguna parte de su hurtbox en la franja que barrió el frente.'''
         found : list[Entity] = []
         for entity in list(world.entities):
-            if not entity.alive or entity.team == self.team:
+            if not entity.alive or entity.team == self.team or id(entity) in self.reacted:
                 continue
             box = entity.hurtbox
             if box is not None and any(self.inside(point, near, far) for point in self._samples(box)):
                 found.append(entity)
         return found
 
-    def _dispel(self, near : float, far : float, world : World) -> None:
-        '''Deshace los susurros que cruza el frente (cualquier entidad enemiga con ``dispel``).'''
+    def _react(self, near : float, far : float, world : World) -> None:
+        '''Las entidades de otro bando cuyo centro cruza el frente reaccionan a la onda (``react_to_wave``).'''
         for entity in list(world.entities):
-            dispel = getattr(entity, "dispel", None)
-            if entity.team == Team.ENEMY and entity.alive and callable(dispel) and self.inside(entity.position, near, far):
-                dispel(world)
+            if not entity.alive or entity.team == self.team or id(entity) in self.reacted:
+                continue
+            if not self.inside(Vector2(entity.center), near, far):
+                continue
+            if entity.react_to_wave(self._attack(), world) is not WaveReaction.NONE:
+                self.reacted.add(id(entity))
 
     @staticmethod
     def _samples(box : Rect) -> list[Vector2]:

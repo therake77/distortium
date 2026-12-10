@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from pygame import Rect, Vector2
 
-from distortium.entities.combat import HitResult, Team
+from distortium.entities.combat import HitResult, Team, WaveReaction
 from distortium.physics.body import Body
 from distortium.physics.solver import PhysicsSolver
 
@@ -36,6 +36,11 @@ class Entity:
     Combate: ``team`` (los golpes no dañan a su propio bando), ``hurtbox`` (dónde se la puede
     golpear) y ``receive_hit`` (rebatir -> daño -> empuje). Las subclases ajustan ``deflects`` (el
     parry del jugador) y ``knock_back`` (cómo la mueve un empuje).
+
+    Ganchos del combate (patrón Template Method: por defecto no hacen nada y cada entidad sobrescribe el
+    que le corresponde): ``react_to_wave`` (cómo responde a una onda del jugador: un susurro se deshace,
+    una moneda rebota), ``stun`` (lo aturde un golpe fuerte, como el acorde perfecto) y ``stagger`` (un
+    aturdimiento breve, el de la onda afinada). Quien golpea los llama sin preguntar qué es la entidad.
 
     ``DRAW_LAYER``: orden de dibujo entre entidades (más alto, más adelante); a igual capa, en el orden
     en que se agregaron al mundo.
@@ -140,6 +145,17 @@ class Entity:
             assert self.health is not None
             return HitResult.DAMAGED if self.health.alive else HitResult.KILLED
         return HitResult.PUSHED if pushed else HitResult.IGNORED
+
+    def react_to_wave(self, attack : Attack, world : World) -> WaveReaction:
+        '''Una onda del jugador (``attack``) la alcanzó. Por defecto no reacciona (``NONE``): la onda la
+        golpea como a cualquiera. Un proyectil que se deshace o rebota lo resuelve aquí y lo dice.'''
+        return WaveReaction.NONE
+
+    def stun(self, duration : float) -> None:
+        '''Un golpe fuerte la aturde ``duration`` s. Por defecto no le hace nada.'''
+
+    def stagger(self, duration : float) -> None:
+        '''Un golpe de lejos la sacude un instante (``duration`` s). Por defecto no le hace nada.'''
 
     def knock_back(self, velocity : Vector2, duration : float) -> None:
         '''Un empuje: por defecto solo cambia la velocidad del cuerpo. Las entidades con control

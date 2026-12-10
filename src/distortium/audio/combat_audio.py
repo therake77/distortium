@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from distortium.audio.sound_cue import SoundCue
 from distortium.audio.sound_library import SoundLibrary
 from distortium.entities.combat import HitResult
+from distortium.entities.harmony import HarmonyEvent
 from distortium.entities.health import HealthEvent
 from distortium.entities.movement_event import MovementEvent
 from distortium.entities.parry import ParryEvent
@@ -26,9 +27,10 @@ class CombatAudio:
     - ``Health``: recibir daño -> ``HURT``.
     - ``PlayerController``: saltar, aterrizar y el dash -> ``JUMP``, ``LAND``, ``DASH``.
     - ``WaveCharge``: sale la onda -> ``WAVE_CAST``, o ``TUNED_WAVE`` si es la afinada.
+    - ``Harmony``: se llena -> ``HARMONY_READY``; se gasta (sale el acorde perfecto) -> ``CHORD``.
 
     Los pasos (``STEP``) no suenan todavía: el controlador no sabe cuándo apoya cada pie (eso es de la
-    animación de correr). Los de la armonía y el acorde se suman con esas mecánicas.
+    animación de correr).
     '''
 
     sounds : SoundLibrary
@@ -43,6 +45,7 @@ class CombatAudio:
         controller.weapon.subscribe(self._on_hit)
         controller.subscribe(self._on_move)
         controller.charge.subscribe(self._on_wave)
+        controller.harmony.subscribe(self._on_harmony)
         if player.health is not None:
             player.health.subscribe(self._on_health)
 
@@ -63,6 +66,9 @@ class CombatAudio:
                MovementEvent.DASHED: SoundCue.DASH}.get(event)
         if cue is not None:
             self.sounds.play(cue)
+
+    def _on_harmony(self, event : HarmonyEvent) -> None:
+        self.sounds.play(SoundCue.HARMONY_READY if event == HarmonyEvent.READY else SoundCue.CHORD)
 
     def _on_wave(self, fired : WaveFired) -> None:
         self.sounds.play(SoundCue.TUNED_WAVE if fired.tuned else SoundCue.WAVE_CAST)
