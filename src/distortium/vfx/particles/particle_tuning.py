@@ -67,6 +67,18 @@ class ParticleTuning:
             AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Drifting((4.0, 10.0), 4.0), (9.0, 13.0), palette.fog, peak=40), 1.0),
         ))
 
+    TITLE : AmbientSpec = AmbientSpec((
+        AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Rising((10.0, 24.0), 10.0), (6.0, 9.0), (232, 226, 214), peak=120), 6.0),
+        AmbientLayerSpec(EmitterSpec(ParticleKind.FLAKE, Falling((18.0, 36.0), 10.0), (8.0, 11.0), (146, 138, 152), peak=110), 2.0),
+    ))
+    VIGNETTE_MIST : AmbientSpec = AmbientSpec((
+        AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Rising((12.0, 26.0), 8.0), (5.0, 8.0), (232, 226, 214), peak=150), 9.0),
+    ))
+    VIGNETTE_FORK : AmbientSpec = AmbientSpec((
+        AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Drifting((4.0, 12.0), 8.0), (1.2, 2.2), FLASH, peak=170), 4.0),
+        AmbientLayerSpec(EmitterSpec(ParticleKind.SPARK, Rising((10.0, 26.0), 6.0), (0.8, 1.6), GOLD, peak=190), 3.0),
+    ))
+
     HIT : BurstSpec = BurstSpec((
         (EmitterSpec(ParticleKind.SPARK, Burst((120.0, 260.0)), (0.18, 0.34), FLASH, damping=5.0), 8),
         (EmitterSpec(ParticleKind.LIGHT, Burst((0.0, 0.0)), (0.12, 0.12), FLASH, peak=176), 1),

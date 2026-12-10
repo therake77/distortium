@@ -26,14 +26,22 @@ class AmbientParticleLayer(BackgroundLayer):
     _emitters : list[tuple[ParticleEmitter, float]]
     _debt : list[float]
     _view : Rect | None
+    _bounds : Rect | None
 
-    def __init__(self, vfx : VfxLibrary, spec : AmbientSpec, rng : random.Random | None = None) -> None:
+    def __init__(
+            self,
+            vfx : VfxLibrary,
+            spec : AmbientSpec,
+            rng : random.Random | None = None,
+            bounds : Rect | None = None,
+        ) -> None:
         rng = rng if rng is not None else random.Random()
         self.pool = ParticlePool(ParticleTuning.AMBIENT_CAPACITY, vfx,
                                  fade_in=ParticleTuning.AMBIENT_FADE_IN, fade_out=ParticleTuning.AMBIENT_FADE_OUT)
         self._emitters = [(ParticleEmitter(layer.emitter, rng), layer.rate) for layer in spec.layers]
         self._debt = [0.0] * len(self._emitters)
         self._view = None
+        self._bounds = bounds
 
     @classmethod
     def for_floor(cls, vfx : VfxLibrary, floor_id : int, rng : random.Random | None = None) -> AmbientParticleLayer:
@@ -55,8 +63,9 @@ class AmbientParticleLayer(BackgroundLayer):
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         margin = ParticleTuning.VIEW_MARGIN
         first = self._view is None
-        self._view = Rect(int(camera_offset.x) - margin, int(camera_offset.y) - margin,
-                          int(renderer.size.x) + 2 * margin, int(renderer.size.y) + 2 * margin)
+        self._view = self._bounds if self._bounds is not None else Rect(
+            int(camera_offset.x) - margin, int(camera_offset.y) - margin,
+            int(renderer.size.x) + 2 * margin, int(renderer.size.y) + 2 * margin)
         if first:
             self._prefill()
         self.pool.draw(renderer, camera_offset)

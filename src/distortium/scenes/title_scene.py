@@ -10,6 +10,9 @@ from pygame.event import Event
 from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.render.renderer import Color, Renderer
 from distortium.scenes.scene import Scene
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
+from distortium.vfx.particles.particle_tuning import ParticleTuning
+from distortium.vfx.vfx_library import VfxLibrary
 
 if TYPE_CHECKING:
     from distortium.scenes.game_flow import GameFlow
@@ -34,12 +37,14 @@ class TitleScene(Scene):
     selected_index: int
     option_rects: list[Rect]
     _time: float
+    _particles: AmbientParticleLayer
 
     def __init__(self, flow: GameFlow) -> None:
         super().__init__()
         self.flow = flow
         self.selected_index = 0
         self._time = 0.0
+        self._particles = AmbientParticleLayer(VfxLibrary(flow.assets), ParticleTuning.TITLE)
         self.option_rects = self._build_option_rects()
 
     @override
@@ -72,6 +77,7 @@ class TitleScene(Scene):
     @override
     def update(self, dt: float) -> None:
         self._time += dt
+        self._particles.update(dt)
 
     @override
     def draw(self, renderer: Renderer) -> None:
@@ -80,6 +86,7 @@ class TitleScene(Scene):
         width, height = int(size.x), int(size.y)
         renderer.fill_rect(Rect(0, 0, width, height), self.BG_COLOR)
         self._draw_mist_backdrop(renderer, width, height)
+        self._particles.draw(renderer, Vector2())
 
         card_w, card_h = min(680, width - 80), min(430, height - 80)
         card = Rect((width - card_w) // 2, (height - card_h) // 2, card_w, card_h)

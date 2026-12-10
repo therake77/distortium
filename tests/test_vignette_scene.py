@@ -112,3 +112,35 @@ def test_professor_is_drawn_as_black_rig_silhouette(dummy_pygame: None) -> None:
         if bare_shot.get_at((x, y)) != rigged_shot.get_at((x, y))
     ]
     assert changed
+
+
+def test_mist_and_fork_vignettes_spawn_particles_inside_frame(dummy_pygame: None) -> None:
+    flow = _flow(Config.ASSETS_DIR)
+    for kind in ("mist", "other_side"):
+        scene = VignetteScene(flow, (VignetteFrame(kind, "t", "l"),), lambda: None)
+        _render(scene)
+        _render(scene)
+        assert scene._particles is not None
+        assert scene._particles.pool.alive > 0
+
+
+def test_other_vignettes_have_no_particles(dummy_pygame: None) -> None:
+    scene = VignetteScene(_flow(Config.ASSETS_DIR), (VignetteFrame("door", "t", "l"),), lambda: None)
+    _render(scene)
+    assert scene._particles is None
+
+
+def test_title_scene_draws_ambient_particles(dummy_pygame: None) -> None:
+    from distortium.scenes.title_scene import TitleScene
+
+    renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "title-particles-test")
+    try:
+        scene = TitleScene(_flow(Config.ASSETS_DIR))
+        for _ in range(3):
+            scene.update(0.5)
+            renderer.begin_frame((0, 0, 0))
+            scene.draw(renderer)
+            renderer.end_frame()
+    finally:
+        renderer.close()
+    assert scene._particles.pool.alive > 0
