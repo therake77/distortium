@@ -1,8 +1,10 @@
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from distortium.input.input_state import InputState
 from distortium.levels.boss_one_arena import BossOneArenaLevel
 from distortium.levels.floor_one import FloorOneLevel
+from distortium.levels.floor_three import FloorThreeLevel
+from distortium.levels.floor_two import FloorTwoLevel
 from distortium.levels.hallway import HallwayLevel
 from distortium.levels.level import Level
 from distortium.scenes.game_session import GameSession
@@ -23,9 +25,11 @@ class LevelRegistry:
     conocer las clases. Para sumar una escena nueva basta con registrarla aquí.
     '''
 
-    LEVELS : dict[str, LevelFactory] = {
+    LEVELS : ClassVar[dict[str, LevelFactory]] = {
         "pasillo": HallwayLevel,        # el pasillo real, antes de la niebla
         "piso1": FloorOneLevel,         # piso 1 del mundo distorsionado, con la arena del tigre al final
+        "piso2": FloorTwoLevel,
+        "piso3": FloorThreeLevel,
         "jefe1": BossOneArenaLevel,     # arena del jefe 1 sola (pruebas): el tigre y los tres que susurran
     }
 

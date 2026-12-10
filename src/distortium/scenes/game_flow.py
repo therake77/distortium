@@ -128,6 +128,9 @@ class GameFlow:
 
     def complete_level(self) -> None:
         '''Pasa al nivel siguiente de ``Progression`` con un fundido a negro.'''
+        if self.progression.is_final(self.session.level):
+            self.start_ending()
+            return
         following = self.progression.next_after(self.session.level)
         self.scenes.change(lambda: self._enter(following), FadeTransition())
 

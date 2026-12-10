@@ -27,3 +27,11 @@ class RetryLevel(DeathPolicy):
     @override
     def on_player_died(self, flow : GameFlow) -> None:
         flow.retry_level()
+
+
+class GameOverPolicy(DeathPolicy):
+    '''Abre la pantalla de derrota en niebla para reintentar o volver al menú.'''
+
+    @override
+    def on_player_died(self, flow : GameFlow) -> None:
+        flow.open_game_over()

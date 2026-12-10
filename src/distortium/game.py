@@ -6,7 +6,7 @@ from distortium.audio.sound_bank import SoundBank
 from distortium.input.input_state import InputState
 from distortium.render.renderer import Renderer
 from distortium.render.renderer_factory import RendererFactory
-from distortium.scenes.death_policy import RetryLevel
+from distortium.scenes.death_policy import GameOverPolicy
 from distortium.scenes.game_flow import GameFlow
 from distortium.scenes.game_session import GameSession
 from distortium.scenes.progression import Progression
@@ -47,7 +47,7 @@ class Game:
         self.scenes = SceneManager()
         self.flow = GameFlow(
             self.scenes, self.assets, self.input, Vector2(Config.W_WIDTH, Config.W_HEIGHT),
-            GameSession(Config.START_LEVEL), Progression(Config.LEVEL_ORDER), RetryLevel(),
+            GameSession(Config.START_LEVEL), Progression(Config.LEVEL_ORDER), GameOverPolicy(),
             on_quit=self._stop,
         )
         SoundBank.shared().preload()

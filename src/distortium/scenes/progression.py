@@ -20,6 +20,9 @@ class Progression:
     def first(self) -> str:
         return self.order[0]
 
+    def is_final(self, level : str) -> bool:
+        return level == self.order[-1]
+
     def next_after(self, level : str) -> str:
         if level not in self.order:
             return self.first
