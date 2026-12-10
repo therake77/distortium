@@ -373,7 +373,8 @@ def test_game_flow_full_lifecycle(dummy_pygame: None, tmp_path: Path) -> None:
         renderer.close()
 
 
-def test_game_escape_opens_pause_instead_of_quitting(dummy_pygame: None) -> None:
+def test_game_escape_opens_pause_instead_of_quitting(dummy_pygame: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Config, "START_IN_MENU", False)
     game = Game()
     game.running = True
     try:

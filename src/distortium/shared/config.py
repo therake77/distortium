@@ -8,8 +8,8 @@ class Config:
     W_WIDTH = 1280
     FPS = 60
     START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("pasillo" | "piso1" | "jefe1")
-    START_IN_MENU = False
-    LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último se vuelve al primero
+    START_IN_MENU = True
+    LEVEL_ORDER : tuple[str, ...] = ("piso1", "piso2", "piso3")
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
     GL_ERROR_CHECKING = True     # solo OpenGL: PyOpenGL verifica errores tras cada llamada (más lento); False al publicar
