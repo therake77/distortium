@@ -1,0 +1,342 @@
+from __future__ import annotations
+
+import math
+from abc import ABC, abstractmethod
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, override
+
+import pygame
+from pygame import Rect, Surface, Vector2
+
+from distortium.animation.clip import AnimationClip
+from distortium.animation.rig import RigSpec
+from distortium.animation.skeleton import Skeleton
+from distortium.audio.sound_cue import SoundCue
+from distortium.audio.sound_library import SoundLibrary
+from distortium.entities.movement_state import MovementState
+from distortium.input.action import Action
+from distortium.levels.professor_clips import ProfessorClips
+from distortium.levels.professor_rig import ProfessorRig
+from distortium.render.renderer import Renderer
+from distortium.scenes.scene import Scene
+from distortium.shared.asset_manager import AssetManager
+from distortium.shared.config import Config
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
+from distortium.vfx.particles.particle_tuning import AmbientSpec, ParticleTuning
+from distortium.vfx.vfx_library import VfxLibrary
+
+if TYPE_CHECKING:
+    from distortium.scenes.game_flow import GameFlow
+
+
+# ---------------------------------------------------------------------- lo que se anima sobre una viñeta
+
+class VignetteOverlay(ABC):
+    '''Algo que se anima encima de la imagen fija de una viñeta (patrón Strategy): cada viñeta puede
+    tener uno. ``frame`` es el rectángulo de la viñeta en pantalla y ``time`` los segundos que lleva a la
+    vista. Las imágenes son PNG de ``assets/vignettes/`` (horneados del dibujo de feat/combate-rapido).'''
+
+    @abstractmethod
+    def draw(self, renderer : Renderer, assets : AssetManager, frame : Rect, time : float) -> None:
+        pass
+
+
+@dataclass(frozen=True)
+class FlickerOverlay(VignetteOverlay):
+    '''Una imagen que parpadea (el tubo fluorescente del pasillo): opacidad ``peak * |sin(frequency * t)|``.'''
+
+    image : str
+    offset : tuple[int, int]        # dónde va, relativo a la esquina de la viñeta
+    peak : int                      # opacidad máxima (0-255)
+    frequency : float               # rad/s
+
+    @override
+    def draw(self, renderer : Renderer, assets : AssetManager, frame : Rect, time : float) -> None:
+        alpha = round(self.peak * abs(math.sin(self.frequency * time)))
+        if alpha > 0:
+            renderer.draw(assets.load_image(self.image), Vector2(frame.left + self.offset[0], frame.top + self.offset[1]), alpha=alpha)
+
+
+@dataclass(frozen=True)
+class RisingMistOverlay(VignetteOverlay):
+    '''Una banda de niebla que sube desde el piso: lleva ``rise = min(top, start + speed * t)`` px subida y
+    se ve solo su parte de arriba (``rise + tail`` px), con el borde de abajo fijo en ``floor`` px del borde
+    superior de la viñeta más ``tail``.'''
+
+    image : str
+    floor : int                     # y (relativa a la viñeta) del piso del que sube
+    start : float                   # px subidos al aparecer
+    speed : float                   # px/s
+    top : float                     # px que sube como máximo
+    tail : int                      # px que se ven por debajo del piso
+
+    @override
+    def draw(self, renderer : Renderer, assets : AssetManager, frame : Rect, time : float) -> None:
+        image = assets.load_image(self.image)
+        rise = int(min(self.top, self.start + self.speed * time))
+        height = min(image.get_height(), rise + self.tail)
+        if height <= 0:
+            return
+        renderer.draw(image.subsurface(Rect(0, 0, image.get_width(), height)), Vector2(frame.left, frame.top + self.floor - rise))
+
+
+# ---------------------------------------------------------------------- datos de las viñetas
+
+@dataclass(frozen=True)
+class VignetteProfessor:
+    '''El profesor en silueta dentro de una viñeta: un instante (``time`` s) del clip ``clip`` de
+    ``ProfessorClips``, con los pies en ``position`` (fracción de la viñeta) y ``height`` px de alto.'''
+
+    clip : str
+    position : tuple[float, float]
+    height : float
+    time : float = 0.0
+    flip : bool = False
+
+
+@dataclass(frozen=True)
+class VignetteFrame:
+    '''Una viñeta: la imagen fija (``assets/``), la línea de texto y lo que se anima encima.
+
+    ``particles``: partículas que flotan sobre la viñeta (``ParticleTuning.VIGNETTE_*``); ``particle_area``
+    las limita a un rectángulo relativo a la viñeta (``None``: la viñeta entera).
+    '''
+
+    image : str
+    line : str
+    professor : VignetteProfessor | None = None
+    overlay : VignetteOverlay | None = None
+    particles : AmbientSpec | None = None
+    particle_area : tuple[int, int, int, int] | None = None
+
+
+# ---------------------------------------------------------------------- escena
+
+class VignetteScene(Scene):
+    '''Viñetas: cuadros fijos con una línea de texto cada uno, que se pasan con un toque y se pueden saltar.
+
+    Las imágenes son PNG (``assets/vignettes/``); encima se anima lo que cada viñeta tenga
+    (``VignetteOverlay``, partículas) y el profesor en silueta, dibujado con su propio esqueleto
+    (``ProfessorRig``) teñido de negro y en una pose de ``ProfessorClips``. En la intro todavía no tiene el
+    diapasón: esos huesos no se dibujan.
+
+    Entrada: confirmar, atacar o derecha (o un clic) pasa a la siguiente; Esc (``Action.BACK``) o el botón
+    "Saltar" terminan. Al terminar llama ``on_complete`` (que decide la escena siguiente) y traba la
+    entrada, para que el toque no se cuele en el juego. Mientras está a la vista la música baja
+    (``GameFlow.music``).
+
+    ``intro`` y ``ending`` arman las dos secuencias del juego.
+    '''
+
+    BACKGROUND : tuple[int, int, int] = (8, 8, 12)
+    FRAME_COLOR : tuple[int, int, int] = (16, 15, 22)
+    SILHOUETTE : tuple[int, int, int] = (0, 0, 0)
+    FRAME_MARGIN : tuple[int, int, int] = (80, 56, 154)     # (lados, arriba, abajo): el cuadro de 1120x510 en 1280x720
+    FADE_IN_TIME : float = 0.35     # s en que aparece la línea de texto
+    LINE_SIZE : int = 28
+    SMALL_SIZE : int = 18
+    SKIP_SIZE : tuple[int, int] = (140, 36)
+    HIDDEN_PARTS : frozenset[str] = frozenset({ProfessorRig.WEAPON, ProfessorRig.WEAPON_HAND})
+
+    INTRO : tuple[VignetteFrame, ...] = (
+        VignetteFrame("vignettes/intro_01_oficina.png", "23:40. Otra vez el último en irse."),
+        VignetteFrame("vignettes/intro_02_pantalla.png", "Ganó el proyecto de siempre, con los contactos de siempre."),
+        VignetteFrame("vignettes/intro_03_puerta.png", "Necesito caminar.",
+                      professor=VignetteProfessor(MovementState.IDLE, (0.36, 0.9), 150.0)),
+        VignetteFrame("vignettes/intro_04_pasillo.png", "Los mismos rumores. Las mismas cifras. Cada uno encerrado en lo suyo.",
+                      professor=VignetteProfessor(MovementState.RUN, (0.5, 0.9), 150.0, time=0.1),
+                      overlay=FlickerOverlay("vignettes/intro_04_pasillo_tubo.png", (468, 36), 60, 14.0)),
+        VignetteFrame("vignettes/intro_05_niebla.png", "¿Para qué sigo haciendo esto?",
+                      professor=VignetteProfessor(MovementState.IDLE, (0.5, 0.9), 150.0),
+                      overlay=RisingMistOverlay("vignettes/intro_05_niebla_banda.png", 458, 60.0, 45.0, 180.0, 52),
+                      particles=ParticleTuning.VIGNETTE_MIST),
+        VignetteFrame("vignettes/intro_06_otro_lado.png", "Un diapasón. La, 440 hercios.",
+                      professor=VignetteProfessor(MovementState.IDLE, (0.4, 0.9), 150.0),
+                      particles=ParticleTuning.VIGNETTE_FORK, particle_area=(470, 320, 260, 170)),
+    )
+    ENDING : tuple[VignetteFrame, ...] = (
+        VignetteFrame("vignettes/final_01_oficina.png", "23:41."),
+        VignetteFrame("vignettes/final_02_escritorio.png", ""),
+    )
+
+    flow : GameFlow
+    frames : tuple[VignetteFrame, ...]
+    on_complete : Callable[[], None]
+    index : int
+    time : float                    # s que lleva a la vista la viñeta actual
+    completed : bool
+    sounds : SoundLibrary
+    _clips : dict[str, AnimationClip]
+    _skeleton : Skeleton | None
+    _particles : AmbientParticleLayer | None
+    _vfx : VfxLibrary | None
+    _images : dict[str, Surface]
+
+    def __init__(
+            self,
+            flow : GameFlow,
+            frames : tuple[VignetteFrame, ...],
+            on_complete : Callable[[], None],
+            sounds : SoundLibrary | None = None
+        ) -> None:
+        super().__init__()
+        if not frames:
+            raise ValueError("[VignetteScene]: hace falta al menos una viñeta")
+        self.flow = flow
+        self.frames = tuple(frames)
+        self.on_complete = on_complete
+        self.sounds = sounds if sounds is not None else SoundLibrary.shared()
+        self.index = 0
+        self.time = 0.0
+        self.completed = False
+        self._clips = ProfessorClips.all()
+        self._skeleton = None
+        self._particles = None
+        self._vfx = None
+        self._images = {}
+
+    @classmethod
+    def intro(cls, flow : GameFlow, on_complete : Callable[[], None]) -> VignetteScene:
+        '''La introducción de la historia: de la oficina a la niebla.'''
+        return cls(flow, cls.INTRO, on_complete)
+
+    @classmethod
+    def ending(cls, flow : GameFlow, on_complete : Callable[[], None]) -> VignetteScene:
+        '''El final: de vuelta en la oficina, un minuto después.'''
+        return cls(flow, cls.ENDING, on_complete)
+
+    @property
+    def frame(self) -> VignetteFrame:
+        return self.frames[self.index]
+
+    @property
+    def frame_rect(self) -> Rect:
+        side, top, bottom = self.FRAME_MARGIN
+        width, height = round(self.flow.viewport.x), round(self.flow.viewport.y)
+        return Rect(side, top, width - 2 * side, height - top - bottom)
+
+    @property
+    def skip_rect(self) -> Rect:
+        width, height = self.SKIP_SIZE
+        return Rect(round(self.flow.viewport.x) - 80 - width, round(self.flow.viewport.y) - 58, width, height)
+
+    # ------------------------------------------------------------------ ciclo de vida
+
+    @override
+    def enter(self) -> None:
+        self.flow.music.duck()
+
+    @override
+    def exit(self) -> None:
+        self.flow.music.restore()
+
+    @override
+    def update(self, dt : float) -> None:
+        self.time += dt
+        if self._particles is not None:
+            self._particles.update(dt)
+        inp = self.flow.input
+        if not self.input_enabled or self.completed:
+            inp.clear()
+            return
+        inp.update()
+        if inp.was_pressed(Action.BACK):
+            self.skip()
+        elif inp.was_pressed(Action.CONFIRM) and inp.held_by_mouse(Action.CONFIRM):
+            if self.skip_rect.collidepoint(inp.pointer.x, inp.pointer.y):
+                self.skip()
+            else:
+                self.advance()
+        elif any(inp.was_pressed(action) for action in (Action.CONFIRM, Action.ATTACK, Action.RIGHT)):
+            self.advance()
+
+    def advance(self) -> None:
+        '''Pasa a la viñeta siguiente; después de la última, termina.'''
+        if self.completed:
+            return
+        self.sounds.play(SoundCue.UI_MOVE)
+        if self.index + 1 < len(self.frames):
+            self.index += 1
+            self.time = 0.0
+            self._particles = None
+            return
+        self._finish()
+
+    def skip(self) -> None:
+        if self.completed:
+            return
+        self.sounds.play(SoundCue.UI_ACCEPT)
+        self._finish()
+
+    def _finish(self) -> None:
+        self.completed = True
+        self.flow.input.latch()
+        self.on_complete()
+
+    # ------------------------------------------------------------------ dibujo
+
+    @override
+    def draw(self, renderer : Renderer) -> None:
+        renderer.reset_view()
+        width, height = round(self.flow.viewport.x), round(self.flow.viewport.y)
+        renderer.fill_rect(Rect(0, 0, width, height), self.BACKGROUND)
+        box = self.frame_rect
+        frame = self.frame
+        renderer.fill_rect(box, self.FRAME_COLOR)
+        renderer.draw(self._image(frame.image, box), Vector2(box.topleft))
+        if frame.overlay is not None:
+            frame.overlay.draw(renderer, self.flow.assets, box, self.time)
+        if frame.professor is not None:
+            self._draw_professor(renderer, box, frame.professor)
+        if frame.particles is not None:
+            self._draw_particles(renderer, box, frame)
+        self._draw_text(renderer, width, height)
+
+    def _draw_text(self, renderer : Renderer, width : int, height : int) -> None:
+        text = self.flow.text
+        fade = min(1.0, self.time / self.FADE_IN_TIME)
+        if self.frame.line:
+            text.draw(renderer, self.frame.line, Vector2(width / 2, height - 128), self.LINE_SIZE,
+                      (*Config.UI_TEXT, round(255 * fade)), "center")
+        text.draw(renderer, f"{self.index + 1} / {len(self.frames)}", Vector2(86, height - 50), self.SMALL_SIZE, Config.UI_TEXT_DIM)
+        text.draw(renderer, "Espacio / Clic: continuar", Vector2(width / 2, height - 50), self.SMALL_SIZE, Config.UI_TEXT_DIM, "center")
+        skip = self.skip_rect
+        renderer.fill_rect(skip.inflate(2, 2), Config.UI_CARD_BORDER)
+        renderer.fill_rect(skip, Config.UI_BUTTON)
+        label = "Saltar (Esc)"
+        label_height = text.measure(label, self.SMALL_SIZE).y
+        text.draw(renderer, label, Vector2(skip.centerx, skip.centery - label_height / 2), self.SMALL_SIZE, Config.UI_TEXT, "center")
+
+    def _image(self, name : str, box : Rect) -> Surface:
+        '''La imagen de la viñeta al tamaño del cuadro (los PNG ya vienen a 1120x510; con otra vista se escalan).'''
+        image = self._images.get(name)
+        if image is None:
+            image = self.flow.assets.load_image(name)
+            if image.get_size() != box.size:
+                image = pygame.transform.smoothscale(image, box.size)
+            self._images[name] = image
+        return image
+
+    def _draw_professor(self, renderer : Renderer, box : Rect, professor : VignetteProfessor) -> None:
+        if self._skeleton is None:
+            self._skeleton = Skeleton.load(self.silhouette_rig(), self.flow.assets, professor.height)
+        pose = self._clips[professor.clip].sample(professor.time)
+        ground = Vector2(box.left + professor.position[0] * box.width, box.top + professor.position[1] * box.height)
+        self._skeleton.draw(renderer, ground, pose, flip_x=professor.flip, hidden=self.HIDDEN_PARTS)
+
+    def _draw_particles(self, renderer : Renderer, box : Rect, frame : VignetteFrame) -> None:
+        if self._particles is None:
+            assert frame.particles is not None
+            if self._vfx is None:
+                self._vfx = VfxLibrary(self.flow.assets)
+            area = frame.particle_area
+            bounds = box if area is None else Rect(box.left + area[0], box.top + area[1], area[2], area[3])
+            self._particles = AmbientParticleLayer(self._vfx, frame.particles, bounds=bounds)
+        self._particles.draw(renderer, Vector2(0, 0))
+
+    @classmethod
+    def silhouette_rig(cls) -> RigSpec:
+        '''El rig del profesor con todas las piezas teñidas de negro: su silueta.'''
+        rig = ProfessorRig.spec()
+        return RigSpec(rig.name, tuple(replace(bone, tint=cls.SILHOUETTE) for bone in rig.bones))

@@ -15,13 +15,25 @@ if TYPE_CHECKING:
 
 
 class GameMode(ABC):
-    '''Cómo se juega la partida en curso (patrón Strategy): qué pasa al completar un nivel, al morir y
-    al abandonar desde la pausa.
+    '''Cómo se juega la partida en curso (patrón Strategy): cómo empieza, qué pasa al completar un nivel,
+    al morir y al abandonar desde la pausa.
 
     La escena de juego es la misma en todos los modos: ``GameFlow`` le pasa a ``GameSession.mode`` lo que
     avisa el nivel y el modo decide. ``prepare`` se llama con cada nivel recién construido (el desafío
     le engancha su registrador).
+
+    ``begin`` arranca la partida (patrón Template Method): por defecto entra directo a ``first_level``; la
+    historia lo sobrescribe para pasar antes por la intro.
     '''
+
+    @property
+    @abstractmethod
+    def first_level(self) -> str:
+        '''El nivel con que empieza la partida.'''
+
+    def begin(self, flow : GameFlow) -> None:
+        '''Empieza la partida (el modo ya está en la sesión): entra a ``first_level`` con un fundido.'''
+        flow.advance_to(self.first_level)
 
     def prepare(self, level : Level) -> None:
         '''El nivel se acaba de construir (todavía no dio ningún paso).'''
@@ -40,9 +52,10 @@ class GameMode(ABC):
 
 
 class StoryMode(GameMode):
-    '''El modo historia: los pisos en orden (``Progression``) y, al morir, lo que diga la ``DeathPolicy``
-    (hoy reintentar el nivel desde el checkpoint). Abandonar vuelve al menú principal: por ahora no se
-    guarda el progreso, la historia siempre empieza en el primer piso.'''
+    '''El modo historia: la intro con viñetas, los pisos en orden (``Progression``) y, después del último,
+    el final (el cielo de estrellas y las viñetas finales, ``GameFlow.play_ending``). Al morir decide la
+    ``DeathPolicy`` (hoy ``GameOverPolicy``: la pantalla de derrota). Abandonar vuelve al menú principal:
+    por ahora no se guarda el progreso, la historia siempre empieza en el primer piso.'''
 
     progression : Progression
     death_policy : DeathPolicy
@@ -52,12 +65,21 @@ class StoryMode(GameMode):
         self.death_policy = death_policy
 
     @property
+    @override
     def first_level(self) -> str:
         return self.progression.first
 
     @override
+    def begin(self, flow : GameFlow) -> None:
+        flow.play_intro(lambda: flow.advance_to(self.first_level))
+
+    @override
     def on_level_completed(self, flow : GameFlow) -> None:
-        flow.advance_to(self.progression.next_after(flow.session.level))
+        following = self.progression.next_after(flow.session.level)
+        if following is None:
+            flow.play_ending()
+        else:
+            flow.advance_to(following)
 
     @override
     def on_player_died(self, flow : GameFlow) -> None:
@@ -84,6 +106,11 @@ class ChallengeMode(GameMode):
         self.challenge = challenge
         self.records = records
         self.recorder = None
+
+    @property
+    @override
+    def first_level(self) -> str:
+        return self.challenge.level
 
     @override
     def prepare(self, level : Level) -> None:

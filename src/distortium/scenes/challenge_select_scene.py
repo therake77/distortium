@@ -6,6 +6,7 @@ from pygame import Rect, Vector2
 
 from distortium.challenges.challenge import Challenge, ChallengeCatalog
 from distortium.render.renderer import Renderer
+from distortium.scenes.menu_backdrop import AmbientBackdrop, MenuBackdrop
 from distortium.scenes.menu_scene import MenuScene, format_amount, format_percent, format_time
 from distortium.shared.config import Config
 from distortium.ui.button import Button
@@ -15,12 +16,17 @@ from distortium.ui.menu import Menu
 class ChallengeSelectScene(MenuScene):
     '''Elegir desafío: un botón por cada uno del catálogo (todos disponibles) y Volver. A la derecha, los
     registros del que tiene el foco (``ChallengeRecords``): intentos, victorias, récords y las últimas
-    partidas. Esc vuelve al menú principal.'''
+    partidas, en una tarjeta. Esc vuelve al menú principal. Mismo ambiente que el menú principal
+    (``AmbientBackdrop.title``).'''
 
     RECENT_SHOWN : int = 5
     PANEL : Rect = Rect(660, 170, 540, 420)
 
     challenges : tuple[Challenge, ...]
+
+    @override
+    def build_backdrop(self) -> MenuBackdrop:
+        return AmbientBackdrop.title(self.flow.assets)
 
     @override
     def build_menu(self) -> Menu:
@@ -38,10 +44,10 @@ class ChallengeSelectScene(MenuScene):
 
     def _draw_records(self, renderer : Renderer, challenge : Challenge) -> None:
         panel = self.PANEL
-        renderer.fill_rect(panel, Config.UI_BUTTON)
+        self.draw_card(renderer, panel)
         record = self.flow.records.get(challenge.id)
         x, y = panel.left + 28, panel.top + 24
-        self.write(renderer, challenge.name, Vector2(x, y), self.HEADING_SIZE, Config.UI_ACCENT)
+        self.write(renderer, challenge.name, Vector2(x, y), self.HEADING_SIZE, Config.UI_HIGHLIGHT)
         y += 56
         lines = [
             f"Intentos: {record.attempts}     Victorias: {record.victories}",

@@ -27,6 +27,8 @@ class TextCache:
     sin fin. Los textos fijos de un menú se usan en cada frame, así que nunca son los descartados.
     '''
 
+    MISSING : str = "\U0010FFFD"         # un carácter de uso privado: ninguna fuente lo dibuja
+
     font_path : Path | None
     limit : int
     _fonts : dict[int, pygame.font.Font]
@@ -59,6 +61,19 @@ class TextCache:
     def cached(self) -> int:
         '''Cuántas imágenes de texto hay guardadas.'''
         return len(self._images)
+
+    def renders(self, text : str, size : int) -> bool:
+        '''¿La fuente tiene todos los caracteres de ``text``? (la de pygame no tiene glifos chinos: sin
+        esto se dibujarían cajas vacías). Un carácter que falta se dibuja igual que ``MISSING``, un código
+        que ninguna fuente tiene: se compara contra esa caja.'''
+        font = self._font(size)
+        missing = self._glyph(font, self.MISSING)
+        return all(char.isspace() or self._glyph(font, char) != missing for char in text)
+
+    @staticmethod
+    def _glyph(font : pygame.font.Font, char : str) -> tuple[tuple[int, int], bytes]:
+        image = font.render(char, True, (255, 255, 255))
+        return image.get_size(), pygame.image.tobytes(image, "RGBA")
 
     def measure(self, text : str, size : int) -> Vector2:
         return Vector2(self.image(text, size).get_size())

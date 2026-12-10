@@ -1,4 +1,5 @@
-'''El flujo de menús en el juego real, sin ventana: desafío ganado y perdido, pausa, historia y salir.
+'''El flujo de menús en el juego real, sin ventana: desafío ganado y perdido, pausa, historia (intro, game
+over, final) y salir.
 
 Es un solo recorrido, en orden: cada prueba sigue donde dejó la anterior (``game`` vive todo el módulo).
 Los registros van a una carpeta temporal, nunca al %APPDATA% real.
@@ -15,10 +16,13 @@ from distortium.game import Game
 from distortium.levels.level_events import LevelCompleted
 from distortium.scenes.challenge_result_scene import ChallengeResultScene
 from distortium.scenes.challenge_select_scene import ChallengeSelectScene
+from distortium.scenes.ending_scene import EndingScene
+from distortium.scenes.game_over_scene import GameOverScene
 from distortium.scenes.game_mode import ChallengeMode, StoryMode
 from distortium.scenes.gameplay_scene import GameplayScene
 from distortium.scenes.main_menu_scene import MainMenuScene
 from distortium.scenes.pause_scene import PauseScene
+from distortium.scenes.vignette_scene import VignetteScene
 from distortium.shared.config import Config
 
 
@@ -205,24 +209,35 @@ def test_pause_and_abandon_record_nothing(driver):
 def test_story(driver):
     driver.tap(pygame.K_ESCAPE)
     assert driver.wait_for(MainMenuScene)
-    driver.tap(pygame.K_RETURN)                     # Historia
-    assert driver.wait_for(GameplayScene, limit=10)
+    driver.tap(pygame.K_RETURN)                     # Historia: primero la intro
+    assert driver.wait_for(VignetteScene)
     assert isinstance(driver.game.flow.session.mode, StoryMode)
+    intro = driver.scene
+    driver.tap(pygame.K_SPACE)
+    assert intro.index == 1                         # Espacio pasa a la viñeta siguiente
+    driver.game.draw()
+    driver.tap(pygame.K_ESCAPE)                     # Esc salta el resto
+    assert driver.wait_for(GameplayScene, limit=10)
     assert driver.game.flow.session.level == "piso1"
+    assert not driver.scene.level.player.controller.jumping     # el Espacio de la intro no saltó
     scene = driver.scene
     driver.steps(30)
     driver.kill_player(scene.level.player)
-    driver.wait_for_new(scene)
-    assert isinstance(driver.scene, GameplayScene) and driver.scene is not scene     # morir reintenta
-    scene = driver.scene
-    scene.level.events.emit(LevelCompleted())
-    driver.wait_for_new(scene, limit=6)
-    assert isinstance(driver.scene, GameplayScene) and driver.scene is not scene     # completar avanza
+    assert driver.wait_for(GameOverScene, limit=10)                     # morir abre el game over
+    assert isinstance(driver.game.flow.session.mode, StoryMode)         # la partida sigue
     driver.game.draw()
-    driver.tap(pygame.K_ESCAPE)
-    driver.tap(pygame.K_DOWN)
+    driver.tap(pygame.K_RETURN)                     # Reintentar
+    assert driver.wait_for(GameplayScene, limit=6)
+    assert driver.scene is not scene
+    scene = driver.scene
+    scene.level.events.emit(LevelCompleted())       # el último piso: el final
+    assert driver.wait_for(EndingScene, limit=6)
+    driver.game.draw()
     driver.tap(pygame.K_RETURN)
+    assert driver.wait_for(VignetteScene, limit=6)  # las viñetas finales
+    driver.tap(pygame.K_ESCAPE)
     assert driver.wait_for(MainMenuScene)
+    assert driver.game.flow.session.mode is None
 
 
 def test_mouse_and_quit(driver):
