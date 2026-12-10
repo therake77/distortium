@@ -39,7 +39,7 @@ class ProfessorRig:
     WEAPON_HAND : str = "weapon_hand"
     WEAPON_GLOW : str = "weapon_glow"
 
-    WEAPON_SCALE : float = 0.30
+    WEAPON_SCALE : float = 0.40
     WEAPON_BACK_REST_ANGLE : float = 110.0
     TORSO_BACK : Point = (95.0, 340.0)
     HAND_PALM : Point = (145.0, 75.0)
