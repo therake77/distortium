@@ -7,7 +7,8 @@ class Config:
     W_HEIGHT = 720
     W_WIDTH = 1280
     FPS = 60
-    START_LEVEL = "piso1"        # escena con la que arranca el juego: ver LevelRegistry ("piso1" | "jefe1")
+    START_SCENE = "menu"         # con qué arranca el juego: "menu" (menú principal) o un nivel de LevelRegistry
+                                 # ("piso1" | "jefe1"), que se juega directo en modo historia (para desarrollar)
     LEVEL_ORDER : tuple[str, ...] = ("piso1",)     # orden de los pisos (Progression): al completar el último se vuelve al primero
     RENDER_BACKEND = "pygame"    # "pygame" (software) | "opengl" (GPU, OpenGL 3.3 core)
     TEXTURE_FILTER = "nearest"   # solo OpenGL: "nearest" (pixel art nítido) | "linear" (arte HD, suavizado)
@@ -24,6 +25,18 @@ class Config:
     FADE_OUT_TIME = 0.6                  # s cubriéndose
     FADE_HOLD_TIME = 0.25                # s con la pantalla cubierta (la escena nueva ya corre detrás)
     FADE_IN_TIME = 0.7                   # s descubriéndose
+
+    # Menús y registros del modo desafío (provisional: la parte gráfica de la interfaz está por hacer)
+    UI_FONT : str | None = None          # fuente de la interfaz, en assets/ (p. ej. "fonts/x.ttf"); None: la de pygame
+    UI_BACKGROUND = (12, 10, 14)
+    UI_TEXT = (226, 220, 210)
+    UI_TEXT_DIM = (132, 126, 120)
+    UI_ACCENT = (255, 214, 120)          # el dorado del destello del parry: el foco de los menús
+    UI_BUTTON = (34, 30, 38)
+    UI_BUTTON_FOCUS = (64, 54, 44)
+    UI_PAUSE_VEIL = (8, 6, 10, 170)      # velo sobre el juego congelado en la pausa
+    RECORDS_PATH : Path | None = None    # registros del desafío (JSON); None: %APPDATA%/distortium/records.json
+    RECORDS_RECENT = 10                  # partidas que se guardan por desafío
 
     # Física
     GRAVITY = 2000.0         # px/s²
@@ -157,8 +170,12 @@ class Config:
     KEYS_PARRY = (pygame.K_c,)
     KEYS_ATTACK = (pygame.K_x,)
     KEYS_DASH = (pygame.K_LSHIFT, pygame.K_v)
+    # Menús: confirmar con Enter, Espacio o Z (o clic izquierdo sobre un botón); Esc vuelve (en el juego, pausa)
+    KEYS_CONFIRM = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_z)
+    KEYS_BACK = (pygame.K_ESCAPE,)
     # Botones del mouse: índices de pygame.mouse.get_pressed() (0 izquierdo, 1 medio, 2 derecho)
     MOUSE_LEFT = 0
     MOUSE_RIGHT = 2
     MOUSE_ATTACK = (MOUSE_LEFT,)
     MOUSE_PARRY = (MOUSE_RIGHT,)
+    MOUSE_CONFIRM = (MOUSE_LEFT,)

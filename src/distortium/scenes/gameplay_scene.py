@@ -6,6 +6,7 @@ from pygame import Rect, Vector2
 
 from distortium.camera.behaviors import CameraBounds
 from distortium.camera.camera import Camera
+from distortium.input.action import Action
 from distortium.levels.level import Level
 from distortium.levels.level_events import ArenaLocked, CheckpointReached, LevelCompleted, LevelEvent, PlayerDied
 from distortium.levels.level_registry import LevelRegistry
@@ -28,7 +29,10 @@ class GameplayScene(Scene):
     - ``ArenaLocked``: la cámara queda limitada a la arena, con un paneo suave (o de golpe si pasa
       en el primer paso, como al reaparecer en el checkpoint de la arena con la pantalla cubierta);
     - ``CheckpointReached``: se guarda en la sesión;
-    - ``LevelCompleted`` y ``PlayerDied``: se los pasa a ``GameFlow``, que decide la escena siguiente.
+    - ``LevelCompleted`` y ``PlayerDied``: se los pasa a ``GameFlow``, que decide la escena siguiente
+      (según el modo de juego de la sesión).
+
+    Esc (``Action.BACK``) abre la pausa (``GameFlow.pause``): el juego queda congelado debajo.
     '''
 
     ARENA_PAN_TIME : float = 0.9
@@ -59,6 +63,9 @@ class GameplayScene(Scene):
         else:
             self.flow.input.clear()
         self.flow.input.view_offset = Vector2(self.camera.offset)     # para ubicar el cursor en el mundo
+        if self.input_enabled and self.flow.input.was_pressed(Action.BACK):
+            self.flow.pause()                   # el mundo queda congelado debajo (no da este paso)
+            return
         self.skipped = world.frozen > 0
         world.update(dt)
         self.camera.shake.add(world.take_trauma())

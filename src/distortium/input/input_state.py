@@ -27,6 +27,10 @@ class InputState:
     actualiza en cada paso): con ambos, ``pointer_world`` da el punto del mundo bajo el cursor.
     ``held_by_mouse`` dice si una acción se mantiene con un botón del mouse (y no con el teclado):
     así se sabe si apuntar con el cursor o con las flechas.
+
+    ``latch`` "traba" lo que está apretado: esas acciones se ignoran hasta que se suelten. Lo usan los
+    menús al confirmar, para que el Espacio o la Z que eligen "Historia" no salgan como un salto (ni el
+    clic como un ataque) al empezar el nivel.
     '''
 
     bindings : KeyBindings
@@ -39,6 +43,7 @@ class InputState:
     held : set[Action]
     pressed : set[Action]
     released : set[Action]
+    latched : set[Action]       # se ignoran hasta que se suelten (``latch``)
 
     def __init__(
             self,
@@ -65,19 +70,17 @@ class InputState:
         self.held = set()
         self.pressed = set()
         self.released = set()
+        self.latched = set()
 
     def update(self, accumulate : bool = False) -> None:
         '''Lee el estado de este paso. Con ``accumulate`` lo recién presionado y soltado se SUMA a lo del
         paso anterior en vez de reemplazarlo: sirve cuando el paso anterior no se simuló (el mundo estaba
         congelado por un *hit stop*) y nadie llegó a ver esos toques.'''
         previous_pressed, previous_released = self.pressed, self.released
-        keys = self.source()
         buttons = self.mouse_source()
-        now = {
-            action for action in Action
-            if any(keys[key] for key in self.bindings.keys_for(action))
-            or any(button < len(buttons) and buttons[button] for button in self.bindings.buttons_for(action))
-        }
+        now = self._read(buttons)
+        self.latched &= now                 # lo que se soltó deja de estar trabado
+        now -= self.latched
         self.mouse_held = {
             action for action in now
             if any(button < len(buttons) and buttons[button] for button in self.bindings.buttons_for(action))
@@ -93,11 +96,30 @@ class InputState:
 
     def clear(self) -> None:
         '''Ignora la entrada en este paso: todo lo mantenido cuenta como soltado (transiciones, menús).
-        Lo que siga apretado al volver a ``update`` cuenta como recién presionado.'''
+        Lo que siga apretado al volver a ``update`` cuenta como recién presionado (salvo lo trabado: lo que
+        ya se soltó deja de estarlo, así no hace falta un ``update`` para destrabarlo).'''
+        if self.latched:
+            self.latched &= self._read(self.mouse_source())
         self.released = set(self.held)
         self.pressed = set()
         self.held = set()
         self.mouse_held = set()
+
+    def latch(self) -> None:
+        '''Traba todo lo que está apretado ahora (según el último ``update``): no cuenta hasta soltarlo.'''
+        self.latched |= self.held
+        self.pressed = set()
+        self.held = set()
+        self.mouse_held = set()
+
+    def _read(self, buttons : Sequence[bool]) -> set[Action]:
+        '''Las acciones cuyas teclas o botones están apretados ahora mismo.'''
+        keys = self.source()
+        return {
+            action for action in Action
+            if any(keys[key] for key in self.bindings.keys_for(action))
+            or any(button < len(buttons) and buttons[button] for button in self.bindings.buttons_for(action))
+        }
 
     def is_held(self, action : Action) -> bool:
         return action in self.held

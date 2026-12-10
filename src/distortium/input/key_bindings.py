@@ -37,10 +37,13 @@ class KeyBindings:
                 Action.PARRY: Config.KEYS_PARRY,
                 Action.ATTACK: Config.KEYS_ATTACK,
                 Action.DASH: Config.KEYS_DASH,
+                Action.CONFIRM: Config.KEYS_CONFIRM,
+                Action.BACK: Config.KEYS_BACK,
             },
             {
                 Action.PARRY: Config.MOUSE_PARRY,
                 Action.ATTACK: Config.MOUSE_ATTACK,
+                Action.CONFIRM: Config.MOUSE_CONFIRM,
             },
         )
 

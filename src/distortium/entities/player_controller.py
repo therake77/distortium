@@ -80,6 +80,7 @@ class PlayerController(Brain):
     dash_buffer : Timer        # un dash apretado mientras no puede salir (golpe propio dañando): sale apenas pueda
     dash_direction : int       # -1 o 1: hacia dónde va el dash en curso
     air_dashes : int           # dashes que le quedan antes de volver a tocar el suelo
+    dashes : int               # dashes dados desde que se creó (estadísticas del modo desafío)
     push_velocity : Vector2
     enabled : bool
     jumping : bool            # subiendo por un salto propio (para el salto variable)
@@ -112,6 +113,7 @@ class PlayerController(Brain):
         self.dash_buffer = Timer(Config.PLAYER_DASH_BUFFER)
         self.dash_direction = 1
         self.air_dashes = self.params.air_dashes
+        self.dashes = 0
         self.parry.subscribe(self._on_parry)
         self.push_velocity = Vector2(0, 0)
         self.enabled = True
@@ -246,6 +248,7 @@ class PlayerController(Brain):
         self.dash_buffer.stop()
         self.dash_direction = direction
         self.dash.start()
+        self.dashes += 1
         if not body.contacts.down:
             self.air_dashes -= 1
         self.jumping = False

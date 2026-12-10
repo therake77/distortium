@@ -38,6 +38,7 @@ class Resonance:
     chain : int
     window : Timer
     tuned_timer : Timer
+    tunings : int                  # veces que se afinó (estadísticas del modo desafío)
 
     def __init__(self, weapon : TuningFork, parry : Parry, synth : ToneSynth | None = None) -> None:
         self.weapon = weapon
@@ -45,6 +46,7 @@ class Resonance:
         self.chain = 0
         self.window = Timer(Config.RESONANCE_WINDOW)
         self.tuned_timer = Timer(Config.RESONANCE_TUNED_TIME)
+        self.tunings = 0
         self.synth.preload(*((note,) for note in self.NOTES), self.CHORD)
         weapon.subscribe(self._on_hit)
         parry.subscribe(self._on_parry)
@@ -86,6 +88,7 @@ class Resonance:
         '''El diapasón se afina: acorde, anillos amplios desde el impacto, un destello y una pausa más larga.'''
         self.synth.play(*self.CHORD)
         self.tuned_timer.start()
+        self.tunings += 1
         point = Vector2(hit.point)
         radius = round(Config.RESONANCE_RADIUS)
         hit.world.add(RingEffect(hit.world.vfx, point, 10, radius, 0.4, self.RING, width=3, frames=8))

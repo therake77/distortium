@@ -18,7 +18,7 @@ class LevelFactory(Protocol):
 class LevelRegistry:
     '''Catálogo de escenas por nombre (patrón Registry + Factory).
 
-    El juego pide una escena por su nombre (``Config.START_LEVEL``, ``Config.LEVEL_ORDER``) sin
+    El juego pide una escena por su nombre (``Config.START_SCENE``, ``Config.LEVEL_ORDER``, ``ChallengeCatalog``) sin
     conocer las clases. Para sumar una escena nueva basta con registrarla aquí.
     '''
 

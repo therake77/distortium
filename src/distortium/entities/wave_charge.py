@@ -65,6 +65,7 @@ class WaveCharge:
     tier : WaveTier | None          # el tramo con que se soltó
     release : Timer
     fired : bool
+    waves_fired : int               # ondas soltadas desde que se creó (estadísticas del modo desafío)
     aim : Vector2
     grounded : bool
     floor_y : float                 # la base del jugador: ahí golpea el pomo si está parado
@@ -85,6 +86,7 @@ class WaveCharge:
         self.tier = None
         self.release = Timer(Config.WAVE_RELEASE_TIME)
         self.fired = False
+        self.waves_fired = 0
         self.aim = Vector2(1, 0)
         self.grounded = True
         self.floor_y = 0.0
@@ -190,6 +192,7 @@ class WaveCharge:
     def _fire(self, world : World) -> None:
         '''El pomo toca el suelo: anillos y polvo en el punto, temblor, y la onda sale de ahí.'''
         self.fired = True
+        self.waves_fired += 1
         assert self.tier is not None
         point = self.stamp_point()
         world.add(SoundWave(world.vfx, point, self.aim, self.tier, self.accent,

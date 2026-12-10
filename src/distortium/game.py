@@ -2,9 +2,11 @@ import pygame
 from pygame import Vector2
 from pygame.time import Clock
 
+from distortium.challenges.records import ChallengeRecords
 from distortium.input.input_state import InputState
 from distortium.render.renderer import Renderer
 from distortium.render.renderer_factory import RendererFactory
+from distortium.render.text import TextCache
 from distortium.scenes.death_policy import RetryLevel
 from distortium.scenes.game_flow import GameFlow
 from distortium.scenes.game_session import GameSession
@@ -19,10 +21,16 @@ class Game:
 
     Lo que se juega vive en las escenas (``SceneManager``): ``Game`` no sabe de niveles ni de cámaras.
     Al construirse arma la partida (``GameFlow``, la raíz de composición) y arranca en
-    ``Config.START_LEVEL``.
+    ``Config.START_SCENE`` (el menú principal, o un nivel directo para desarrollar).
+
+    Cerrar la ventana sale del juego; Esc ya no: es "volver" en los menús y la pausa en el juego. Salir
+    del menú principal llega aquí por ``GameFlow.on_quit`` (``stop``).
+
+    ``records``: los registros del modo desafío; por defecto los de ``Config.RECORDS_PATH`` (las pruebas
+    pasan unos en una carpeta temporal).
     '''
 
-    CAPTION : str = "Distortium | A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry | Teclado: flechas, Z saltar, X atacar, C parry | Abajo + saltar: bajar de plataforma | Esc: salir"
+    CAPTION : str = "Distortium | A/D mover, W/S apuntar, Espacio saltar, clic izq. atacar, clic der. parry | Teclado: flechas, Z saltar, X atacar, C parry | Shift izq./V dash | Abajo + saltar: bajar de plataforma | Esc: pausa"
     CLEAR_COLOR : tuple[int, int, int] = (12, 10, 14)
 
     running : bool
@@ -34,7 +42,7 @@ class Game:
     flow : GameFlow
     accumulator : float         # tiempo real pendiente de simular (s)
 
-    def __init__(self) -> None:
+    def __init__(self, records : ChallengeRecords | None = None) -> None:
         self.running = False
         self.clock = Clock()
         self.accumulator = 0.0
@@ -44,11 +52,15 @@ class Game:
         self.assets = AssetManager(Config.ASSETS_DIR)
         self.input = InputState()
         self.scenes = SceneManager()
+        progression = Progression(Config.LEVEL_ORDER)
         self.flow = GameFlow(
             self.scenes, self.assets, self.input, Vector2(Config.W_WIDTH, Config.W_HEIGHT),
-            GameSession(Config.START_LEVEL), Progression(Config.LEVEL_ORDER), RetryLevel()
+            GameSession(progression.first), progression, RetryLevel(),
+            records if records is not None else ChallengeRecords(),
+            TextCache(Config.ASSETS_DIR / Config.UI_FONT if Config.UI_FONT is not None else None),
+            self.stop
         )
-        self.flow.start(Config.START_LEVEL)
+        self.flow.start(Config.START_SCENE)
         self.scenes.take_loaded()
 
     def run(self) -> None:
@@ -65,12 +77,14 @@ class Game:
             self.renderer.close()
             pygame.quit()
 
+    def stop(self) -> None:
+        '''Termina el bucle al final del frame (Salir del menú principal).'''
+        self.running = False
+
     def handle_events(self) -> None:
-        '''Los eventos globales (salir) se resuelven aquí; el resto va a la escena activa.'''
+        '''Los eventos globales (cerrar la ventana) se resuelven aquí; el resto va a la escena activa.'''
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                self.running = False
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 self.running = False
             else:
                 self.scenes.handle_event(event)

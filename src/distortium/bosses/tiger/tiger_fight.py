@@ -92,6 +92,7 @@ class TigerFight(BossFight):
     # ------------------------------------------------------------------ consultas (HUD, pruebas)
 
     @property
+    @override
     def phase(self) -> str:
         return self.machine.state.NAME
 
@@ -100,6 +101,7 @@ class TigerFight(BossFight):
         return sum(1 for figure in self.figures if figure.voice)
 
     @property
+    @override
     def boss_fraction(self) -> float:
         health = self.tiger.health
         return health.fraction if health is not None and self.tiger.alive else 0.0
@@ -119,6 +121,7 @@ class TigerFight(BossFight):
         return max(0.0, 1.0 - self.machine.time / T.WHISPER_TIME)
 
     @property
+    @override
     def finished(self) -> bool:
         '''El tigre llegó a 0 en la pelea final (puede estar deshaciéndose todavía).'''
         return self.machine.is_in(VictoryPhase)
