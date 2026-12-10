@@ -22,6 +22,10 @@ class SoundCue(StrEnum):
     WAVE_CAST = "wave_cast"
     TUNED_WAVE = "tuned_wave"
     CHORD = "chord"
+    HURT = "hurt"
+    DODGE = "dodge"
+    VICTORY = "victory"
+    HARMONY_READY = "harmony_ready"
     JUMP = "jump"
     LAND = "land"
     STEP = "step"
@@ -56,6 +60,10 @@ class SoundBank:
         SoundCue.WAVE_CAST: _CueSpec((0.0, 7.0, 12.0), False, 0.42, 0.008, 6.5, 0.9),
         SoundCue.TUNED_WAVE: _CueSpec((0.0, 7.0, 12.0, 16.0), False, 0.58, 0.005, 4.8, 0.95),
         SoundCue.CHORD: _CueSpec((0.0, 4.0, 7.0, 12.0), False, 0.50, 0.006, 6.0, 1.0),
+        SoundCue.HURT: _CueSpec((-17.0, -16.0, -10.0), True, 0.26, 0.003, 12.0, 0.9),
+        SoundCue.DODGE: _CueSpec((5.0, 10.0), False, 0.14, 0.003, 20.0, 0.5),
+        SoundCue.VICTORY: _CueSpec((0.0, 4.0, 7.0, 12.0, 16.0, 19.0), False, 1.1, 0.01, 2.6, 1.0),
+        SoundCue.HARMONY_READY: _CueSpec((12.0, 16.0, 19.0), False, 0.35, 0.004, 7.0, 0.8),
         SoundCue.JUMP: _CueSpec((-2.0, 5.0), True, 0.12, 0.004, 22.0, 0.55),
         SoundCue.LAND: _CueSpec((-19.0, -15.0), True, 0.14, 0.003, 24.0, 0.7),
         SoundCue.STEP: _CueSpec((-22.0,), True, 0.07, 0.002, 36.0, 0.45),

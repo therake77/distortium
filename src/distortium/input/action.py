@@ -10,3 +10,5 @@ class Action(Enum):
     JUMP = auto()
     PARRY = auto()
     ATTACK = auto()
+    DODGE = auto()
+    CHORD = auto()

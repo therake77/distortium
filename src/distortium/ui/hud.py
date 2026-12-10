@@ -18,6 +18,16 @@ class ResonanceReadout(Protocol):
     def chain(self) -> int: ...
 
 
+class CombatReadout(Protocol):
+    '''Lectura del kit del jugador para el HUD: medidor de Armonía y recarga de la esquiva.'''
+
+    @property
+    def harmony_fraction(self) -> float: ...
+
+    @property
+    def dodge_ready(self) -> bool: ...
+
+
 class Hud(BackgroundLayer):
     '''HUD principal del juego: vida del jugador, resonancia, carga de onda y barra del jefe.'''
 
@@ -53,6 +63,7 @@ class Hud(BackgroundLayer):
     threshold: float
     resonance: Any | None
     wave_charge: float
+    combat: CombatReadout | None
 
     def __init__(
             self,
@@ -62,6 +73,7 @@ class Hud(BackgroundLayer):
             threshold: float = 0.5,
             resonance: Any | None = None,
             wave_charge: float = 0.0,
+            combat: CombatReadout | None = None,
         ) -> None:
         self.health = health
         self.sprites = sprites
@@ -69,6 +81,7 @@ class Hud(BackgroundLayer):
         self.threshold = threshold
         self.resonance = resonance
         self.wave_charge = wave_charge
+        self.combat = combat
 
     @override
     def update(self, dt: float) -> None:
