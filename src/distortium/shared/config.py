@@ -53,9 +53,32 @@ class Config:
     PARRY_FRONTAL_ONLY = True            # solo se rebaten ataques que vienen del lado al que mira
     PARRY_LOCKS_ON_GROUND = True         # en el suelo, mientras dura el parry no se mueve ni salta
     PARRY_BUFFER_TIME = 0.15
+    PARRY_HEAL = 1                       # vida que devuelve un parry exitoso
+
+    # Esquiva: impulso con invulnerabilidad breve
+    DODGE_SPEED = 560.0                  # px/s del impulso horizontal
+    DODGE_TIME = 0.25                    # s de impulso
+    DODGE_IFRAMES = 0.25                 # s de invulnerabilidad
+    DODGE_COOLDOWN = 0.6                 # s desde que arranca hasta poder repetirla
+
+    # Armonía y Acorde perfecto
+    TUNED_MELEE_MULTIPLIER = 2           # el primer golpe cuerpo a cuerpo tras afinar (4.ª nota) multiplica su daño
+    HARMONY_MAX = 16
+    HARMONY_PER_HIT = 1
+    HARMONY_PER_PARRY = 3
+    HARMONY_PER_HURT = 2
+    CHORD_DAMAGE = 6
+    CHORD_RADIUS = 220.0
+    CHORD_STUN = 1.5
+    CHORD_IFRAMES = 0.6
+    ATTACK_BUFFER_TIME = 0.15            # s que se recuerda un ataque pulsado durante la recuperación
+
+    # Feedback de victoria y derrota
+    VICTORY_BANNER_TIME = 2.0            # s que se ve el cartel al vencer a un jefe
+    LOW_HEALTH_THRESHOLD = 2             # vida a partir de la cual los pips laten
 
     # Vida y daño del jugador
-    PLAYER_MAX_HEALTH = 5                # golpes que aguanta
+    PLAYER_MAX_HEALTH = 7                # golpes que aguanta
     PLAYER_INVULNERABILITY = 1.0         # s invulnerable (parpadeando) después de recibir daño
     PLAYER_BLINK_PERIOD = 0.1            # s de cada parpadeo mientras es invulnerable
 
@@ -126,8 +149,12 @@ class Config:
     KEYS_JUMP = (pygame.K_SPACE, pygame.K_z)
     KEYS_PARRY = (pygame.K_c,)
     KEYS_ATTACK = (pygame.K_x,)
+    KEYS_DODGE = (pygame.K_LSHIFT, pygame.K_v)
+    KEYS_CHORD = (pygame.K_e, pygame.K_b)
     # Botones del mouse: índices de pygame.mouse.get_pressed() (0 izquierdo, 1 medio, 2 derecho)
     MOUSE_LEFT = 0
+    MOUSE_MIDDLE = 1
     MOUSE_RIGHT = 2
     MOUSE_ATTACK = (MOUSE_LEFT,)
     MOUSE_PARRY = (MOUSE_RIGHT,)
+    MOUSE_CHORD = (MOUSE_MIDDLE,)

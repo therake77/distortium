@@ -25,6 +25,7 @@ class Attack:
 
     origin : Vector2 | None = None      # de dónde viene, en el mundo: el parry exige que venga de frente
     parryable : bool = True             # False: ataques que no se pueden rebatir
+    resonant : bool = False             # el Acorde perfecto: atraviesa las puertas de daño (como la perla del cofre)
     source : Entity | None = None
     on_parried : Callable[[Entity], None] | None = None     # el atacante reacciona (se aturde, el proyectil se deshace...)
     damage : int = 0
