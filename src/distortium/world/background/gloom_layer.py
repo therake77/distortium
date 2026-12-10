@@ -1,6 +1,6 @@
 from typing import override
 
-from pygame import Rect, Vector2
+from pygame import Rect, Surface, Vector2
 
 from distortium.render.renderer import Color, Renderer
 from distortium.world.background.background_layer import BackgroundLayer
@@ -13,16 +13,18 @@ class GloomLayer(BackgroundLayer):
     Va al final de las capas de fondo, así tapa el cielo, los edificios y la niebla, pero no el suelo,
     las entidades ni el primer plano. Son dos cosas en pantalla completa: un velo negro parejo
     (``VEIL_ALPHA``: 128 equivale a oscurecer la paleta a la mitad) y una banda negra que baja desde el
-    techo (``TOP_HEIGHT``), como en la arena sola del jefe 1.
+    techo, como en la arena sola del jefe 1.
+
+    La banda de arriba es un degradado en PNG (``TOP_IMAGE``, ver ``GradientLayer``): se pasa ya cargada.
 
     Empieza invisible; ``show`` y ``hide`` la hacen aparecer o desaparecer en ``FADE_TIME`` s (o al
     instante, con ``instant``). La opacidad se cuantiza a pasos de ``ALPHA_STEP`` (el backend pygame
     guarda una versión por alfa).
     '''
 
+    TOP_IMAGE : str = "layers/piso1/oscuridad_techo.png"
     COLOR : Color = (0, 0, 0)
     VEIL_ALPHA : int = 128
-    TOP_HEIGHT : int = 260
     FADE_TIME : float = 1.5
     ALPHA_STEP : int = 15
 
@@ -30,12 +32,11 @@ class GloomLayer(BackgroundLayer):
     target : float
     top : GradientLayer
 
-    def __init__(self, visible : bool = False) -> None:
+    def __init__(self, top_image : Surface, visible : bool = False) -> None:
         super().__init__()
         self.level = 1.0 if visible else 0.0
         self.target = self.level
-        black = self.COLOR[:3]
-        self.top = GradientLayer([(0.0, black), (0.5, (*black, 200)), (1.0, (*black, 0))], height=self.TOP_HEIGHT)
+        self.top = GradientLayer(top_image)
 
     def show(self, instant : bool = False) -> None:
         self.target = 1.0

@@ -75,9 +75,11 @@ class Resonance:
         self.synth.play(*self.CHORD)
         self._center = Vector2(hit.attacker.center)
         radius = Config.RESONANCE_RADIUS
-        hit.world.add(RingEffect(self._center, 12, round(radius), 0.35, self.RING, width=3, frames=8))
-        hit.world.add(RingEffect(self._center, 6, round(radius * 0.7), 0.3, self.weapon.impact_color, width=2, frames=6))
+        hit.world.add(RingEffect(hit.world.vfx, self._center, 12, round(radius), 0.35, self.RING, width=3, frames=8))
+        hit.world.add(RingEffect(hit.world.vfx, self._center, 6, round(radius * 0.7), 0.3, self.weapon.impact_color, width=2, frames=6))
         hit.world.shake(Config.HIT_SHAKE * 2)
+        if self.weapon.trail is not None:
+            self.weapon.trail.brighten()        # el tercer golpe deja una estela más brillante
         self.strike.reset()
         area = Rect(0, 0, round(2 * radius), round(2 * radius))
         area.center = (round(self._center.x), round(self._center.y))

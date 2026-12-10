@@ -34,8 +34,9 @@ class Player(Entity):
     centrado sobre la hitbox y apoyado en su borde inferior.
 
     Combate: rebate con su parry (``deflects``), los empujes pasan por el controlador (``knock_back``)
-    y tras recibir daño parpadea mientras es invulnerable. El diapasón se dibuja como parte del
-    esqueleto (``ProfessorRig.WEAPON``).
+    y tras recibir daño parpadea mientras es invulnerable. El diapasón se dibuja como una pieza del
+    aspecto (``Appearance.weapon_part``, colgada a la espalda) que se oculta mientras el arma ataca: al
+    golpear solo se ve su estela (``StabTrail``).
 
     Muerte: al quedarse sin vida pierde el control y "cede a la niebla" (``mist_yield``); al terminar,
     ``mist_yield`` avisa a sus suscriptores (el nivel emite ``PlayerDied``).
@@ -57,6 +58,7 @@ class Player(Entity):
 
     controller : PlayerController
     mist_yield : MistYield
+    weapon_part : str | None        # pieza del aspecto que dibuja el arma (se oculta al atacar)
     _blink : float
 
     def __init__(
@@ -75,6 +77,7 @@ class Player(Entity):
         body = Body(size=Vector2(self.BODY_WIDTH, self.BODY_HEIGHT))
         resolver = StateResolver(appearance.states, MovementState.IDLE, self.FALLBACKS)
         self.controller = PlayerController(input_state, params, parry_params, weapon)
+        self.weapon_part = appearance.weapon_part
         self._blink = 0.0
         super().__init__(
             position,
@@ -100,6 +103,7 @@ class Player(Entity):
     @override
     def update(self, dt : float, world : World) -> None:
         super().update(dt, world)
+        self._update_weapon_visibility()
         self._update_blink(dt)
         self.mist_yield.update(dt, self, world)
 
@@ -130,6 +134,11 @@ class Player(Entity):
         if event == HealthEvent.DIED:
             self.controller.enabled = False
             self.mist_yield.start()
+
+    def _update_weapon_visibility(self) -> None:
+        '''El arma se esconde mientras ataca (la estocada se ve como una estela) y vuelve al terminar.'''
+        if self.visual is not None and self.weapon_part is not None:
+            self.visual.set_part_hidden(self.weapon_part, self.weapon.busy)
 
     def _update_blink(self, dt : float) -> None:
         '''Mientras es invulnerable tras un golpe, el profesor parpadea.'''

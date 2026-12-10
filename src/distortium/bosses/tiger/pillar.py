@@ -178,7 +178,7 @@ class Pillar(Entity):
             self._dust = self.DUST_EVERY
             width = self.sprite.size.x
             for side in (-1, 1):
-                world.add(MistEffect(Vector2(self.center_x + side * width * 0.5, self.floor_y - 4), 10, 34, 0.7,
+                world.add(MistEffect(world.vfx, Vector2(self.center_x + side * width * 0.5, self.floor_y - 4), 10, 34, 0.7,
                                      (170, 164, 168, 200), velocity=Vector2(side * 40, -12), squash=0.45))
             world.shake(0.06)
         if self.progress >= 1.0:
@@ -227,5 +227,5 @@ class Pillar(Entity):
             last = min(columns - 1, math.ceil((right + margin) / ts) - 1)
             for column in range(first, last + 1):
                 grid[row][column] = "="
-        ledge_tile = Material.load_single(Surface((ts, ts), pygame.SRCALPHA), one_way=True, visible=False)
+        ledge_tile = Material.invisible(one_way=True)
         return TileLayer(["".join(row) for row in grid], {"=": ledge_tile}, ts, origin=origin, collidable=False)

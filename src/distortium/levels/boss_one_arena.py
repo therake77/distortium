@@ -12,11 +12,12 @@ from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
-from distortium.shared.config import Config
+from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
 from distortium.world.background.gradient_layer import GradientLayer
 from distortium.world.background.image_layer import ImageLayer
+from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.presence_layer import PresenceLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
@@ -52,7 +53,10 @@ class BossOneArenaLevel:
 
     # Paleta: la del piso 1, oscurecida
     DARKEN : float = 0.5
-    TOP_DARKNESS_HEIGHT : int = 260         # banda negra que baja desde el techo
+    # Degradados (columnas de 1 px, ver GradientLayer) de la paleta oscurecida; el techo es el mismo de ``GloomLayer``
+    SKY_GRADIENT : str = "layers/piso1/jefe_cielo.png"
+    HORIZON_FOG : str = "layers/piso1/jefe_niebla_horizonte.png"
+    DARKNESS_GRADIENT : str = "layers/piso1/jefe_oscuridad_suelo.png"
 
     # Composición en pantalla (con la cámara arriba de todo)
     HORIZON_Y : int = 410
@@ -69,6 +73,7 @@ class BossOneArenaLevel:
     player : Player
     bounds : Rect
     events : LevelEvents
+    vfx : VfxLibrary
     arena : TigerArena
     encounter : BossEncounter
 
@@ -76,14 +81,15 @@ class BossOneArenaLevel:
         ts = self.TILE_SIZE
         self.bounds = Rect(0, 0, self.COLUMNS * ts, self.ROWS * ts)
         self.events = LevelEvents()
+        self.vfx = VfxLibrary(assets)
         floor_y = self.FLOOR_ROW * ts
-        self.arena = (TigerArenaBuilder(assets).at(0, floor_y).with_height(self.bounds.height)
+        self.arena = (TigerArenaBuilder(assets, self.vfx).at(0, floor_y).with_height(self.bounds.height)
                       .with_seed(self.RANDOM_SEED).build())
 
         layers : list[TileLayer | StripLayer] = [self._floor_layer(), *self._barriers(), *self.arena.ground_layers]
         layers.append(self._ground_strip(assets, floor_y))
         self.world = World(Background(self._background(assets, floor_y)), Ground(layers),
-                           foreground=Background(self._foreground(assets)))
+                           foreground=Background(self._foreground(assets)), vfx=self.vfx)
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else self.arena.player_spawn
@@ -105,13 +111,13 @@ class BossOneArenaLevel:
         '''Suelo corrido: colisiona pero no se dibuja (lo dibuja la tira).'''
         ts = self.TILE_SIZE
         grid = ["." * self.COLUMNS if y < self.FLOOR_ROW else "#" * self.COLUMNS for y in range(self.ROWS)]
-        floor = Material.load_single(Surface((ts, ts), pygame.SRCALPHA), solid=True, visible=False)
+        floor = Material.invisible(solid=True)
         return TileLayer(grid, {"#": floor}, ts)
 
     def _barriers(self) -> list[TileLayer]:
         '''Barrera invisible a cada lado, justo fuera de lo que la cámara muestra (como en el piso 1).'''
         ts = self.TILE_SIZE
-        wall = Material.load_single(Surface((ts, ts), pygame.SRCALPHA), solid=True, visible=False, grippable=False)
+        wall = Material.invisible(solid=True, grippable=False)
         rows = self.ROWS + self.BARRIER_EXTRA_ROWS
         barrier = ["B" * self.BARRIER_COLUMNS] * rows
         top = -self.BARRIER_EXTRA_ROWS * ts
@@ -134,15 +140,11 @@ class BossOneArenaLevel:
         far = self._scaled(assets.load_image(F.FAR_STRIP), self.FAR_HEIGHT)
         mid = self._scaled(assets.load_image(F.MID_STRIP), self.MID_HEIGHT)
         wall = self._scaled(assets.load_image(F.WALL_STRIP), self.WALL_HEIGHT)
-        fog = dark(F.FOG, 0.8)
-        shadow = F.SHADOW
         layers : list[BackgroundLayer] = [
-            GradientLayer([(0.0, F.BLACK), (0.5, dark(F.SKY)), (horizon / Config.W_HEIGHT, fog), (1.0, shadow)],
-                          height=Config.W_HEIGHT),
+            GradientLayer(assets.load_image(self.SKY_GRADIENT)),
             ImageLayer(far, parallax=Vector2(F.FAR_PARALLAX, F.FAR_PARALLAX), offset=Vector2(0, horizon - self.FAR_HEIGHT),
                        repeat_x=True, repeat_y=False, tint=dark(F.L4)),
-            GradientLayer([(0.0, (*fog[:3], 0)), (0.6, (*fog[:3], 170)), (1.0, (*fog[:3], 0))],
-                          height=140, top=horizon - 90, parallax_y=F.FAR_PARALLAX),
+            GradientLayer(assets.load_image(self.HORIZON_FOG), top=horizon - 90, parallax_y=F.FAR_PARALLAX),
         ]
         for number, x, flip in self.TIGER_PLACEMENTS:
             image = self._scaled(assets.load_image(F.TIGERS.format(number)), F.TIGER_HEIGHT)
@@ -155,11 +157,9 @@ class BossOneArenaLevel:
             ImageLayer(wall, parallax=Vector2(F.WALL_PARALLAX, F.WALL_PARALLAX),
                        offset=Vector2(0, floor_y + self.WALL_SINK - self.WALL_HEIGHT),
                        repeat_x=True, repeat_y=False, tint=dark(F.L2)),
-            GradientLayer([(0.0, (*shadow[:3], 0)), (0.45, (*shadow[:3], 210)), (1.0, shadow)],
-                          height=260, top=horizon - 10, parallax_y=F.DARKNESS_PARALLAX),
+            GradientLayer(assets.load_image(self.DARKNESS_GRADIENT), top=horizon - 10, parallax_y=F.DARKNESS_PARALLAX),
             # Techo cerrado: oscuridad que baja desde arriba
-            GradientLayer([(0.0, F.BLACK), (0.5, (*F.BLACK[:3], 200)), (1.0, (*F.BLACK[:3], 0))],
-                          height=self.TOP_DARKNESS_HEIGHT),
+            GradientLayer(assets.load_image(GloomLayer.TOP_IMAGE)),
         ]
         return layers
 

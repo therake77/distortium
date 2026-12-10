@@ -1,9 +1,10 @@
 from typing import Protocol, override
 
-from pygame import Rect, Vector2
+from pygame import Vector2
 
 from distortium.entities.health import Health
 from distortium.render.renderer import Color, Renderer
+from distortium.ui.hud_sprites import HudSprites
 from distortium.world.background.background_layer import BackgroundLayer
 
 
@@ -20,33 +21,36 @@ class BossReadout(Protocol):
 class ProvisionalHud(BackgroundLayer):
     '''HUD PROVISIONAL, solo para probar: vida del jugador y barra del jefe.
 
-    Todo son rectángulos (``Renderer.fill_rect``), sin arte ni texto, en coordenadas de pantalla (ignora
-    la cámara). Vive aparte del juego (paquete ``ui``) y se engancha como capa ``World.hud``: para
+    Todo son imágenes pequeñas (``HudSprites``, ``assets/ui/``), sin texto, en coordenadas de pantalla
+    (ignora la cámara). Vive aparte del juego (paquete ``ui``) y se engancha como capa ``World.hud``: para
     reemplazarlo basta con pasar otra capa. ``boss`` es opcional (escenas sin jefe). La niebla al morir
     ya no es suya: es el fundido de la escena (``FadeTransition``).
 
-    En la fase de susurros la barra del jefe cambia de color: lo que sube es la regeneración. La
-    marca vertical señala ``threshold`` (la mitad, donde cae el tigre).
+    En la fase de susurros la barra del jefe cambia de color (el relleno se tiñe con ``REGEN``): lo que sube
+    es la regeneración. La marca vertical señala ``threshold`` (la mitad, donde cae el tigre).
     '''
 
     MARGIN : int = 24
-    PIP : int = 14
+    PIP : int = 14                  # lado del cuadro de vida, sin contorno
     PIP_GAP : int = 6
+    PIP_OUTLINE : int = 2           # grosor del contorno del cuadro (ya está en la imagen)
     BAR_SIZE : tuple[int, int] = (560, 8)
+    BAR_OUTLINE : int = 3           # grosor del contorno de la barra (ya está en el marco)
     BAR_BOTTOM : int = 30
-    FULL : Color = (232, 226, 214)
-    EMPTY : Color = (40, 36, 44)
-    OUTLINE : Color = (12, 10, 14)
-    BOSS : Color = (226, 220, 212)
+    MARKER_SIZE : tuple[int, int] = (2, 18)
+    FULL : Color = (232, 226, 214)  # tinte de la marca
+    BOSS : Color = (226, 220, 212)  # tinte del relleno
     REGEN : Color = (196, 52, 52)
     REGEN_PHASES : frozenset[str] = frozenset({"susurros", "regeneracion"})
 
     health : Health
+    sprites : HudSprites
     boss : BossReadout | None
     threshold : float
 
-    def __init__(self, health : Health, boss : BossReadout | None = None, threshold : float = 0.5) -> None:
+    def __init__(self, health : Health, sprites : HudSprites, boss : BossReadout | None = None, threshold : float = 0.5) -> None:
         self.health = health
+        self.sprites = sprites
         self.boss = boss
         self.threshold = threshold
 
@@ -61,11 +65,11 @@ class ProvisionalHud(BackgroundLayer):
             self._draw_boss(renderer, self.boss)
 
     def _draw_health(self, renderer : Renderer) -> None:
+        edge = self.MARGIN - self.PIP_OUTLINE
         for index in range(round(self.health.maximum)):
-            x = self.MARGIN + index * (self.PIP + self.PIP_GAP)
-            box = Rect(x, self.MARGIN, self.PIP, self.PIP)
-            renderer.fill_rect(box.inflate(4, 4), self.OUTLINE)
-            renderer.fill_rect(box, self.FULL if index < self.health.current else self.EMPTY)
+            x = self.MARGIN + index * (self.PIP + self.PIP_GAP) - self.PIP_OUTLINE
+            image = self.sprites.pip_full if index < self.health.current else self.sprites.pip_empty
+            renderer.draw(image, Vector2(x, edge))
 
     def _draw_boss(self, renderer : Renderer, boss : BossReadout) -> None:
         fraction = max(0.0, min(1.0, boss.boss_fraction))
@@ -74,10 +78,12 @@ class ProvisionalHud(BackgroundLayer):
         width, height = self.BAR_SIZE
         x = round((renderer.size.x - width) / 2)
         y = round(renderer.size.y - self.BAR_BOTTOM - height)
-        frame = Rect(x, y, width, height)
-        renderer.fill_rect(frame.inflate(6, 6), self.OUTLINE)
-        renderer.fill_rect(frame, self.EMPTY)
-        color = self.REGEN if boss.phase in self.REGEN_PHASES else self.BOSS
-        renderer.fill_rect(Rect(x, y, round(width * fraction), height), color)
+        outline = self.BAR_OUTLINE
+        renderer.draw(self.sprites.boss_frame, Vector2(x - outline, y - outline))
+        fill = self.sprites.fill(round(width * fraction))
+        if fill is not None:
+            color = self.REGEN if boss.phase in self.REGEN_PHASES else self.BOSS
+            renderer.draw(fill, Vector2(x, y), tint=color)
+        marker_width, marker_height = self.MARKER_SIZE
         marker = x + round(width * self.threshold)
-        renderer.fill_rect(Rect(marker - 1, y - 5, 2, height + 10), self.FULL)
+        renderer.draw(self.sprites.boss_marker, Vector2(marker - marker_width // 2, y - (marker_height - height) // 2), tint=self.FULL)

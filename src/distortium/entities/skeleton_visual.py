@@ -24,6 +24,9 @@ class SkeletonVisual(Visual):
     superior izquierda de la hitbox: normalmente el centro de su borde inferior, así los pies quedan
     apoyados en la base de la hitbox. ``forward``: px que el modelo se corre hacia donde mira (sirve
     cuando la silueta no está centrada en el cuerpo, como un cuadrúpedo con una cola larga).
+
+    ``hidden``: nombres de los huesos que no se dibujan (``set_part_hidden``); el personaje lo usa, por
+    ejemplo, para esconder el arma mientras ataca.
     '''
 
     skeleton : Skeleton
@@ -32,6 +35,7 @@ class SkeletonVisual(Visual):
     ground : Vector2
     forward : float
     flip_x : bool
+    hidden : set[str]
 
     def __init__(
             self,
@@ -47,6 +51,7 @@ class SkeletonVisual(Visual):
         self.ground = Vector2(ground)
         self.forward = forward
         self.flip_x = False
+        self.hidden = set()
 
     @override
     def update(self, dt : float, entity : Entity) -> None:
@@ -55,6 +60,13 @@ class SkeletonVisual(Visual):
         self.flip_x = entity.facing < 0
 
     @override
+    def set_part_hidden(self, part : str, hidden : bool) -> None:
+        if hidden:
+            self.hidden.add(part)
+        else:
+            self.hidden.discard(part)
+
+    @override
     def draw(self, renderer : Renderer, screen_pos : Vector2) -> None:
         shift = Vector2(-self.forward if self.flip_x else self.forward, 0)
-        self.skeleton.draw(renderer, screen_pos + self.ground + shift, self.animator.pose, flip_x=self.flip_x, alpha=self.alpha)
+        self.skeleton.draw(renderer, screen_pos + self.ground + shift, self.animator.pose, flip_x=self.flip_x, alpha=self.alpha, hidden=self.hidden)

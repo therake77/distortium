@@ -13,13 +13,14 @@ from distortium.bosses.tiger.whisperer_clips import WhispererClips as C
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import HitResult, Strike, Team
-from distortium.entities.effects import RingEffect, ShapeCache
+from distortium.entities.effects import RingEffect
 from distortium.entities.health import Health, HealthEvent
 from distortium.physics.body import Body
 from distortium.render.renderer import Color, Renderer
 from distortium.shared.timer import Timer
 
 if TYPE_CHECKING:
+    from distortium.vfx.vfx_library import VfxLibrary
     from distortium.world.base import World
 
 
@@ -119,7 +120,7 @@ class Whisperer(RiggedCreature):
         self.wave_timer.update(dt)
         if not self.wave_timer.active and (self.target.center - self.mouth).length() <= T.WAVE_RANGE:
             self.wave_timer.start()
-            world.add(WhisperWave(self.mouth, self.target))
+            world.add(WhisperWave(world.vfx, self.mouth, self.target))
 
     @property
     def mouth(self) -> Vector2:
@@ -141,7 +142,8 @@ class WhisperWave(Entity):
 
     No daña (``WAVE_DAMAGE`` 0 por defecto): empuja, y puede tirar al jugador del pilar. Se puede
     rebatir con el parry (el diapasón "corta" el susurro). Se deshace al tocar al jugador o al
-    agotar su vida. Se dibuja con arcos concéntricos generados por código, orientados hacia donde va.
+    agotar su vida. Se dibuja con los cuadros de arcos concéntricos de la ``VfxLibrary``
+    (``assets/vfx/susurro.png``), girados hacia donde va y teñidos con ``COLOR``.
     '''
 
     DRAW_LAYER : int = 40
@@ -155,7 +157,7 @@ class WhisperWave(Entity):
     arcs : list[Surface]
     angle : float
 
-    def __init__(self, origin : Vector2, target : Entity) -> None:
+    def __init__(self, vfx : VfxLibrary, origin : Vector2, target : Entity) -> None:
         super().__init__(Vector2(origin), team=Team.ENEMY)
         direction = target.center - origin
         if direction.length_squared() == 0:
@@ -164,8 +166,7 @@ class WhisperWave(Entity):
         self.target = target
         self.strike = Strike(Team.ENEMY, self._attack)
         self.time = 0.0
-        r = round(T.WAVE_RADIUS)
-        self.arcs = [ShapeCache.arcs(r + grow, 3, 7, 3, 110.0, self.COLOR) for grow in (-4, -2, 0, 2)]
+        self.arcs = vfx.whisper(T.WAVE_RADIUS)
         # Ángulo de dibujo (antihorario en pantalla), cuantizado a 2° como el resto de las rotaciones
         self.angle = round(-math.degrees(math.atan2(self.velocity.y, self.velocity.x)) / 2) * 2
 
@@ -193,7 +194,7 @@ class WhisperWave(Entity):
         fade = min(1.0, (T.WAVE_LIFETIME - self.time) / 0.6)
         alpha = round(255 * fade / 15) * 15
         corner = self.position - camera_offset - Vector2(image.get_size()) / 2
-        renderer.draw(image, Vector2(round(corner.x), round(corner.y)), angle=self.angle, alpha=alpha)
+        renderer.draw(image, Vector2(round(corner.x), round(corner.y)), angle=self.angle, alpha=alpha, tint=self.COLOR)
 
     def _attack(self) -> Attack:
         return Attack(
@@ -205,5 +206,5 @@ class WhisperWave(Entity):
         )
 
     def _burst(self, world : World) -> None:
-        world.add(RingEffect(Vector2(self.position), 6, 30, 0.3, self.COLOR, width=2, frames=6))
+        world.add(RingEffect(world.vfx, Vector2(self.position), 6, 30, 0.3, self.COLOR, width=2, frames=6))
         self.kill()

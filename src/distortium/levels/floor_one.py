@@ -11,6 +11,7 @@ from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
+from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
 from distortium.world.background.gradient_layer import GradientLayer
@@ -110,6 +111,10 @@ class FloorOneLevel:
     MID_STRIP : str = "layers/piso1/n1_l3_edificio.png"
     WALL_STRIP : str = "layers/piso1/n1_l2_pared.png"
     NEAR_STRIP : str = "layers/piso1/n1_l0_primer_plano.png"
+    # Degradados: columnas de 1 px de ancho (ver GradientLayer). El color de cada fila sale de la paleta de arriba
+    SKY_GRADIENT : str = "layers/piso1/cielo.png"                      # 720 px: negro, cielo, niebla del horizonte, sombra
+    HORIZON_FOG : str = "layers/piso1/niebla_horizonte.png"            # 140 px: banda de niebla que se come la base de L4
+    DARKNESS_GRADIENT : str = "layers/piso1/oscuridad_suelo.png"       # 260 px: la oscuridad que sube desde el suelo
     TIGERS : str = "sprites/tigres_niebla/tigre_niebla_{}.png"
     TIGER_HEIGHT : int = 64
     TIGER_TINT : Color = (0x80, 0x7A, 0x7B, 190)
@@ -140,17 +145,19 @@ class FloorOneLevel:
     player : Player
     bounds : Rect
     events : LevelEvents
+    vfx : VfxLibrary
     arena : TigerArena
     encounter : BossEncounter
     ceiling : SlidingLayer          # L0, lo que cuelga del techo
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         self.events = LevelEvents()
+        self.vfx = VfxLibrary(assets)
         grid = self._grid()
         ts = self.TILE_SIZE
         self.bounds = Rect(0, 0, len(grid[0]) * ts, len(grid) * ts)
         self.ceiling = self._build_foreground(assets)
-        self.arena = (TigerArenaBuilder(assets).at(len(self.GRID[0]) * ts, self._floor_row() * ts)
+        self.arena = (TigerArenaBuilder(assets, self.vfx).at(len(self.GRID[0]) * ts, self._floor_row() * ts)
                       .with_height(self.bounds.height).with_seed(self.ARENA_SEED)
                       .with_gloom().with_ceiling(self.ceiling, self.CEILING_LIFT).build())
 
@@ -167,7 +174,7 @@ class FloorOneLevel:
         background = self._build_background(assets)
         if self.arena.gloom is not None:
             background.append(self.arena.gloom)     # al final del fondo: oscurece todo menos suelo y entidades
-        self.world = World(Background(background), ground, foreground=Background([self.ceiling]))
+        self.world = World(Background(background), ground, foreground=Background([self.ceiling]), vfx=self.vfx)
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
@@ -205,7 +212,7 @@ class FloorOneLevel:
         if self.EDGE_WALLS:
             return []
         ts = self.TILE_SIZE
-        wall = Material.load_single(Surface((ts, ts), pygame.SRCALPHA), solid=True, visible=False, grippable=False)
+        wall = Material.invisible(solid=True, grippable=False)
         rows = len(grid) + self.BARRIER_EXTRA_ROWS
         barrier = ["B" * self.BARRIER_COLUMNS] * rows
         top = -self.BARRIER_EXTRA_ROWS * ts
@@ -233,7 +240,7 @@ class FloorOneLevel:
             floor = Material.load_material(assets.load_sheet(self.FLOOR_SHEET, ts, ts), solid=True)
         else:
             # Colisiona pero no se dibuja: el suelo lo dibuja la tira
-            floor = Material.load_single(Surface((ts, ts), pygame.SRCALPHA), solid=True, visible=False)
+            floor = Material.invisible(solid=True)
         return {
             "#": floor,
             "C": Material.load_material(assets.load_sheet(self.WALL_SHEET, ts, ts), solid=True),
@@ -248,23 +255,15 @@ class FloorOneLevel:
         mid = self._scaled(assets.load_image(self.MID_STRIP), self.MID_HEIGHT)
         wall = self._scaled(assets.load_image(self.WALL_STRIP), self.WALL_HEIGHT)
         wall_top = self._floor_row() * self.TILE_SIZE + self.WALL_SINK - self.WALL_HEIGHT
-        transparent_fog = (*self.FOG[:3], 0)
-        transparent_shadow = (*self.SHADOW[:3], 0)
 
         layers : list[BackgroundLayer] = [
             # Cielo: negro arriba (lo que la luz no alcanza), claro solo en el horizonte
-            GradientLayer(
-                [(0.0, self.BLACK), (0.45, self.SKY), (horizon / Config.W_HEIGHT, self.FOG), (1.0, self.SHADOW)],
-                height=Config.W_HEIGHT
-            ),
+            GradientLayer(assets.load_image(self.SKY_GRADIENT)),
             # L4: casilleros del tamaño de edificios, apoyados en el horizonte
             ImageLayer(far, parallax=Vector2(self.FAR_PARALLAX, self.FAR_PARALLAX),
                        offset=Vector2(0, horizon - self.FAR_HEIGHT), repeat_x=True, repeat_y=False, tint=self.L4),
             # Niebla del horizonte: se come la base de los casilleros
-            GradientLayer(
-                [(0.0, transparent_fog), (0.6, (*self.FOG[:3], 180)), (1.0, transparent_fog)],
-                height=140, top=horizon - 90, parallax_y=self.FAR_PARALLAX
-            ),
+            GradientLayer(assets.load_image(self.HORIZON_FOG), top=horizon - 90, parallax_y=self.FAR_PARALLAX),
         ]
         layers += self._tigers(assets)
         layers += [
@@ -275,10 +274,7 @@ class FloorOneLevel:
             ImageLayer(wall, parallax=Vector2(self.WALL_PARALLAX, self.WALL_PARALLAX),
                        offset=Vector2(0, wall_top), repeat_x=True, repeat_y=False, tint=self.L2),
             # Oscuridad que sube desde el suelo: lo cercano es casi negro
-            GradientLayer(
-                [(0.0, transparent_shadow), (0.45, (*self.SHADOW[:3], 200)), (1.0, self.SHADOW)],
-                height=260, top=horizon - 20, parallax_y=self.DARKNESS_PARALLAX
-            ),
+            GradientLayer(assets.load_image(self.DARKNESS_GRADIENT), top=horizon - 20, parallax_y=self.DARKNESS_PARALLAX),
         ]
         return layers
 

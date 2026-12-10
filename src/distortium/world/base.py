@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 
 from pygame import Vector2
 
@@ -8,6 +9,9 @@ from distortium.entities.base import Entity
 from distortium.render.renderer import Renderer
 from distortium.world.background.base import Background
 from distortium.world.ground.ground import Ground
+
+if TYPE_CHECKING:
+    from distortium.vfx.vfx_library import VfxLibrary
 
 
 class WorldSystem(ABC):
@@ -33,6 +37,8 @@ class World:
     ``trauma``: temblor de pantalla pedido por lo que pasa en el mundo (un rugido, un aterrizaje); el
     juego lo pasa a la cámara con ``take_trauma``.
     ``freeze``: congela la simulación un instante (*hit stop* al acertar un golpe); el dibujo sigue.
+    ``vfx``: las imágenes de los efectos visuales (``VfxLibrary``), cargadas una vez por el nivel que
+    arma el mundo. Quien crea un efecto desde ``update`` las toma de aquí (``world.vfx``).
     '''
 
     background : Background
@@ -43,6 +49,7 @@ class World:
     systems : list[WorldSystem]
     trauma : float
     frozen : float          # s que quedan de congelamiento
+    vfx : VfxLibrary
 
     def __init__(
             self,
@@ -50,8 +57,11 @@ class World:
             ground : Ground,
             entities : list[Entity] | None = None,
             foreground : Background | None = None,
-            hud : Background | None = None
+            hud : Background | None = None,
+            *,
+            vfx : VfxLibrary
         ) -> None:
+        self.vfx = vfx
         self.background = background
         self.ground = ground
         self.foreground = foreground if foreground is not None else Background([])

@@ -30,6 +30,10 @@ class Visual(ABC):
     def draw(self, renderer : Renderer, screen_pos : Vector2) -> None:
         pass
 
+    def set_part_hidden(self, part : str, hidden : bool) -> None:
+        '''Oculta o muestra una pieza por su nombre (un hueso del esqueleto). Por defecto no hace nada: un
+        visual de una sola imagen no tiene piezas.'''
+
 
 class GraphicVisual(Visual):
     '''Visual que envuelve un ``Graphic`` (imagen fija o animación).

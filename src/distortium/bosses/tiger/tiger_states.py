@@ -40,7 +40,7 @@ class TigerState(State["Tiger"]):
             return
         box = owner.rect
         for side in (-1, 1):
-            owner.world.add(MistEffect(Vector2(box.centerx + side * box.width * 0.35, box.bottom - 6), 14, 48, 0.6,
+            owner.world.add(MistEffect(owner.world.vfx, Vector2(box.centerx + side * box.width * 0.35, box.bottom - 6), 14, 48, 0.6,
                                        (210, 204, 198, 190), velocity=Vector2(side * 70, -10), squash=0.4))
         owner.world.shake(strength)
 
@@ -329,8 +329,8 @@ class Roar(TigerState):
         if t >= 0 and not self.released:
             self.released = True
             if owner.world is not None:
-                owner.world.add(ShockwaveEffect(owner.mouth, T.ROAR_WAVE_SPEED, 0.9, 220, (236, 228, 220, 230)))
-                owner.world.add(RingEffect(owner.mouth, 10, 90, 0.5, (220, 60, 60, 200), width=4, frames=10))
+                owner.world.add(ShockwaveEffect(owner.world.vfx, owner.mouth, T.ROAR_WAVE_SPEED, 0.9, 220, (236, 228, 220, 230)))
+                owner.world.add(RingEffect(owner.world.vfx, owner.mouth, 10, 90, 0.5, (220, 60, 60, 200), width=4, frames=10))
                 owner.world.shake(0.8)
             owner.emit(TigerEvent.ROARED)
         if self.released and not self.pushed and abs(owner.target_dx()) <= T.ROAR_WAVE_SPEED * t:
@@ -426,7 +426,7 @@ class Dissolve(TigerState):
             box = owner.rect
             x = box.left + owner.rng.uniform(0.1, 0.9) * box.width
             y = box.bottom - owner.rng.uniform(0.2, 0.9) * T.LYING_HURTBOX_HEIGHT * 1.6
-            owner.world.add(MistEffect(Vector2(x, y), 14, 46, 1.4, (236, 232, 226, 200),
+            owner.world.add(MistEffect(owner.world.vfx, Vector2(x, y), 14, 46, 1.4, (236, 232, 226, 200),
                                        velocity=Vector2(owner.rng.uniform(-15, 15), -45), squash=0.8))
         if k >= 1.0:
             owner.emit(TigerEvent.DISSOLVED)

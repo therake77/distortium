@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Set
 from dataclasses import dataclass
 
 import pygame
@@ -197,16 +198,18 @@ class Skeleton:
             ground : Vector2,
             pose : Pose,
             flip_x : bool = False,
-            alpha : int = 255
+            alpha : int = 255,
+            hidden : Set[str] = frozenset()
         ) -> None:
         '''Dibuja el esqueleto en ``pose`` con el origen del modelo (el suelo bajo el personaje) en
-        ``ground`` (píxeles de pantalla). ``flip_x``: mirando a la izquierda.'''
+        ``ground`` (píxeles de pantalla). ``flip_x``: mirando a la izquierda. ``hidden``: nombres de los
+        huesos que no se dibujan (se siguen resolviendo: sus hijos no se mueven).'''
         placements = self.solve(pose)
         sign = -1 if flip_x else 1
         for index in self.draw_order:
             placement = placements[index]
             bone = placement.bone
-            if bone.image is None:
+            if bone.image is None or bone.spec.name in hidden:
                 continue
             center = Vector2(ground.x + sign * placement.center.x, ground.y + placement.center.y)
             renderer.draw(

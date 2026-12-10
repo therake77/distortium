@@ -28,6 +28,12 @@ class Appearance(ABC):
     def states(self) -> frozenset[str]:
         '''Estados que tienen dibujo propio.'''
 
+    @property
+    def weapon_part(self) -> str | None:
+        '''Nombre de la pieza que dibuja el arma, para esconderla mientras se ataca (``None``: no hay pieza
+        propia del arma; por ejemplo, una hoja de frames donde el arma va dentro del dibujo).'''
+        return None
+
     @abstractmethod
     def build(self, hitbox : Vector2, resolver : StateResolver) -> Visual:
         '''Un ``Visual`` nuevo para una entidad con una hitbox de tamaño ``hitbox``.'''
@@ -59,18 +65,35 @@ class SkeletonAppearance(Appearance):
 
     El alto en pantalla sale de la hitbox: la silueta de reposo (del pelo a la suela) mide
     ``hitbox.y * height_ratio``. Las piezas se escalan una sola vez, al armar el visual.
+
+    ``weapon`` es el nombre del hueso que dibuja el arma (``None`` si el esqueleto no lleva una): el
+    ``Player`` lo oculta mientras ataca (``weapon_part``).
     '''
 
     rig : RigSpec
     clips : dict[str, AnimationClip]
     assets : AssetManager
     height_ratio : float
+    weapon : str | None
 
-    def __init__(self, rig : RigSpec, clips : dict[str, AnimationClip], assets : AssetManager, height_ratio : float = 1.0) -> None:
+    def __init__(
+            self,
+            rig : RigSpec,
+            clips : dict[str, AnimationClip],
+            assets : AssetManager,
+            height_ratio : float = 1.0,
+            weapon : str | None = None
+        ) -> None:
         self.rig = rig
         self.clips = clips
         self.assets = assets
         self.height_ratio = height_ratio
+        self.weapon = weapon
+
+    @property
+    @override
+    def weapon_part(self) -> str | None:
+        return self.weapon
 
     @property
     @override

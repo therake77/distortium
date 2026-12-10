@@ -7,6 +7,7 @@ from distortium.levels.professor_appearance import ProfessorAppearance
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.sprite_cutter import SpriteCutter
+from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
 from distortium.world.background.image_layer import ImageLayer
@@ -81,14 +82,16 @@ class HallwayLevel:
     player : Player
     bounds : Rect
     events : LevelEvents
+    vfx : VfxLibrary
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         self.events = LevelEvents()
+        self.vfx = VfxLibrary(assets)
         self.bounds = Rect(0, 0, len(self.GRID[0]) * self.TILE_SIZE, len(self.GRID) * self.TILE_SIZE)
 
         ground = Ground([TileLayer(list(self.GRID), self._build_tileset(assets), self.TILE_SIZE)])
         background = Background(self._build_background(assets))
-        self.world = World(background, ground)
+        self.world = World(background, ground, vfx=self.vfx)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
         self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)

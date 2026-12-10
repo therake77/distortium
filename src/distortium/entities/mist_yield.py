@@ -78,7 +78,7 @@ class MistYield:
             box = entity.rect
             x = box.left + self.rng.uniform(0.1, 0.9) * box.width
             y = box.top + self.rng.uniform(0.2, 0.9) * box.height
-            world.add(MistEffect(Vector2(x, y), 6, 22, 1.1, self.PUFF_COLOR,
+            world.add(MistEffect(world.vfx, Vector2(x, y), 6, 22, 1.1, self.PUFF_COLOR,
                                  velocity=Vector2(self.rng.uniform(-12, 12), -38), squash=0.8))
         if k >= 1.0:
             self.done = True

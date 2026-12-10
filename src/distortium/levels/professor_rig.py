@@ -16,17 +16,18 @@ class ProfessorRig:
     El arte tiene un solo brazo y una sola pierna: las del fondo ("lejos") usan las mismas imágenes,
     van detrás del torso y se oscurecen con ``FAR_TINT``.
 
-    Orden de dibujo (``z``), de atrás hacia adelante: brazo lejano, pierna lejana, pierna cercana,
-    cabeza (detrás del torso: el cuello nace dentro del cuello de la bata), torso, faldón (tapa los
-    muslos), brazo cercano, diapasón, antebrazo cercano.
+    Orden de dibujo (``z``), de atrás hacia adelante: diapasón, brazo lejano, pierna lejana, pierna
+    cercana, cabeza (detrás del torso: el cuello nace dentro del cuello de la bata), torso, faldón (tapa
+    los muslos), brazo cercano, antebrazo cercano.
 
     Los muslos no heredan el giro del torso (``inherit_rotation=False``): inclinar el tronco no
     mueve las piernas.
 
-    El diapasón (``WEAPON``, ``assets/sprites/diapason.png``) es un hueso más, colgado de la mano
-    cercana: el agarre está en el asta, al ~40 % del largo desde el pomo. Su ángulo 0 lo alinea con el
-    antebrazo (la punta sigue la dirección codo -> mano); las animaciones lo giran desde ahí. Va entre
-    el brazo y el antebrazo cercanos, así la mano lo tapa. No cuenta para la silueta de reposo
+    El diapasón (``WEAPON``, ``assets/sprites/diapason.png``) es un hueso más, pero cuelga del TORSO: va
+    a la espalda, en diagonal con la punta arriba y atrás, detrás del torso (``z`` más bajo que todo),
+    siempre con el mismo ángulo respecto del tronco (``WEAPON_REST_ANGLE``). Las animaciones no lo tocan:
+    mientras el arma ataca el ``Player`` oculta este hueso (solo se ve la estela del golpe). El punto
+    de sujeción está en el asta, al ~40 % del largo desde el pomo. No cuenta para la silueta de reposo
     (``measured=False``): el alto y el centrado del profesor no cambian por llevarlo.
     '''
 
@@ -54,7 +55,7 @@ class ProfessorRig:
     ARM_SCALE : float = 0.97
     WEAPON_IMAGE : str = "sprites/diapason.png"
     WEAPON_SCALE : float = 0.61            # ~57 px en pantalla: más o menos la altura del profesor
-    WEAPON_REST_ANGLE : float = -90.0      # la imagen apunta a la derecha; así queda a lo largo del antebrazo
+    WEAPON_REST_ANGLE : float = 110.0      # la imagen apunta a la derecha (0): 90 la sube vertical, más la inclina hacia atrás (20 grados)
 
     # Uniones (píxeles de cada PNG). Pivote = centro del extremo redondeado de la pieza.
     TORSO_HIP : tuple[float, float] = (118, 440)          # pivote del torso (raíz): la cadera
@@ -69,7 +70,7 @@ class ProfessorRig:
     ARM_SHOULDER : tuple[float, float] = (75, 55)
     ARM_ELBOW : tuple[float, float] = (62, 342)
     FOREARM_ELBOW : tuple[float, float] = (55, 42)
-    FOREARM_HAND : tuple[float, float] = (74, 262)        # centro de la palma: donde se agarra el diapasón
+    TORSO_BACK : tuple[float, float] = (30, 180)          # en la espalda: donde se cuelga el diapasón
     WEAPON_GRIP : tuple[float, float] = (846, 95)          # en el asta, al 40 % desde el pomo
     THIGH_HIP : tuple[float, float] = (72, 55)
     THIGH_KNEE : tuple[float, float] = (60, 440)
@@ -81,6 +82,8 @@ class ProfessorRig:
         d = cls.DIR
         tint = cls.FAR_TINT
         return RigSpec("profesor", (
+            BoneSpec(cls.WEAPON, cls.WEAPON_IMAGE, cls.WEAPON_GRIP, cls.TORSO, cls.TORSO_BACK,
+                     scale=cls.WEAPON_SCALE, z=-1, rest_angle=cls.WEAPON_REST_ANGLE, measured=False),
             BoneSpec(cls.TORSO, d + "torso.png", cls.TORSO_HIP, scale=cls.TORSO_SCALE, z=7),
             BoneSpec(cls.HEAD, d + "cabeza.png", cls.HEAD_NECK, cls.TORSO, cls.TORSO_NECK, scale=cls.HEAD_SCALE, z=6),
             BoneSpec(cls.SKIRT, d + "faldon.png", cls.SKIRT_WAIST, cls.TORSO, cls.TORSO_WAIST, scale=cls.SKIRT_SCALE, z=8),
@@ -95,7 +98,5 @@ class ProfessorRig:
             BoneSpec(cls.SHIN_NEAR, d + "pierna.png", cls.SHIN_KNEE, cls.THIGH_NEAR, cls.THIGH_KNEE, scale=cls.LEG_SCALE, z=5,
                      contacts=cls.SHOE_CONTACTS),
             BoneSpec(cls.ARM_NEAR, d + "brazo.png", cls.ARM_SHOULDER, cls.TORSO, cls.TORSO_SHOULDER, scale=cls.ARM_SCALE, z=9),
-            BoneSpec(cls.WEAPON, cls.WEAPON_IMAGE, cls.WEAPON_GRIP, cls.FOREARM_NEAR, cls.FOREARM_HAND,
-                     scale=cls.WEAPON_SCALE, z=10, rest_angle=cls.WEAPON_REST_ANGLE, measured=False),
             BoneSpec(cls.FOREARM_NEAR, d + "antebrazo.png", cls.FOREARM_ELBOW, cls.ARM_NEAR, cls.ARM_ELBOW, scale=cls.ARM_SCALE, z=11),
         ))

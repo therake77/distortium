@@ -3,8 +3,7 @@ from __future__ import annotations
 import random
 from typing import Self
 
-import pygame
-from pygame import Rect, Surface, Vector2
+from pygame import Rect, Vector2
 
 from distortium.animation.skeleton import Skeleton
 from distortium.bosses.rigged_creature import ArenaBounds
@@ -19,7 +18,9 @@ from distortium.levels.boss_encounter import BossEncounter
 from distortium.levels.level_events import LevelEvents
 from distortium.render.renderer import Color
 from distortium.shared.asset_manager import AssetManager
+from distortium.ui.hud_sprites import HudSprites
 from distortium.ui.provisional_hud import ProvisionalHud
+from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
@@ -56,6 +57,7 @@ class TigerArena:
     ceiling_lift : float
     tiger_skeleton : Skeleton
     figure_skeleton : Skeleton
+    hud_sprites : HudSprites        # las imágenes del HUD del jefe, ya cargadas
     seed : int | None
     fight : TigerFight | None       # la pelea, desde que se encierra al jugador
 
@@ -74,6 +76,7 @@ class TigerArena:
             ceiling_lift : float,
             tiger_skeleton : Skeleton,
             figure_skeleton : Skeleton,
+            hud_sprites : HudSprites,
             seed : int | None
         ) -> None:
         self.rect = Rect(rect)
@@ -89,6 +92,7 @@ class TigerArena:
         self.ceiling_lift = ceiling_lift
         self.tiger_skeleton = tiger_skeleton
         self.figure_skeleton = figure_skeleton
+        self.hud_sprites = hud_sprites
         self.seed = seed
         self.fight = None
 
@@ -112,7 +116,7 @@ class TigerArena:
             self.pillars, self.marks, random.Random(self.seed),
         )
         assert player.health is not None
-        world.hud.layers.append(ProvisionalHud(player.health, self.fight, TigerTuning.PHASE_TWO_AT))
+        world.hud.layers.append(ProvisionalHud(player.health, self.hud_sprites, self.fight, TigerTuning.PHASE_TWO_AT))
         if self.gloom is not None:
             self.gloom.show(instant)
         if self.ceiling is not None:
@@ -127,7 +131,7 @@ class TigerArenaBuilder:
     para pruebas (``BossOneArenaLevel``, en x = 0). Las medidas son relativas al borde izquierdo de
     la arena (``origin_x``) y al suelo (``floor_y``); el builder las vuelve absolutas.
 
-    Uso: ``TigerArenaBuilder(assets).at(origin_x, floor_y).with_height(h).with_seed(s).with_gloom().build()``
+    Uso: ``TigerArenaBuilder(assets, vfx).at(origin_x, floor_y).with_height(h).with_seed(s).with_gloom().build()``
     (``with_gloom`` y ``with_ceiling`` son para cuando la arena comparte el fondo y el techo del piso).
     El suelo de la arena lo pone el nivel (ver ``grid``): así es continuo con el resto del piso.
     '''
@@ -146,6 +150,7 @@ class TigerArenaBuilder:
     DEFAULT_HEIGHT : int = 736
 
     assets : AssetManager
+    vfx : VfxLibrary                        # los efectos de la arena (marcas del suelo) salen de aquí
     origin_x : int
     floor_y : int
     height : int                            # alto del nivel (la arena va de y = 0 a height)
@@ -154,8 +159,9 @@ class TigerArenaBuilder:
     ceiling : SlidingLayer | None
     ceiling_lift : float
 
-    def __init__(self, assets : AssetManager) -> None:
+    def __init__(self, assets : AssetManager, vfx : VfxLibrary) -> None:
         self.assets = assets
+        self.vfx = vfx
         self.origin_x = 0
         self.floor_y = self.DEFAULT_FLOOR_Y
         self.height = self.DEFAULT_HEIGHT
@@ -204,7 +210,7 @@ class TigerArenaBuilder:
         x0, floor_y = self.origin_x, self.floor_y
         sprite = PillarSprite(self.assets, self.PILLAR_HEIGHT)
         pillars = [Pillar(sprite, x0 + x, floor_y, self.PILLAR_TINT) for x in self.PILLAR_XS]
-        marks = [FloorMark(x0 + x, floor_y) for x in self.PILLAR_XS]
+        marks = [FloorMark(self.vfx, x0 + x, floor_y) for x in self.PILLAR_XS]
         return TigerArena(
             rect=Rect(x0, 0, self.width(), self.height),
             bounds=ArenaBounds(x0, x0 + self.width(), floor_y),
@@ -214,12 +220,13 @@ class TigerArenaBuilder:
             pillars=pillars,
             marks=marks,
             gate=self._gate(),
-            gloom=GloomLayer() if self.gloomy else None,
+            gloom=GloomLayer(self.assets.load_image(GloomLayer.TOP_IMAGE)) if self.gloomy else None,
             ceiling=self.ceiling,
             ceiling_lift=self.ceiling_lift,
             # Los esqueletos se cargan ahora (con el nivel, bajo el fundido) y no al encerrar: sin tirones
             tiger_skeleton=Skeleton.load(TigerRig.spec(), self.assets, TigerTuning.HEIGHT),
             figure_skeleton=Skeleton.load(WhispererRig.spec(), self.assets, TigerTuning.FIGURE_REST_HEIGHT),
+            hud_sprites=HudSprites.load(self.assets),
             seed=self.seed,
         )
 
@@ -227,7 +234,7 @@ class TigerArenaBuilder:
         '''Muro invisible justo a la izquierda de la arena (fuera de lo que muestra la cámara encerrada).
         No se puede deslizar ni saltar desde él. Empieza sin colisión.'''
         ts = self.TILE_SIZE
-        wall = Material.load_single(Surface((ts, ts), pygame.SRCALPHA), solid=True, visible=False, grippable=False)
+        wall = Material.invisible(solid=True, grippable=False)
         rows = -(-self.height // ts) + self.GATE_EXTRA_ROWS
         grid = ["B" * self.GATE_COLUMNS] * rows
         origin = Vector2(self.origin_x - self.GATE_COLUMNS * ts, -self.GATE_EXTRA_ROWS * ts)

@@ -71,6 +71,8 @@ class Config:
     WEAPON_DOWN_REACH = 28.0             # estocada abajo (en el aire): px que la punta pasa por debajo de los pies
     WEAPON_VERTICAL_WIDTH = 26           # ancho del área de las estocadas arriba y abajo
     WEAPON_DOWN_ACTIVE = 0.22            # s en que daña la estocada abajo (más larga: hay que acertar cayendo)
+    WEAPON_TRAIL_TIME = 0.10             # s que tarda en desvanecerse la estela de la estocada (el arma no se ve al atacar)
+    WEAPON_TRAIL_DULL_LENGTH = 0.6       # largo de la estela de un golpe que suena opaco, respecto del alcance
     WEAPON_POGO_SPEED = 640.0            # px/s hacia arriba al rebotar con la estocada abajo
     PARRY_BONUS_DAMAGE = 1               # daño extra de la estocada que sigue a un parry exitoso
 

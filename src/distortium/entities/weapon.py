@@ -11,6 +11,7 @@ from distortium.entities.attack import Attack
 from distortium.entities.combat import HitResult, Strike, Team
 from distortium.entities.effects import RingEffect
 from distortium.entities.movement_state import MovementState
+from distortium.entities.stab_trail import StabTrail
 from distortium.render.renderer import Color
 from distortium.shared.config import Config
 from distortium.shared.timer import Timer
@@ -116,8 +117,11 @@ class TuningFork:
 
     ``empower`` deja el próximo golpe con daño extra (lo pide el parry: rebatir carga la estocada).
 
-    No sabe de teclas ni de dibujo: ``PlayerController`` elige el movimiento y el diapasón se dibuja
-    como un hueso del esqueleto del profesor (``ProfessorRig.WEAPON``), animado por el clip del estado.
+    El golpe se ve como una estela (``StabTrail``) que aparece completa al entrar en ``ACTIVE``: el arma
+    no se dibuja mientras ataca (``busy``; el aspecto del jugador oculta su hueso). La estela se vuelve
+    corta y gris si el golpe suena opaco y la resonancia la hace más brillante (``trail``).
+
+    No sabe de teclas ni de dibujo: ``PlayerController`` elige el movimiento.
     '''
 
     moves : dict[str, WeaponMove]
@@ -128,6 +132,7 @@ class TuningFork:
     impact_color : Color
     bonus : int                     # daño extra del próximo golpe que acierte
     listeners : list[Callable[[WeaponHit], None]]
+    trail : StabTrail | None        # la estela del golpe en curso (desde que entra en ACTIVE)
     _owner : Entity | None
 
     def __init__(self, moves : list[WeaponMove] | None = None, impact_color : Color = (200, 40, 40, 230)) -> None:
@@ -139,6 +144,7 @@ class TuningFork:
         self.impact_color = impact_color
         self.bonus = 0
         self.listeners = []
+        self.trail = None
         self._owner = None
 
     @property
@@ -163,6 +169,7 @@ class TuningFork:
         self.phase = WeaponPhase.WINDUP
         self.timer.start(self.current.windup)
         self.strike.reset()
+        self.trail = None
         return True
 
     def cancel(self) -> None:
@@ -184,6 +191,8 @@ class TuningFork:
         elif self.phase == WeaponPhase.RECOVERY and not self.timer.active:
             self.phase = WeaponPhase.READY
         if self.phase == WeaponPhase.ACTIVE:
+            if self.trail is None:
+                self.trail = self._leave_trail(move, entity, world)
             self._sweep(move, entity, world)
 
     # ------------------------------------------------------------------ geometría
@@ -210,6 +219,13 @@ class TuningFork:
 
     # ------------------------------------------------------------------ golpe
 
+    @staticmethod
+    def _leave_trail(move : WeaponMove, entity : Entity, world : World) -> StabTrail:
+        '''La estela del golpe: del tamaño exacto del área que golpea, y la sigue si el jugador se mueve.'''
+        trail = StabTrail(world.vfx, lambda: TuningFork.hitbox(entity, move), TuningFork.axis(entity, move))
+        world.add(trail)
+        return trail
+
     def _attack(self) -> Attack:
         owner = self._owner
         move = self.current
@@ -227,11 +243,13 @@ class TuningFork:
             point = TuningFork._contact(area, target, TuningFork.axis(entity, move))
             if result.landed:
                 self.bonus = 0
-                for ring in RingEffect.impact(point, self.impact_color):
+                for ring in RingEffect.impact(world.vfx, point, self.impact_color):
                     world.add(ring)
             elif result is HitResult.IGNORED:
-                # Lo falso suena opaco: un anillo pálido y chico, sin acento
-                world.add(RingEffect(point, 3, 12, 0.2, (180, 176, 170, 160), width=2, frames=5))
+                # Lo falso suena opaco: un anillo pálido y chico, sin acento, y la estela corta y gris
+                world.add(RingEffect(world.vfx, point, 3, 12, 0.2, (180, 176, 170, 160), width=2, frames=5))
+                if self.trail is not None:
+                    self.trail.dull()
             hit = WeaponHit(move, entity, target, result, point, world)
             for listener in list(self.listeners):
                 listener(hit)

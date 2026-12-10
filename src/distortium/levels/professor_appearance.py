@@ -35,7 +35,7 @@ class ProfessorAppearance:
 
     @classmethod
     def skeleton(cls, assets : AssetManager) -> Appearance:
-        return SkeletonAppearance(ProfessorRig.spec(), ProfessorClips.all(), assets, cls.HEIGHT_RATIO)
+        return SkeletonAppearance(ProfessorRig.spec(), ProfessorClips.all(), assets, cls.HEIGHT_RATIO, weapon=ProfessorRig.WEAPON)
 
     @classmethod
     def pixel_art(cls, assets : AssetManager) -> Appearance:

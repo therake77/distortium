@@ -7,7 +7,11 @@ from distortium.shared.graphics import Graphic
 
 @dataclass
 class Material:
-    '''Class that defines the type of a ground block'''
+    '''Class that defines the type of a ground block.
+
+    Un material ``visible`` necesita al menos la pieza 15 (el comodín del autotiling). Uno invisible no
+    necesita ninguna imagen: solo colisiona (ver ``Material.invisible``).
+    '''
     pieces: dict[int, list[Graphic]]
     solid : bool = False
     one_way: bool = False
@@ -18,7 +22,7 @@ class Material:
 
     #Validation if i do a mistake
     def __post_init__(self):
-        if not self.pieces.get(15):
+        if self.visible and not self.pieces.get(15):
             raise ValueError("[Material]: Autotiling requiere al menos 16 piezas como failback")
 
     def piece_for(self, mask:int):
@@ -45,6 +49,12 @@ class Material:
             if variants:
                 pieces[mask] = variants
         return Material(pieces,**kwargs)
+
+    @staticmethod
+    def invisible(**kwargs):
+        '''Material que colisiona pero no se dibuja, sin ninguna imagen: barreras, suelos que dibuja otra
+        capa, salientes de los pilares. ``kwargs``: ``solid``, ``one_way``, ``grippable``...'''
+        return Material({}, autotile=False, visible=False, **kwargs)
 
     @staticmethod
     def load_single(frames : Surface | list[Surface], fps: float = 0.0, **kwargs):
