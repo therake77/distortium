@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import pygame
 from pygame import Rect, Surface, Vector2
@@ -17,6 +17,9 @@ from distortium.levels.professor_rig import ProfessorRig
 from distortium.render.blend_mode import BlendMode
 from distortium.render.renderer import Color, Renderer
 from distortium.scenes.scene import Scene
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
+from distortium.vfx.particles.particle_tuning import AmbientSpec, ParticleTuning
+from distortium.vfx.vfx_library import VfxLibrary
 
 if TYPE_CHECKING:
     from distortium.scenes.game_flow import GameFlow
@@ -99,6 +102,12 @@ class VignetteScene(Scene):
     _images: dict[str, Surface | None]
     _skeleton: Skeleton | None
     _poses: PoseLibrary | None
+    _vfx: VfxLibrary | None
+    _particles: AmbientParticleLayer | None
+    PARTICLES: ClassVar[dict[str, AmbientSpec]] = {
+        "mist": ParticleTuning.VIGNETTE_MIST,
+        "other_side": ParticleTuning.VIGNETTE_FORK,
+    }
 
     def __init__(
             self,
@@ -118,6 +127,8 @@ class VignetteScene(Scene):
         self._images = {}
         self._skeleton = None
         self._poses = None
+        self._vfx = None
+        self._particles = None
         self.skip_rect = self._build_skip_rect()
 
     @classmethod
@@ -153,6 +164,8 @@ class VignetteScene(Scene):
     @override
     def update(self, dt: float) -> None:
         self._elapsed += dt
+        if self._particles is not None:
+            self._particles.update(dt)
 
     def advance(self) -> None:
         if self._completed:
@@ -161,6 +174,7 @@ class VignetteScene(Scene):
         if self.index + 1 < len(self.frames):
             self.index += 1
             self._elapsed = 0.0
+            self._particles = None
             return
         self._finish()
 
@@ -187,6 +201,7 @@ class VignetteScene(Scene):
             self._draw_silhouette_scene(renderer, frame_rect, frame.kind)
         if frame.professor is not None:
             self._draw_professor(renderer, frame_rect, frame.professor)
+        self._draw_particles(renderer, frame_rect, frame.kind)
 
         fade = min(1.0, self._elapsed / self.FADE_IN_TIME)
         text_alpha = max(0, min(255, round(255 * fade)))
@@ -247,6 +262,17 @@ class VignetteScene(Scene):
             box.y + professor.position[1] * box.height,
         )
         self._skeleton.draw(renderer, ground, self._poses.pose(professor.pose), flip_x=professor.flip)
+
+    def _draw_particles(self, renderer: Renderer, box: Rect, kind: str) -> None:
+        spec = self.PARTICLES.get(kind)
+        if spec is None:
+            return
+        if self._particles is None:
+            if self._vfx is None:
+                self._vfx = VfxLibrary(self.flow.assets)
+            bounds = box if kind == "mist" else Rect(box.centerx - 90, box.bottom - 190, 260, 170)
+            self._particles = AmbientParticleLayer(self._vfx, spec, bounds=bounds)
+        self._particles.draw(renderer, Vector2())
 
     @staticmethod
     def _silhouette_rig() -> RigSpec:
