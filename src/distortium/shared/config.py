@@ -25,7 +25,7 @@ class Config:
     FADE_OUT_TIME = 0.6                  # s cubriéndose
     FADE_HOLD_TIME = 0.25                # s con la pantalla cubierta (la escena nueva ya corre detrás)
     FADE_IN_TIME = 0.7                   # s descubriéndose
-    DEATH_RETRY_FADE_OUT = 0.25          # fundido corto al reintentar tras morir
+    DEATH_RETRY_FADE_OUT = 0.25
     DEATH_RETRY_FADE_HOLD = 0.1
     DEATH_RETRY_FADE_IN = 0.35
 
@@ -56,16 +56,14 @@ class Config:
     PARRY_FRONTAL_ONLY = True            # solo se rebaten ataques que vienen del lado al que mira
     PARRY_LOCKS_ON_GROUND = True         # en el suelo, mientras dura el parry no se mueve ni salta
     PARRY_BUFFER_TIME = 0.15
-    PARRY_HEAL = 1                       # vida que devuelve un parry exitoso
+    PARRY_HEAL = 1
 
-    # Esquiva: impulso con invulnerabilidad breve
-    DODGE_SPEED = 560.0                  # px/s del impulso horizontal
-    DODGE_TIME = 0.25                    # s de impulso
-    DODGE_IFRAMES = 0.25                 # s de invulnerabilidad
-    DODGE_COOLDOWN = 0.6                 # s desde que arranca hasta poder repetirla
+    DODGE_SPEED = 560.0
+    DODGE_TIME = 0.25
+    DODGE_IFRAMES = 0.25
+    DODGE_COOLDOWN = 0.6
 
-    # Armonía y Acorde perfecto
-    TUNED_MELEE_MULTIPLIER = 2           # el primer golpe cuerpo a cuerpo tras afinar (4.ª nota) multiplica su daño
+    TUNED_MELEE_MULTIPLIER = 2
     HARMONY_MAX = 16
     HARMONY_PER_HIT = 1
     HARMONY_PER_PARRY = 3
@@ -74,11 +72,10 @@ class Config:
     CHORD_RADIUS = 220.0
     CHORD_STUN = 1.5
     CHORD_IFRAMES = 0.6
-    ATTACK_BUFFER_TIME = 0.15            # s que se recuerda un ataque pulsado durante la recuperación
+    ATTACK_BUFFER_TIME = 0.15
 
-    # Feedback de victoria y derrota
-    VICTORY_BANNER_TIME = 2.0            # s que se ve el cartel al vencer a un jefe
-    LOW_HEALTH_THRESHOLD = 2             # vida a partir de la cual los pips laten
+    VICTORY_BANNER_TIME = 2.0
+    LOW_HEALTH_THRESHOLD = 2
 
     # Vida y daño del jugador
     PLAYER_MAX_HEALTH = 7                # golpes que aguanta

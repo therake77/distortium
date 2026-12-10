@@ -59,8 +59,8 @@ class PlayerController(Brain):
     combo : ComboChain
     resonance : Resonance
     dodge : Dodge
-    harmony : Harmony | None   # lo crea ``bind_health`` (necesita la vida del dueño)
-    attack_buffer : Timer      # un ataque pulsado durante la estocada en curso se dispara al quedar libre el arma
+    harmony : Harmony | None
+    attack_buffer : Timer
     push_timer : Timer         # mientras está activo, ``push_velocity.x`` manda sobre el input horizontal
     push_velocity : Vector2
     enabled : bool
