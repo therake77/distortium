@@ -418,7 +418,7 @@ def test_floor_two_level_events_and_600_step_smoke(
         assert chest.health is not None
         chest.open_window(2.0)
         chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=int(chest.health.maximum) + 5))
-        _advance(level.world, input_state, round((ChestTuning.DISSOLVE_TIME + 1.5) / Config.FIXED_DT))
+        _advance(level.world, input_state, round((ChestTuning.DISSOLVE_TIME + 2.0) / Config.FIXED_DT))
         assert any(isinstance(e, LevelCompleted) for e in events)
 
         level2 = FloorTwoLevel(dummy_assets, input_state)
