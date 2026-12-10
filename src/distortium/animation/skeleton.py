@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Set
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 import pygame
@@ -190,6 +190,13 @@ class Skeleton:
         shift = Vector2(0, -lowest * pose.grounded)
         return [PiecePlacement(p.bone, p.pivot + shift, p.center + shift, p.angle) for p in result]
 
+    def punto(self, pose : Pose, hueso : str, local : Point) -> Vector2:
+        '''Convierte ``local`` (píxeles del PNG original de ``hueso``) al espacio del modelo en ``pose``.'''
+        for placement in self.solve(pose):
+            if placement.bone.spec.name == hueso:
+                return Skeleton._points(placement, [placement.bone.scaled(local)])[0]
+        raise KeyError(hueso)
+
     # ------------------------------------------------------------------ dibujo
 
     def draw(
@@ -199,7 +206,7 @@ class Skeleton:
             pose : Pose,
             flip_x : bool = False,
             alpha : int = 255,
-            hidden : Set[str] = frozenset()
+            hidden : AbstractSet[str] = frozenset()
         ) -> None:
         '''Dibuja el esqueleto en ``pose`` con el origen del modelo (el suelo bajo el personaje) en
         ``ground`` (píxeles de pantalla). ``flip_x``: mirando a la izquierda. ``hidden``: nombres de los
