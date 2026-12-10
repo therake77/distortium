@@ -8,6 +8,7 @@ import pytest
 from pygame import Surface, Vector2
 
 from distortium.animation.pose import Pose
+from distortium.animation.pose_library import PoseLibrary
 from distortium.animation.skeleton import Skeleton
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.bosses.tiger.pillar import Pillar, PillarSprite
@@ -38,6 +39,7 @@ from distortium.render.renderer import Color
 from distortium.render.renderer_factory import RendererFactory
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
+from distortium.tools.rig_pack.reference_sheets import OffscreenSurfaceRenderer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.base import Background
 from distortium.world.base import World
@@ -220,6 +222,16 @@ def test_tiger_hurtbox_tight_and_eye_glint_windups(dummy_pygame: None) -> None:
         assert stalk_glints == []
     finally:
         renderer.close()
+
+
+def test_whisperer_hand_not_wider_than_forearm(dummy_pygame: None) -> None:
+    skeleton = Skeleton.load(WhispererRig.spec(), AssetManager(Config.ASSETS_DIR), TigerTuning.FIGURE_REST_HEIGHT)
+    bones = {bone.spec.name: bone for bone in skeleton.bones}
+    for hand, forearm in (
+        (WhispererRig.HAND_NEAR, WhispererRig.ARM_LOWER_NEAR),
+        (WhispererRig.HAND_FAR, WhispererRig.ARM_LOWER_FAR),
+    ):
+        assert bones[hand].bounds.width <= bones[forearm].bounds.width
 
 
 def test_whisperer_rig_and_clips_new_pack(dummy_pygame: None) -> None:
