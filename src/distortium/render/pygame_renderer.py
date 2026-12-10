@@ -43,6 +43,7 @@ class TransformCache:
     '''
 
     ANGLE_STEP : float = 2.0
+    ANGLE_STEPS : int = round(360 / ANGLE_STEP)
     MAX_ENTRIES : int = 512
     MAX_PIXELS : int = 16_000_000       # ~64 MB por imagen original
     NEUTRAL_COLORS : ClassVar[dict[BlendMode, tuple[int, int, int]]] = {
@@ -69,8 +70,8 @@ class TransformCache:
             alpha : int = 255,
             tint : RGB | None = None
         ) -> Surface:
-        steps = round(angle / self.ANGLE_STEP) % round(360 / self.ANGLE_STEP)
-        key = (flip_x, flip_y, steps, round(scale, 3), blend, 255 if blend is BlendMode.NORMAL else alpha, tint)
+        steps = round(angle / self.ANGLE_STEP) % self.ANGLE_STEPS if angle else 0
+        key = (flip_x, flip_y, steps, round(scale, 3) if scale != 1 else 1, blend, 255 if blend is BlendMode.NORMAL else alpha, tint)
         image = self.entries.pop(key, None)
         if image is None:
             source = self._source()
