@@ -18,7 +18,7 @@ class ChestClips:
     STUNNED : str = "stunned"
     DISSOLVE : str = "dissolve"
 
-    IDLE_PERIOD : float = 2.0
+    IDLE_PERIOD : float = 1.6
     OPEN_PERIOD : float = 1.2
     STUN_PERIOD : float = 0.5
 

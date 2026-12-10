@@ -26,8 +26,8 @@ class TigerClips:
     RISE : str = "rise"
     DISSOLVE : str = "dissolve"
 
-    IDLE_PERIOD : float = 2.6
-    WALK_PERIOD : float = 1.1
+    IDLE_PERIOD : float = 2.08
+    WALK_PERIOD : float = 0.88
     CHARGE_PERIOD : float = 0.42
     STUN_PERIOD : float = 0.9
     LYING_PERIOD : float = 3.0

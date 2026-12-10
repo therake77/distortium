@@ -175,7 +175,7 @@ class Chest(RiggedCreature):
             return HitResult.IGNORED
         if isinstance(attack.source, (GemDecoy, CoinProjectile)):
             return HitResult.IGNORED
-        if attack.damage > 0 and (not self.pearl_exposed or not self._hits_pearl(attack)):
+        if attack.damage > 0 and not attack.resonant and (not self.pearl_exposed or not self._hits_pearl(attack)):
             SoundBank.shared().play(SoundCue.DULL_HIT)
             return HitResult.IGNORED
         result = super().receive_hit(attack)

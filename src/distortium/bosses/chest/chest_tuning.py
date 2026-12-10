@@ -4,18 +4,18 @@ from distortium.render.renderer import Color
 class ChestTuning:
     '''Números de balance del jefe 2 (买椟还珠): tiempos en segundos, distancias en píxeles y velocidades en px/s.'''
 
-    MAX_HEALTH : int = 40
+    MAX_HEALTH : int = 26
     PHASE_TWO_AT : float = 0.50
     LAST_BREATH_AT : float = 0.15
 
     HEIGHT : float = 140.0
     BODY_SIZE : tuple[int, int] = (96, 118)
-    PEARL_HIT_RADIUS : float = 30.0
+    PEARL_HIT_RADIUS : float = 42.0
 
-    IDLE_TIME : tuple[float, float] = (0.45, 0.85)
-    IDLE_TIME_F2 : tuple[float, float] = (0.30, 0.60)
-    OPEN_TIME : float = 1.60
-    OPEN_TIME_F2 : float = 1.00
+    IDLE_TIME : tuple[float, float] = (0.32, 0.6)
+    IDLE_TIME_F2 : tuple[float, float] = (0.21, 0.42)
+    OPEN_TIME : float = 2.0
+    OPEN_TIME_F2 : float = 1.4
     PARRY_STUN : float = 1.50
 
     BITE_WINDUP : float = 0.55
