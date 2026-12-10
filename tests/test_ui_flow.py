@@ -14,6 +14,8 @@ from distortium.bosses.tiger.tiger_tuning import TigerTuning
 from distortium.challenges.records import ChallengeRecords
 from distortium.entities.attack import Attack
 from distortium.game import Game
+from distortium.levels.boss_one_arena import BossOneArenaLevel
+from distortium.levels.floor_one import FloorOneLevel
 from distortium.levels.level_events import LevelCompleted
 from distortium.scenes.challenge_result_scene import ChallengeResultScene
 from distortium.scenes.challenge_select_scene import ChallengeSelectScene
@@ -92,13 +94,21 @@ class Driver:
         player.receive_hit(Attack(origin=Vector2(player.center.x + 50, player.center.y), damage=1))
 
 
+ARENA_SEED : int = 7      # el azar del tigre fijo: el recorrido se repite igual en cada corrida
+
+
 @pytest.fixture(scope="module")
 def driver(tmp_path_factory):
+    '''El juego entero, con los registros en una carpeta temporal y la pelea del tigre con azar fijo (los
+    niveles dejan elegir la semilla para las pruebas: ``RANDOM_SEED`` / ``ARENA_SEED``).'''
     records_path = tmp_path_factory.mktemp("records") / "records.json"
-    game = Game(records=ChallengeRecords(records_path))
-    yield Driver(game, records_path)
-    game.renderer.close()
-    pygame.quit()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(BossOneArenaLevel, "RANDOM_SEED", ARENA_SEED)
+        patch.setattr(FloorOneLevel, "ARENA_SEED", ARENA_SEED)
+        game = Game(records=ChallengeRecords(records_path))
+        yield Driver(game, records_path)
+        game.renderer.close()
+        pygame.quit()
 
 
 def test_starts_in_the_main_menu(driver):
