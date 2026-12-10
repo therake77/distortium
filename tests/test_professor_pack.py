@@ -122,6 +122,12 @@ def test_professor_rig_spec_and_skeleton(dummy_pygame: AssetManager) -> None:
     assert placements["weapon_glow"].center.y == pytest.approx(placements["weapon_hand"].center.y, abs=1e-4)
 
 
+def test_weapon_length_matches_design_size(dummy_pygame: AssetManager) -> None:
+    skeleton = Skeleton.load(ProfessorRig.spec(), dummy_pygame, Player.BODY_HEIGHT * ProfessorAppearance.HEIGHT_RATIO)
+    hand = next(bone for bone in skeleton.bones if bone.spec.name == "weapon_hand")
+    assert 52 <= max(hand.size) <= 58
+
+
 def test_professor_clips_cover_all_states_and_faldon_motion() -> None:
     clips = ProfessorClips.all()
 
