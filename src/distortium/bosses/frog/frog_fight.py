@@ -65,6 +65,10 @@ class FrogFight(BossFight):
         return "井底之蛙"
 
     @property
+    def boss_translation(self) -> str:
+        return "La rana en el fondo del pozo"
+
+    @property
     def boss_fraction(self) -> float:
         health = self.frog.health
         if health is None or not self.frog.alive or not health.alive:

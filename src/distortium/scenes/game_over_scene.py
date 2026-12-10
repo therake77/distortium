@@ -27,7 +27,8 @@ class GameOverScene(Scene):
     MUTED: Color = (156, 150, 158)
     OPTION_BG: Color = (32, 29, 38, 220)
     OPTION_ACTIVE_BG: Color = (54, 34, 40, 240)
-    OPTIONS: tuple[str, ...] = ("Reintentar", "Menú")
+    OPTIONS: tuple[str, ...] = ("Reintentar (Enter)", "Menú")
+    RETRY_INDEX: int = 0
 
     flow: GameFlow
     selected_index: int
@@ -88,9 +89,9 @@ class GameOverScene(Scene):
         renderer.fill_rect(card, self.CARD_BG)
 
         cx = width / 2
-        renderer.draw_text("CEDIÓ A LA NIEBLA", Vector2(cx, card.y + 34), size=40, color=self.MIST_COLOR, align="center")
+        renderer.draw_text("DERROTA", Vector2(cx, card.y + 34), size=48, color=self.ACCENT, align="center")
         renderer.draw_text(
-            "La niebla pálida cubre el pasillo, pero el tono persiste.",
+            "El profesor cedió a la niebla",
             Vector2(cx, card.y + 94),
             size=19,
             color=self.MUTED,
@@ -123,8 +124,7 @@ class GameOverScene(Scene):
 
     def _activate(self, index: int) -> None:
         SoundBank.shared().play(SoundCue.UI_ACCEPT)
-        option = self.OPTIONS[index]
-        if option == "Reintentar":
+        if index == self.RETRY_INDEX:
             self.flow.retry_level()
-        elif option == "Menú":
+        else:
             self.flow.return_to_title()

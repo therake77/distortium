@@ -111,7 +111,10 @@ class GameFlow:
     def retry_level(self) -> None:
         '''Reconstruye el nivel actual entero, con el jugador en el checkpoint de la sesión.'''
         self.music.restore()
-        self.scenes.change(self._gameplay, FadeTransition(Config.DEATH_FADE_COLOR))
+        self.scenes.change(
+            self._gameplay,
+            FadeTransition(Config.DEATH_FADE_COLOR, Config.DEATH_RETRY_FADE_OUT, Config.DEATH_RETRY_FADE_HOLD, Config.DEATH_RETRY_FADE_IN),
+        )
 
     def open_game_over(self) -> None:
         '''Muestra la pantalla de derrota en niebla.'''

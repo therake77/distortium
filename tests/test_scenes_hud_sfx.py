@@ -29,6 +29,7 @@ from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 from distortium.ui.hud import Hud
 from distortium.ui.hud_sprites import HudSprites
+from distortium.vfx.vfx_library import VfxLibrary
 
 
 @pytest.fixture
@@ -390,3 +391,129 @@ def test_game_escape_opens_pause_instead_of_quitting(dummy_pygame: None, monkeyp
         assert isinstance(game.scenes.current, GameplayScene)
     finally:
         game.renderer.close()
+
+
+class _CombatMock:
+    harmony_fraction = 1.0
+    dodge_ready = True
+    hurt_flash = 1.0
+
+
+def test_hud_low_health_pips_pulse_and_combat_widgets_draw(dummy_pygame: None) -> None:
+    renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "hud-low-health")
+    try:
+        health = Health(Config.PLAYER_MAX_HEALTH)
+        hud = Hud(health, _make_hud_sprites(), combat=_CombatMock())
+        assert hud.pip_pulse == 0.0
+        health.damage(Config.PLAYER_MAX_HEALTH - Config.LOW_HEALTH_THRESHOLD)
+        hud.update(0.15)
+        assert hud.low_health
+        samples = set()
+        for _ in range(4):
+            hud.update(0.1)
+            samples.add(round(hud.pip_pulse, 2))
+        assert len(samples) > 1
+        renderer.begin_frame((10, 10, 14))
+        hud.draw(renderer, Vector2(0, 0))
+        renderer.end_frame()
+        shot = renderer.screenshot()
+        assert shot.get_at((5, 5))[:3] != (10, 10, 14)
+    finally:
+        renderer.close()
+
+
+def test_player_damage_triggers_flash_hit_stop_shake_and_sound(dummy_pygame: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    from distortium.entities.hurt_feedback import HurtFeedback
+    from distortium.world.background.base import Background
+    from distortium.world.base import World
+    from distortium.world.ground.ground import Ground
+
+    pygame.display.set_mode((1, 1))
+    played: list[str] = []
+    monkeypatch.setattr(SoundBank.shared(), "play", lambda cue: played.append(str(cue)) or True)
+    health = Health(5)
+    feedback = HurtFeedback(health)
+    world = World(Background([]), Ground([]), vfx=VfxLibrary(AssetManager(Config.ASSETS_DIR)))
+    feedback.bind(world)
+    health.damage(1)
+    assert feedback.intensity == 1.0
+    assert world.frozen > 0
+    assert world.trauma > 0
+    assert str(SoundCue.HURT) in played
+    feedback.update(HurtFeedback.FLASH_TIME)
+    assert feedback.intensity == 0.0
+
+
+def test_boss_cleared_shows_banner_and_victory_cue(dummy_pygame: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pygame import Rect
+
+    from distortium.levels.boss_encounter import ArenaCleared
+    from distortium.levels.level_events import LevelCompleted, LevelEvents
+    from distortium.ui.banner import Banner
+    from distortium.world.background.base import Background
+    from distortium.world.base import World
+    from distortium.world.ground.ground import Ground
+
+    pygame.display.set_mode((1, 1))
+    played: list[str] = []
+    monkeypatch.setattr(SoundBank.shared(), "play", lambda cue: played.append(str(cue)) or True)
+
+    class _Fight:
+        boss_proverb = "井底之蛙"
+        boss_translation = "La rana en el fondo del pozo"
+        cleared = True
+
+    from distortium.levels.boss_encounter import BossEncounter
+
+    world = World(Background([]), Ground([]), vfx=VfxLibrary(AssetManager(Config.ASSETS_DIR)))
+    events = LevelEvents()
+    completed: list[object] = []
+    events.subscribe(completed.append)
+    encounter = BossEncounter(Rect(0, 0, 10, 10), 0.0, Vector2(), None, [], lambda *_: None, events)  # type: ignore[arg-type]
+    encounter.world = world
+    encounter.fight = _Fight()  # type: ignore[assignment]
+    encounter.machine.change(ArenaCleared())
+    banner = Banner.of(world)
+    assert banner.visible
+    assert banner.lines == ("井底之蛙", "La rana en el fondo del pozo")
+    assert banner.timer.remaining >= 1.5
+    assert str(SoundCue.VICTORY) in played
+    assert Config.VICTORY_BANNER_TIME >= 1.5
+    assert not any(isinstance(e, LevelCompleted) for e in completed)
+    encounter.machine.update(BossEncounter.CLEAR_PAUSE)
+    assert any(isinstance(e, LevelCompleted) for e in completed)
+
+
+def test_game_over_says_derrota_and_retry_is_default(dummy_pygame: None, tmp_path: Path) -> None:
+    renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "derrota-test")
+    texts: list[str] = []
+    original = renderer.draw_text
+
+    def spy(text: str, *args: object, **kwargs: object) -> None:
+        texts.append(text)
+        original(text, *args, **kwargs)  # type: ignore[arg-type]
+
+    renderer.draw_text = spy  # type: ignore[method-assign]
+    try:
+        scene = GameOverScene(_make_flow(tmp_path))
+        assert scene.selected_index == GameOverScene.RETRY_INDEX
+        renderer.begin_frame((0, 0, 0))
+        scene.draw(renderer)
+        renderer.end_frame()
+        assert "DERROTA" in texts
+        assert "El profesor cedió a la niebla" in texts
+        assert any(label.startswith("Reintentar") for label in texts)
+    finally:
+        renderer.close()
+
+
+def test_level_completion_logs_run_times(dummy_pygame: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from distortium.levels.level_events import LevelCompleted
+
+    pygame.display.set_mode((1, 1))
+    flow = _make_flow(tmp_path)
+    scene = GameplayScene(flow)
+    flow.session.tick(42.5)
+    scene._on_level_event(LevelCompleted())
+    out = capsys.readouterr().out
+    assert f"[run] {flow.session.level} completado en 42.5 s (total 42.5 s)" in out
