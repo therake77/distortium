@@ -116,6 +116,7 @@ class FloorTwoLevel:
                 self.hud_sprites,
                 threshold=ChestTuning.PHASE_TWO_AT,
                 resonance=self.player.controller.resonance,
+                combat=self.player,
             )
         )
 
@@ -157,6 +158,7 @@ class FloorTwoLevel:
                     self.fight,
                     ChestTuning.PHASE_TWO_AT,
                     resonance=player.controller.resonance,
+                    combat=player,
                 )
             )
         self.gloom.show(instant)

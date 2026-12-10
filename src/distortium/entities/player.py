@@ -9,6 +9,7 @@ from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import Team
 from distortium.entities.health import Health, HealthEvent
+from distortium.entities.hurt_feedback import HurtFeedback
 from distortium.entities.mist_yield import MistYield
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
@@ -64,6 +65,7 @@ class Player(Entity):
 
     controller : PlayerController
     mist_yield : MistYield
+    hurt_feedback : HurtFeedback
     weapon_part : str | None
     weapon_hand_part : str | None
     weapon_glow_part : str | None
@@ -99,6 +101,7 @@ class Player(Entity):
         )
         self.mist_yield = MistYield()
         assert self.health is not None
+        self.hurt_feedback = HurtFeedback(self.health)
         self.controller.bind_health(self.health)
         self.health.subscribe(self._on_health)
         self._update_weapon_visibility()
@@ -125,6 +128,10 @@ class Player(Entity):
         return self.controller.harmony_fraction
 
     @property
+    def hurt_flash(self) -> float:
+        return self.hurt_feedback.intensity
+
+    @property
     def dodge_ready(self) -> bool:
         return self.controller.dodge_ready
 
@@ -134,6 +141,8 @@ class Player(Entity):
 
     @override
     def update(self, dt : float, world : World) -> None:
+        self.hurt_feedback.bind(world)
+        self.hurt_feedback.update(dt)
         super().update(dt, world)
         self._update_weapon_visibility()
         self._update_blink(dt)
@@ -157,6 +166,7 @@ class Player(Entity):
         self.health.reset()
         self.controller.reset()
         self.mist_yield.reset()
+        self.hurt_feedback.reset()
         self.alive = True
         if self.visual is not None:
             self.visual.alpha = 255

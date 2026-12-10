@@ -16,6 +16,8 @@ from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.bosses.tiger.whisperer import Whisperer, WhisperWave
 from distortium.entities.player import Player
 from distortium.entities.state_machine import State, StateMachine
+from distortium.shared.config import Config
+from distortium.ui.banner import Banner
 from distortium.world.base import World
 
 
@@ -105,6 +107,10 @@ class TigerFight(BossFight):
     @property
     def boss_proverb(self) -> str:
         return "三人成虎"
+
+    @property
+    def boss_translation(self) -> str:
+        return "Tres personas hacen un tigre"
 
     @property
     def regen_fraction(self) -> float:
@@ -251,6 +257,7 @@ class RegrowPhase(FightPhase):
         for pillar in owner.pillars:
             pillar.lower(T.PILLAR_LOWER_TIME)
         owner.clear_waves()
+        Banner.of(owner.world).show("El rumor se fortalece", ("El tigre se regenera",), Config.VICTORY_BANNER_TIME / 2, Banner.REGEN_COLOR)
         owner.tiger.rise()
 
     @override

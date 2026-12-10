@@ -75,6 +75,10 @@ class ChestFight(BossFight):
         return "买椟还珠"
 
     @property
+    def boss_translation(self) -> str:
+        return "Comprar el cofre y devolver la perla"
+
+    @property
     def regen_fraction(self) -> float:
         return 0.0
 
