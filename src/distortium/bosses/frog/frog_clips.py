@@ -19,7 +19,7 @@ class FrogClips:
     ON_BACK : str = "on_back"
     DISSOLVE : str = "dissolve"
 
-    IDLE_PERIOD : float = 2.2
+    IDLE_PERIOD : float = 1.76
     CROAK_PULSE_PERIOD : float = 0.45
     ON_BACK_PERIOD : float = 0.9
 
