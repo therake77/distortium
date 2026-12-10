@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from pygame import Vector2
 
@@ -48,7 +48,7 @@ class Player(Entity):
     BODY_WIDTH : int = 24
     BODY_HEIGHT : int = 54
     STATES : tuple[str, ...] = (MovementState.IDLE, MovementState.RUN, MovementState.JUMP, MovementState.FALL)
-    FALLBACKS : dict[str, str] = {
+    FALLBACKS : ClassVar[dict[str, str]] = {
         MovementState.WALL_SLIDE: MovementState.FALL,
         MovementState.HURT: MovementState.FALL,
         MovementState.ATTACK_UP: MovementState.ATTACK,
@@ -58,7 +58,9 @@ class Player(Entity):
 
     controller : PlayerController
     mist_yield : MistYield
-    weapon_part : str | None        # pieza del aspecto que dibuja el arma (se oculta al atacar)
+    weapon_part : str | None
+    weapon_hand_part : str | None
+    weapon_glow_part : str | None
     _blink : float
 
     def __init__(
@@ -78,6 +80,8 @@ class Player(Entity):
         resolver = StateResolver(appearance.states, MovementState.IDLE, self.FALLBACKS)
         self.controller = PlayerController(input_state, params, parry_params, weapon)
         self.weapon_part = appearance.weapon_part
+        self.weapon_hand_part = appearance.weapon_hand_part
+        self.weapon_glow_part = appearance.weapon_glow_part
         self._blink = 0.0
         super().__init__(
             position,
@@ -90,6 +94,7 @@ class Player(Entity):
         self.mist_yield = MistYield()
         assert self.health is not None
         self.health.subscribe(self._on_health)
+        self._update_weapon_visibility()
 
     @property
     def parry(self) -> Parry:
@@ -128,6 +133,7 @@ class Player(Entity):
         self.alive = True
         if self.visual is not None:
             self.visual.alpha = 255
+        self._update_weapon_visibility()
 
     def _on_health(self, event : HealthEvent, amount : float) -> None:
         '''Al morir: sin control (el cuerpo sigue cayendo y frenando) y empieza a ceder a la niebla.'''
@@ -136,9 +142,17 @@ class Player(Entity):
             self.mist_yield.start()
 
     def _update_weapon_visibility(self) -> None:
-        '''El arma se esconde mientras ataca (la estocada se ve como una estela) y vuelve al terminar.'''
-        if self.visual is not None and self.weapon_part is not None:
-            self.visual.set_part_hidden(self.weapon_part, self.weapon.busy)
+        '''Muestra el arma en mano durante ataque o parry, a la espalda en reposo, y brillo solo si está afinada.'''
+        if self.visual is None:
+            return
+        in_hand = self.weapon.busy or self.parry.busy
+        if self.weapon_part is not None:
+            self.visual.set_part_hidden(self.weapon_part, in_hand)
+        if self.weapon_hand_part is not None:
+            self.visual.set_part_hidden(self.weapon_hand_part, not in_hand)
+        if self.weapon_glow_part is not None:
+            tuned = bool(getattr(self.weapon, "tuned", False))
+            self.visual.set_part_hidden(self.weapon_glow_part, not (in_hand and tuned))
 
     def _update_blink(self, dt : float) -> None:
         '''Mientras es invulnerable tras un golpe, el profesor parpadea.'''
