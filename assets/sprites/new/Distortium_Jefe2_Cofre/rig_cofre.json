@@ -1,0 +1,511 @@
+{
+  "personaje": "Jefe 2 - El Cofre (买椟还珠)",
+  "piso": "Piso 2 (dorado, jade, acento perla opaca #CFC8B8)",
+  "orientacion_base": "derecha (+X)",
+  "notas_motor": "La perla opaca (06_perla_opaca.png) es el unico punto debil real. Las 5 gemas senuelo (14..18) y el orbe/corona son senuelos distractores.",
+  "partes": {
+    "01_tapa_cofre.png": {
+      "ancho_px": 248,
+      "alto_px": 350,
+      "pivote_norm": [
+        0.16,
+        0.86
+      ],
+      "pivote_px": [
+        40,
+        301
+      ]
+    },
+    "02_caja_cofre.png": {
+      "ancho_px": 283,
+      "alto_px": 347,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        142,
+        174
+      ]
+    },
+    "03_corona_ornamentos_f2.png": {
+      "ancho_px": 187,
+      "alto_px": 325,
+      "pivote_norm": [
+        0.5,
+        0.88
+      ],
+      "pivote_px": [
+        94,
+        286
+      ]
+    },
+    "04_dentadura_superior.png": {
+      "ancho_px": 603,
+      "alto_px": 302,
+      "pivote_norm": [
+        0.14,
+        0.82
+      ],
+      "pivote_px": [
+        84,
+        248
+      ]
+    },
+    "05_dentadura_inferior.png": {
+      "ancho_px": 631,
+      "alto_px": 329,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        316,
+        164
+      ]
+    },
+    "06_perla_opaca.png": {
+      "ancho_px": 195,
+      "alto_px": 102,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        98,
+        51
+      ]
+    },
+    "07_cojin_perla.png": {
+      "ancho_px": 398,
+      "alto_px": 31,
+      "pivote_norm": [
+        0.5,
+        0.65
+      ],
+      "pivote_px": [
+        199,
+        20
+      ]
+    },
+    "08_pata_del_muslo.png": {
+      "ancho_px": 326,
+      "alto_px": 310,
+      "pivote_norm": [
+        0.58,
+        0.16
+      ],
+      "pivote_px": [
+        189,
+        50
+      ]
+    },
+    "09_pata_del_espinilla.png": {
+      "ancho_px": 330,
+      "alto_px": 310,
+      "pivote_norm": [
+        0.52,
+        0.18
+      ],
+      "pivote_px": [
+        172,
+        56
+      ]
+    },
+    "10_garra_delantera.png": {
+      "ancho_px": 298,
+      "alto_px": 273,
+      "pivote_norm": [
+        0.34,
+        0.24
+      ],
+      "pivote_px": [
+        101,
+        66
+      ]
+    },
+    "11_pata_tras_muslo.png": {
+      "ancho_px": 309,
+      "alto_px": 296,
+      "pivote_norm": [
+        0.56,
+        0.16
+      ],
+      "pivote_px": [
+        173,
+        47
+      ]
+    },
+    "12_pata_tras_espinilla.png": {
+      "ancho_px": 144,
+      "alto_px": 290,
+      "pivote_norm": [
+        0.54,
+        0.18
+      ],
+      "pivote_px": [
+        78,
+        52
+      ]
+    },
+    "13_garra_trasera.png": {
+      "ancho_px": 162,
+      "alto_px": 251,
+      "pivote_norm": [
+        0.34,
+        0.24
+      ],
+      "pivote_px": [
+        55,
+        60
+      ]
+    },
+    "14_gema_rubi.png": {
+      "ancho_px": 141,
+      "alto_px": 278,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        70,
+        139
+      ]
+    },
+    "15_gema_esmeralda.png": {
+      "ancho_px": 269,
+      "alto_px": 334,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        134,
+        167
+      ]
+    },
+    "16_gema_zafiro.png": {
+      "ancho_px": 269,
+      "alto_px": 269,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        134,
+        134
+      ]
+    },
+    "17_gema_topacio.png": {
+      "ancho_px": 269,
+      "alto_px": 248,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        134,
+        124
+      ]
+    },
+    "18_gema_amatista.png": {
+      "ancho_px": 191,
+      "alto_px": 224,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        96,
+        112
+      ]
+    },
+    "19_orbe_senuelo.png": {
+      "ancho_px": 136,
+      "alto_px": 239,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        68,
+        120
+      ]
+    },
+    "20_destello_senuelo.png": {
+      "ancho_px": 128,
+      "alto_px": 288,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        64,
+        144
+      ]
+    },
+    "21_onda_resonancia_perla.png": {
+      "ancho_px": 127,
+      "alto_px": 195,
+      "pivote_norm": [
+        0.5,
+        0.5
+      ],
+      "pivote_px": [
+        64,
+        98
+      ]
+    }
+  },
+  "jerarquia_huesos": [
+    {
+      "id": "box_root",
+      "parte": "02_caja_cofre.png",
+      "padre": null,
+      "z_order": 5,
+      "anclaje_padre_norm": null
+    },
+    {
+      "id": "lid",
+      "parte": "01_tapa_cofre.png",
+      "padre": "box_root",
+      "z_order": 7,
+      "anclaje_padre_norm": [
+        0.12,
+        0.08
+      ]
+    },
+    {
+      "id": "crown_f2",
+      "parte": "03_corona_ornamentos_f2.png",
+      "padre": "lid",
+      "z_order": 8,
+      "anclaje_padre_norm": [
+        0.5,
+        0.04
+      ]
+    },
+    {
+      "id": "teeth_upper",
+      "parte": "04_dentadura_superior.png",
+      "padre": "lid",
+      "z_order": 6,
+      "anclaje_padre_norm": [
+        0.22,
+        0.86
+      ]
+    },
+    {
+      "id": "teeth_lower",
+      "parte": "05_dentadura_inferior.png",
+      "padre": "box_root",
+      "z_order": 6,
+      "anclaje_padre_norm": [
+        0.54,
+        0.14
+      ]
+    },
+    {
+      "id": "cushion",
+      "parte": "07_cojin_perla.png",
+      "padre": "box_root",
+      "z_order": 6,
+      "anclaje_padre_norm": [
+        0.52,
+        0.08
+      ]
+    },
+    {
+      "id": "pearl_weakpoint",
+      "parte": "06_perla_opaca.png",
+      "padre": "cushion",
+      "z_order": 7,
+      "anclaje_padre_norm": [
+        0.5,
+        0.3
+      ]
+    },
+    {
+      "id": "front_thigh_far",
+      "parte": "08_pata_del_muslo.png",
+      "padre": "box_root",
+      "z_order": 2,
+      "tinte_profundidad": [
+        150,
+        145,
+        130
+      ],
+      "anclaje_padre_norm": [
+        0.84,
+        0.88
+      ]
+    },
+    {
+      "id": "front_shin_far",
+      "parte": "09_pata_del_espinilla.png",
+      "padre": "front_thigh_far",
+      "z_order": 2,
+      "tinte_profundidad": [
+        150,
+        145,
+        130
+      ],
+      "anclaje_padre_norm": [
+        0.46,
+        0.86
+      ]
+    },
+    {
+      "id": "front_paw_far",
+      "parte": "10_garra_delantera.png",
+      "padre": "front_shin_far",
+      "z_order": 2,
+      "tinte_profundidad": [
+        150,
+        145,
+        130
+      ],
+      "anclaje_padre_norm": [
+        0.5,
+        0.86
+      ]
+    },
+    {
+      "id": "front_thigh_near",
+      "parte": "08_pata_del_muslo.png",
+      "padre": "box_root",
+      "z_order": 9,
+      "anclaje_padre_norm": [
+        0.88,
+        0.9
+      ]
+    },
+    {
+      "id": "front_shin_near",
+      "parte": "09_pata_del_espinilla.png",
+      "padre": "front_thigh_near",
+      "z_order": 10,
+      "anclaje_padre_norm": [
+        0.46,
+        0.86
+      ]
+    },
+    {
+      "id": "front_paw_near",
+      "parte": "10_garra_delantera.png",
+      "padre": "front_shin_near",
+      "z_order": 11,
+      "anclaje_padre_norm": [
+        0.5,
+        0.86
+      ]
+    },
+    {
+      "id": "rear_thigh_far",
+      "parte": "11_pata_tras_muslo.png",
+      "padre": "box_root",
+      "z_order": 1,
+      "tinte_profundidad": [
+        150,
+        145,
+        130
+      ],
+      "anclaje_padre_norm": [
+        0.22,
+        0.88
+      ]
+    },
+    {
+      "id": "rear_shin_far",
+      "parte": "12_pata_tras_espinilla.png",
+      "padre": "rear_thigh_far",
+      "z_order": 1,
+      "tinte_profundidad": [
+        150,
+        145,
+        130
+      ],
+      "anclaje_padre_norm": [
+        0.44,
+        0.86
+      ]
+    },
+    {
+      "id": "rear_paw_far",
+      "parte": "13_garra_trasera.png",
+      "padre": "rear_shin_far",
+      "z_order": 1,
+      "tinte_profundidad": [
+        150,
+        145,
+        130
+      ],
+      "anclaje_padre_norm": [
+        0.5,
+        0.86
+      ]
+    },
+    {
+      "id": "rear_thigh_near",
+      "parte": "11_pata_tras_muslo.png",
+      "padre": "box_root",
+      "z_order": 8,
+      "anclaje_padre_norm": [
+        0.16,
+        0.9
+      ]
+    },
+    {
+      "id": "rear_shin_near",
+      "parte": "12_pata_tras_espinilla.png",
+      "padre": "rear_thigh_near",
+      "z_order": 9,
+      "anclaje_padre_norm": [
+        0.44,
+        0.86
+      ]
+    },
+    {
+      "id": "rear_paw_near",
+      "parte": "13_garra_trasera.png",
+      "padre": "rear_shin_near",
+      "z_order": 10,
+      "anclaje_padre_norm": [
+        0.5,
+        0.86
+      ]
+    }
+  ],
+  "poses_referencia_grados": {
+    "abierto_expone_perla": {
+      "lid": 36,
+      "teeth_upper": 12,
+      "teeth_lower": -8,
+      "front_thigh_near": 4,
+      "front_shin_near": -4,
+      "rear_thigh_near": -4,
+      "rear_shin_near": 4
+    },
+    "cerrado_mordida": {
+      "lid": -6,
+      "teeth_upper": -14,
+      "teeth_lower": 12,
+      "front_thigh_near": 18,
+      "front_shin_near": -22,
+      "rear_thigh_near": -16,
+      "rear_shin_near": 18
+    },
+    "salto_pisoton": {
+      "lid": 16,
+      "front_thigh_near": -35,
+      "front_shin_near": 28,
+      "rear_thigh_near": -32,
+      "rear_shin_near": 25
+    },
+    "fase2_brillo_corto": {
+      "lid": 22,
+      "teeth_upper": 6,
+      "teeth_lower": -4
+    }
+  }
+}
