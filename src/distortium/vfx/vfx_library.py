@@ -28,6 +28,7 @@ class VfxLibrary:
     - ``onda_choque.png``: tres arcos concéntricos abiertos hacia la izquierda, de ``SHOCKWAVE_HEIGHT`` px de radio.
     - ``susurro.png``: cuatro cuadros de arcos de la onda de los susurros, de ``WHISPER_RADIUS`` px de radio.
     - ``estocada.png``: cuatro cuadros de la estela de la estocada (dos trazos paralelos), apuntando a la derecha.
+    - ``particulas/``: ``luz``, ``mota``, ``chispa`` y ``copo`` (ver ``ParticleKind``), blancos con alfa, que se escalan por tamaño.
     - ``marca_suelo.png`` y ``marca_suelo_brillo.png``: la marca del suelo de los pilares y su resplandor.
     '''
 
@@ -39,6 +40,7 @@ class VfxLibrary:
     STAB : str = DIR + "estocada.png"
     FLOOR_MARK : str = DIR + "marca_suelo.png"
     FLOOR_GLOW : str = DIR + "marca_suelo_brillo.png"
+    PARTICLES : str = DIR + "particulas/"
 
     SHOCKWAVE_HEIGHT : int = 220            # radio del arco más interno tal como está dibujado en la hoja
     WHISPER_RADIUS : int = 22               # radio de la onda de los susurros tal como está dibujado
@@ -89,6 +91,24 @@ class VfxLibrary:
         if key not in self._scaled:
             self._scaled[key] = [pygame.transform.smoothscale(cell, (max(1, length), max(1, width))) for cell in cells]
         return self._scaled[key]
+
+    # ------------------------------------------------------------------ partículas
+
+    def particle(self, asset : str, size : int) -> Surface:
+        '''La textura ``assets/vfx/particulas/<asset>.png`` escalada a ``size`` px de ancho (se guarda).'''
+        return self.particle_set(asset, (size,))[0]
+
+    def particle_set(self, asset : str, sizes : tuple[int, ...]) -> list[Surface]:
+        '''``particle`` para cada tamaño de ``sizes``, en ese orden.'''
+        image = self.assets.load_image(f"{self.PARTICLES}{asset}.png")
+        result : list[Surface] = []
+        for size in sizes:
+            key = ("particle", asset, size)
+            if key not in self._scaled:
+                height = max(1, round(image.get_height() * size / image.get_width()))
+                self._scaled[key] = [pygame.transform.smoothscale(image, (max(1, size), height))]
+            result.append(self._scaled[key][0])
+        return result
 
     # ------------------------------------------------------------------ marca del suelo
 

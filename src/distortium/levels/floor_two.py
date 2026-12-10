@@ -19,6 +19,7 @@ from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 from distortium.ui.hud import Hud
 from distortium.ui.hud_sprites import HudSprites
+from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.backdrops.procedural_backdrop import ProceduralBackdrop
 from distortium.world.backdrops.procedural_tiles import ProceduralTiles
@@ -99,6 +100,7 @@ class FloorTwoLevel:
             self.gate,
         ])
         self.world = World(background, ground, foreground=foreground, vfx=self.vfx)
+        foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 2))
 
         self.chest_skeleton = Skeleton.load(ChestRig.spec(), assets, ChestTuning.HEIGHT)
         self.hud_sprites = HudSprites.load(assets)
