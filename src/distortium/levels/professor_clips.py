@@ -35,7 +35,7 @@ class ProfessorClips:
     PARRY_SETTLE : float = 0.11         # s en que la guardia se asienta tras pasarse un poco
     PARRY_HOLD : float = Config.PARRY_WINDOW    # s que se sostiene la guardia
     RIPOSTE_END : float = 0.22          # s del contragolpe tras rebatir (= PlayerController.RIPOSTE_POSE)
-    THROW_END : float = 0.25            # s del lanzamiento del diapasón (= PlayerController.THROW_POSE)
+    THROW_END : float = 0.25
 
     @classmethod
     def all(cls) -> dict[str, AnimationClip]:

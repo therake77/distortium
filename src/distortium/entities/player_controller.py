@@ -78,7 +78,10 @@ class PlayerController(Brain):
     (``throw_cooldown``). Como los demás, el lanzamiento se recuerda un rato (``buffers``) y corta la
     recuperación de un golpe propio o la carga de la onda.
 
-    Pasos: corriendo en el suelo, cada ``Config.STEP_DISTANCE`` px recorridos avisa ``MovementEvent.STEPPED``.
+    ``throw_pose`` mantiene ``THROW_POSE`` s la pose del lanzamiento (el diapasón ya salió).
+
+    Pasos: corriendo en el suelo, cada ``Config.STEP_DISTANCE`` px recorridos (``stride`` suma lo corrido) avisa
+    ``MovementEvent.STEPPED``.
 
     Eventos (patrón Observer): ``subscribe`` recibe un ``MovementEvent`` al saltar, aterrizar y arrancar
     un dash, apoyar un pie, lanzar el diapasón y atraparlo. El sonido y los efectos se enganchan ahí; el controlador no sabe de ellos.
@@ -87,7 +90,7 @@ class PlayerController(Brain):
     RIPOSTE_POSE : float = 0.22     # s que se ve el contragolpe del parry (si no hace otra cosa)
     DASH_PUFF : tuple[int, int, int, int] = (210, 204, 198, 150)     # niebla que levanta el dash al arrancar
     THREAT_RANGE : float = 360.0    # px: hasta dónde busca una amenaza hacia la cual girarse al rebatir
-    THROW_POSE : float = 0.25       # s que se ve el lanzamiento (= ProfessorClips.THROW_END)
+    THROW_POSE : float = 0.25
 
     input : InputState
     params : MovementParams
@@ -104,10 +107,10 @@ class PlayerController(Brain):
     parry_bonus : ParryBonus   # el daño extra del golpe que sigue a un parry (modificador del arma)
     buffers : ActionBuffer     # acciones apretadas que esperan a poder salir
     fork_out : bool            # el diapasón anda lanzado (``ThrownFork``): no está en la mano
-    fork : ThrownFork | None   # el diapasón en vuelo
-    throw_cooldown : Timer     # espera desde que se atrapa el diapasón hasta poder lanzarlo otra vez
-    throw_pose : Timer         # el lanzamiento se ve aunque el diapasón ya haya salido
-    stride : float             # px corridos desde el último paso
+    fork : ThrownFork | None
+    throw_cooldown : Timer
+    throw_pose : Timer
+    stride : float
     push_timer : Timer         # mientras está activo, ``push_velocity.x`` manda sobre el input horizontal
     recoil_timer : Timer       # retroceso del parry: mientras está activo, el cuerpo se aleja del golpe frenando
     recoil_direction : int     # -1 o 1: hacia dónde empuja el retroceso en curso
