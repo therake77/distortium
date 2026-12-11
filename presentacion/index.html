@@ -253,7 +253,10 @@
 
         <!-- 6 · DEMO -->
         <section class="diapo" data-tiempo="45" data-pasos="1" data-sin-progreso>
-          <video id="demo" src="media/demo-combate.mp4" poster="media/demo-poster.jpg" class="absolute inset-0 w-full h-full object-cover bg-black" preload="auto" playsinline></video>
+          <video id="demo" poster="media/demo-poster.jpg" class="absolute inset-0 w-full h-full object-cover bg-black" preload="auto" playsinline>
+            <source src="media/demo-combate.webm" type="video/webm" />
+            <source src="media/demo-combate.mp4" type="video/mp4" />
+          </video>
           <button id="demo-aviso" class="absolute left-1/2 top-[70px] -translate-x-1/2 px-8 py-4 text-[30px] marco-juego hidden" style="background-color: rgba(0,0,0,0.8)">
             Clic para activar el sonido
           </button>

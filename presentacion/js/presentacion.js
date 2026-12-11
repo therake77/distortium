@@ -347,6 +347,20 @@
     });
   }
 
+  // Si el video no carga (archivo ausente, códec no soportado, abierto desde un lugar sin acceso a media/),
+  // se dice en pantalla en vez de dejar la diapositiva en negro.
+  (function avisarErrorVideo() {
+    const v = document.getElementById("demo");
+    const aviso = document.getElementById("demo-aviso");
+    const mostrar = (motivo) => {
+      aviso.textContent = `No se pudo reproducir el video (${motivo}). Revisa que exista presentacion/media/.`;
+      aviso.classList.remove("hidden");
+    };
+    const ultima = v.querySelector("source:last-of-type");
+    if (ultima) ultima.addEventListener("error", () => mostrar("no se encontró o el navegador no lo soporta"));
+    v.addEventListener("error", () => mostrar(`código ${v.error ? v.error.code : "?"}`));
+  })();
+
   // ---------- Navegación ----------
   let actual = -1;
   let paso = 0;
