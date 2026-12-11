@@ -64,6 +64,8 @@ class StoryMode(GameMode):
     mientras ``Config.TUTORIAL_ENABLED`` y no se haya completado o saltado en esta partida
     (``GameSession.tutorial_done``). El desafío nunca lo instala.'''
 
+    FLOOR_KEYS : dict[str, str] = {"piso1": "llave_tigre", "piso2": "llave_cofre", "piso3": "llave_rana"}
+
     progression : Progression
     death_policy : DeathPolicy
 
@@ -84,14 +86,14 @@ class StoryMode(GameMode):
     def prepare(self, level : Level, flow : GameFlow) -> None:
         if Config.TUTORIAL_ENABLED and not flow.session.tutorial_done and isinstance(level, TutorialHost):
             TutorialSystem.attach(level, flow)
+        if key_id := self.FLOOR_KEYS.get(flow.session.level):
+            level.encounter.require_key(key_id)
 
     @override
     def on_level_completed(self, flow : GameFlow) -> None:
         following = self.progression.next_after(flow.session.level)
-        if following is None:
-            flow.play_ending()
-        else:
-            flow.advance_to(following)
+        next_action = flow.play_ending if following is None else lambda: flow.advance_to(following)
+        flow.play_interlude(flow.session.level, next_action)
 
     @override
     def on_player_died(self, flow : GameFlow) -> None:
