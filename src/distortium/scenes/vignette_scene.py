@@ -74,6 +74,7 @@ class VignetteScene(Scene):
     # El narrador cuenta en tercera persona y en presente (temp/historia.md). El arma no tiene nombre: es un
     # objeto extraño que suena limpio.
     INTRO_DIR : str = "vignettes/intro/"
+    INTERLUDE_DIR : str = "vignettes/interludes/"
     INTRO : tuple[VignetteFrame, ...] = (
         VignetteFrame(INTRO_DIR + "v1_oficina.png",
                       "Muy entrada la noche, cuando la facultad ya se ha vaciado, me dispongo a cerrar la jornada. "
@@ -115,7 +116,42 @@ class VignetteScene(Scene):
         VignetteFrame("vignettes/final_02_escritorio.png", "Todo sigue igual que antes. Casi todo.",
                       particles=ParticleTuning.VIGNETTE_FORK, particle_area=(540, 210, 220, 130),
                       shot=StoryShots.desk_fork(), voice="voice/final/f2.ogg"),
+        VignetteFrame("vignettes/final_01_oficina.png",
+                      "La oficina no cambió, ni los pasillos afuera. Pero esta vez, cuando apague la lámpara, no me iré huyendo.",
+                      shot=StoryShots.ending_resolve(), voice=None),
     )
+    INTERLUDES : dict[str, tuple[VignetteFrame, ...]] = {
+        "piso1": (
+            VignetteFrame(INTERLUDE_DIR + "i1a_borradores.png",
+                          "Cuando las voces callan, el tigre desaparece. Y por primera vez, sin el ruido de los "
+                          "demás, miro mis propios borradores sin excusas: parte de mi trabajo realmente no era bueno.",
+                          shot=StoryShots.interlude_1a(), voice=None),
+            VignetteFrame(INTERLUDE_DIR + "i1b_sin_escudo.png",
+                          "Durante años usé los rumores como escudo para no admitir mis propios fallos. Duele "
+                          "aceptarlo, pero al menos esta vez no me estoy mintiendo.",
+                          shot=StoryShots.interlude_1b(), voice=None),
+        ),
+        "piso2": (
+            VignetteFrame(INTERLUDE_DIR + "i2a_estuche.png",
+                          "Me repetí que cada noche en vela garantizaba una recompensa. Hoy entiendo que no todos "
+                          "los esfuerzos traen un premio, ni todo mérito encuentra aplauso.",
+                          shot=StoryShots.interlude_2a(), voice=None),
+            VignetteFrame(INTERLUDE_DIR + "i2b_perla.png",
+                          "Me quejaba de quienes solo miraban el estuche, pero yo también trabajaba para brillar "
+                          "ante ellos. Si quito el prestigio, ¿qué queda que valga de verdad?",
+                          shot=StoryShots.interlude_2b(), voice=None),
+        ),
+        "piso3": (
+            VignetteFrame(INTERLUDE_DIR + "i3a_pozo.png",
+                          "No eran solo los demás quienes vivían encerrados en su pozo. Yo también medía mi vida "
+                          "entera por el tamaño del círculo que me dejaban ver.",
+                          shot=StoryShots.interlude_3a(), voice=None),
+            VignetteFrame(INTERLUDE_DIR + "i3b_reconocerse.png",
+                          "Ahora lo entiendo: la felicidad no viene de si te reconocen, sino de si te reconoces a "
+                          "ti mismo. No investigo para ganarles; investigo porque quiero comprender.",
+                          shot=StoryShots.interlude_3b(), voice=None),
+        ),
+    }
 
     flow : GameFlow
     frames : tuple[VignetteFrame, ...]
@@ -173,6 +209,11 @@ class VignetteScene(Scene):
     def ending(cls, flow : GameFlow, on_complete : Callable[[], None]) -> VignetteScene:
         '''El final: de vuelta en la oficina, un minuto después (todavía con el arte viejo, en su cuadro).'''
         return cls(flow, cls.ENDING, on_complete, FramedLayout())
+
+    @classmethod
+    def interlude(cls, flow : GameFlow, level : str, on_complete : Callable[[], None]) -> VignetteScene:
+        '''Interludio tras derrotar al jefe de un piso, a pantalla completa.'''
+        return cls(flow, cls.INTERLUDES[level], on_complete, FullScreenLayout())
 
     @property
     def frame(self) -> VignetteFrame:
@@ -313,9 +354,13 @@ class VignetteScene(Scene):
         '''La imagen de la viñeta al tamaño del cuadro (los PNG ya vienen a su tamaño; con otra vista se escalan).'''
         image = self._images.get(name)
         if image is None:
-            image = self.flow.assets.load_image(name)
-            if image.get_size() != box.size:
-                image = pygame.transform.smoothscale(image, box.size)
+            try:
+                image = self.flow.assets.load_image(name)
+                if image.get_size() != box.size:
+                    image = pygame.transform.smoothscale(image, box.size)
+            except (FileNotFoundError, pygame.error):
+                image = Surface(box.size)
+                image.fill(self.FRAME_COLOR)
             self._images[name] = image
         return image
 

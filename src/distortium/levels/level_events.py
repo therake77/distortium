@@ -48,6 +48,13 @@ class LevelCompleted(LevelEvent):
 
 
 @dataclass(frozen=True)
+class KeyCollected(LevelEvent):
+    '''KEY_COLLECTED: el jugador recogió la llave temática del piso.'''
+
+    key_id : str
+
+
+@dataclass(frozen=True)
 class PlayerDied(LevelEvent):
     '''PLAYER_DIED: el jugador murió y terminó de ceder a la niebla.'''
 
