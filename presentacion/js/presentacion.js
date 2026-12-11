@@ -250,8 +250,17 @@
       entrar(d) {
         mostrarLienzo(false, 0.4);
         const v = d.querySelector("#demo");
+        const aviso = d.querySelector("#demo-aviso");
+        aviso.classList.add("hidden");
         v.currentTime = 0;
-        v.play().catch(() => {});
+        v.muted = false;
+        // Sin un gesto previo en la página (recargar o entrar por #7) el navegador bloquea el video con
+        // sonido: se reproduce en silencio y se ofrece activar el sonido con un clic.
+        v.play().catch(() => {
+          v.muted = true;
+          aviso.classList.remove("hidden");
+          v.play().catch(() => {});
+        });
       },
       salir(d) {
         d.querySelector("#demo").pause();
@@ -300,31 +309,39 @@
     }
   }
 
-  // Escenas alrededor de GameFlow
+  // Escenas alrededor de GameFlow. Las líneas van de borde a borde de cada caja (no al centro)
   function construirMediador(d) {
     const caja = d.querySelector("#mediador");
     if (caja.querySelector(".nodo-escena")) return;
     const svg = d.querySelector("#lineas-mediador");
-    const centro = { x: 800, y: 235 };
-    const escenas = ["Menú", "Viñetas", "Juego", "Pausa", "Derrota", "Final", "Desafíos"];
-    const posiciones = [
-      { x: 170, y: 60 }, { x: 170, y: 235 }, { x: 170, y: 410 },
-      { x: 1430, y: 60 }, { x: 1430, y: 235 }, { x: 1430, y: 410 },
-      { x: 800, y: 430 },
+    const centro = { x: 800, y: 200, w: 320, h: 100 };
+    const nodo = { w: 240, h: 68 };
+    const escenas = [
+      ["Menú", 170, 40], ["Viñetas", 170, 200], ["Juego", 170, 360],
+      ["Pausa", 1430, 40], ["Derrota", 1430, 200], ["Final", 1430, 360],
+      ["Desafíos", 800, 360],
     ];
-    escenas.forEach((nombre, k) => {
-      const p = posiciones[k];
+    // punto donde el segmento entre dos centros sale de un rectángulo centrado en (cx, cy)
+    function borde(cx, cy, w, h, hacia) {
+      const dx = hacia.x - cx;
+      const dy = hacia.y - cy;
+      const t = Math.min(dx ? w / 2 / Math.abs(dx) : Infinity, dy ? h / 2 / Math.abs(dy) : Infinity);
+      return { x: cx + dx * t, y: cy + dy * t };
+    }
+    escenas.forEach(([nombre, x, y]) => {
+      const a = borde(centro.x, centro.y, centro.w, centro.h, { x, y });
+      const b = borde(x, y, nodo.w, nodo.h, centro);
       const linea = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      linea.setAttribute("x1", centro.x);
-      linea.setAttribute("y1", centro.y);
-      linea.setAttribute("x2", p.x);
-      linea.setAttribute("y2", p.y);
-      linea.setAttribute("stroke", "rgba(232,226,214,0.35)");
+      linea.setAttribute("x1", a.x);
+      linea.setAttribute("y1", a.y);
+      linea.setAttribute("x2", b.x);
+      linea.setAttribute("y2", b.y);
+      linea.setAttribute("stroke", "rgba(232,226,214,0.4)");
       linea.setAttribute("stroke-width", "2");
       svg.appendChild(linea);
       const n = document.createElement("div");
       n.className = "nodo-escena absolute grid place-items-center text-[30px]";
-      n.style.cssText = `left:${p.x - 120}px;top:${p.y - 34}px;width:240px;height:68px;background:#0c0b0f;border:1px solid rgba(232,226,214,0.3)`;
+      n.style.cssText = `left:${x - nodo.w / 2}px;top:${y - nodo.h / 2}px;width:${nodo.w}px;height:${nodo.h}px;background:#0c0b0f;border:1px solid rgba(232,226,214,0.3)`;
       n.textContent = nombre;
       caja.appendChild(n);
     });
@@ -420,7 +437,13 @@
     }
   });
   escenario.addEventListener("click", (e) => {
-    if (e.target.tagName === "VIDEO") return;
+    if (e.target.closest("#demo, #demo-aviso")) {
+      const v = document.getElementById("demo");
+      v.muted = false;
+      v.play().catch(() => {});
+      document.getElementById("demo-aviso").classList.add("hidden");
+      return;
+    }
     siguiente();
   });
 
