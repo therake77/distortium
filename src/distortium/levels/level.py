@@ -1,10 +1,15 @@
-from typing import Protocol
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
 
 from pygame import Rect
 
 from distortium.entities.player import Player
 from distortium.levels.level_events import LevelEvents
 from distortium.world.base import World
+
+if TYPE_CHECKING:
+    from distortium.levels.boss_encounter import BossEncounter
 
 
 class Level(Protocol):
@@ -19,3 +24,4 @@ class Level(Protocol):
     player : Player
     bounds : Rect
     events : LevelEvents
+    encounter : BossEncounter
