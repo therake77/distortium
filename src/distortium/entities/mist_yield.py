@@ -8,6 +8,7 @@ from pygame import Vector2
 
 from distortium.entities.effects import MistEffect
 from distortium.render.renderer import Color
+from distortium.vfx.impact_tuning import ImpactTuning
 
 if TYPE_CHECKING:
     from distortium.entities.base import Entity
@@ -20,7 +21,8 @@ class MistYield:
     Componente del ``Player``: al morir (``start``) se desvanece en ``DURATION`` s mientras suelta
     bocanadas de niebla pálida, y al terminar avisa una sola vez a sus suscriptores. El nivel lo
     traduce en ``PlayerDied`` (``LevelEvents.watch_player``); qué pasa después (reintentar, perder
-    una vida) no es asunto suyo. ``reset`` lo deja como nuevo (al reaparecer).
+    una vida) no es asunto suyo. Al empezar pide ``ImpactTuning.PLAYER_DEATH`` (el golpe de zoom y la pausa)
+    una sola vez. ``reset`` lo deja como nuevo (al reaparecer).
     '''
 
     DURATION : float = 1.4
@@ -30,6 +32,7 @@ class MistYield:
 
     elapsed : float | None          # s desde que empezó (None: el jugador está vivo)
     done : bool
+    announced : bool
     listeners : list[Callable[[], None]]
     rng : random.Random
     _puff : float
@@ -37,6 +40,7 @@ class MistYield:
     def __init__(self, rng : random.Random | None = None) -> None:
         self.elapsed = None
         self.done = False
+        self.announced = False
         self.listeners = []
         self.rng = rng if rng is not None else random.Random()
         self._puff = 0.0
@@ -64,10 +68,14 @@ class MistYield:
     def reset(self) -> None:
         self.elapsed = None
         self.done = False
+        self.announced = False
 
     def update(self, dt : float, entity : Entity, world : World) -> None:
         if self.elapsed is None or self.done:
             return
+        if not self.announced:
+            self.announced = True
+            world.impact(ImpactTuning.PLAYER_DEATH, Vector2(entity.center), entity.facing)
         self.elapsed += dt
         k = self.progress
         if entity.visual is not None:
