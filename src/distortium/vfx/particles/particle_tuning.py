@@ -100,3 +100,14 @@ class ParticleTuning:
     WAVE : BurstSpec = BurstSpec((
         (EmitterSpec(ParticleKind.SPARK, Burst((90.0, 200.0)), (0.2, 0.4), FLASH, damping=4.0), 6),
     ))
+    KEY_SPAWN : BurstSpec = BurstSpec((
+        (EmitterSpec(ParticleKind.SPARK, Burst((90.0, 210.0)), (0.35, 0.65), GOLD, damping=3.5), 14),
+        (EmitterSpec(ParticleKind.LIGHT, Burst((0.0, 0.0)), (0.30, 0.30), FLASH, peak=200), 1),
+    ))
+    KEY_PICKUP : BurstSpec = BurstSpec((
+        (EmitterSpec(ParticleKind.SPARK, Burst((140.0, 280.0)), (0.35, 0.65), GOLD, damping=3.5), 22),
+        (EmitterSpec(ParticleKind.LIGHT, Burst((0.0, 0.0)), (0.28, 0.28), FLASH, peak=230), 1),
+    ))
+    KEY_MOTE : BurstSpec = BurstSpec((
+        (EmitterSpec(ParticleKind.MOTE, Rising((10.0, 24.0), 10.0), (0.6, 1.1), GOLD, peak=190), 1),
+    ))

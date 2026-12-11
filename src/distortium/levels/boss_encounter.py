@@ -6,9 +6,10 @@ from typing import override
 from pygame import Rect, Vector2
 
 from distortium.bosses.boss_fight import BossFight
+from distortium.entities.boss_key import BossKey
 from distortium.entities.player import Player
 from distortium.entities.state_machine import State, StateMachine
-from distortium.levels.level_events import ArenaLocked, BossDefeated, CheckpointReached, LevelCompleted, LevelEvents
+from distortium.levels.level_events import ArenaLocked, BossDefeated, CheckpointReached, KeyCollected, LevelCompleted, LevelEvents
 from distortium.world.base import World, WorldSystem
 from distortium.world.ground.ground_layer import TileLayer
 
@@ -36,6 +37,7 @@ class BossEncounter(WorldSystem):
     '''
 
     CLEAR_PAUSE : float = 1.2
+    KEY_COLLECT_PAUSE : float = 0.55
 
     arena : Rect                # zona de la arena en el mundo (los nuevos límites de la cámara)
     entry_x : float             # línea que el borde izquierdo del jugador debe cruzar
@@ -48,6 +50,8 @@ class BossEncounter(WorldSystem):
     world : World | None        # el del último ``update``
     steps : int                 # pasos dados
     machine : StateMachine[BossEncounter]
+    key_id : str | None = None
+    key_spawn : Vector2 | None = None
 
     def __init__(
             self,
@@ -69,9 +73,16 @@ class BossEncounter(WorldSystem):
         self.fight = None
         self.world = None
         self.steps = 0
+        self.key_id = None
+        self.key_spawn = None
         for gate in self.gates:
             gate.collidable = False
         self.machine = StateMachine(self, WaitingForPlayer())
+
+    def require_key(self, key_id : str, key_spawn : Vector2 | None = None) -> None:
+        '''Exige recoger ``key_id`` tras vencer al jefe antes de emitir ``LevelCompleted``.'''
+        self.key_id = key_id
+        self.key_spawn = Vector2(key_spawn) if key_spawn is not None else None
 
     @property
     def phase(self) -> str:
@@ -148,7 +159,51 @@ class ArenaCleared(EncounterState):
 
     @override
     def update(self, owner : BossEncounter, machine : StateMachine[BossEncounter], dt : float) -> State[BossEncounter] | None:
-        if not self.reported and machine.time >= owner.CLEAR_PAUSE:
-            self.reported = True
-            owner.events.emit(LevelCompleted())
+        if machine.time >= owner.CLEAR_PAUSE:
+            if owner.key_id is not None:
+                return WaitingForKey()
+            if not self.reported:
+                self.reported = True
+                owner.events.emit(LevelCompleted())
         return None
+
+
+class WaitingForKey(EncounterState):
+    '''La llave apareció en la arena; el nivel espera a que el jugador la toque.'''
+
+    NAME = "esperando_llave"
+
+    collected : bool
+    reported : bool
+    collect_time : float
+    _owner : BossEncounter | None
+
+    def __init__(self) -> None:
+        self.collected = False
+        self.reported = False
+        self.collect_time = 0.0
+        self._owner = None
+
+    @override
+    def enter(self, owner : BossEncounter, machine : StateMachine[BossEncounter]) -> None:
+        self._owner = owner
+        assert owner.world is not None and owner.key_id is not None
+        anchor = (Vector2(owner.key_spawn) if owner.key_spawn is not None
+                  else Vector2(owner.arena.centerx, owner.checkpoint.y + Player.BODY_HEIGHT))
+        owner.world.add(BossKey(owner.key_id, anchor, owner.player, self._on_collected))
+
+    @override
+    def update(self, owner : BossEncounter, machine : StateMachine[BossEncounter], dt : float) -> State[BossEncounter] | None:
+        if self.collected and not self.reported:
+            self.collect_time += dt
+            if self.collect_time >= owner.KEY_COLLECT_PAUSE:
+                self.reported = True
+                owner.events.emit(LevelCompleted())
+        return None
+
+    def _on_collected(self) -> None:
+        if self.collected or self._owner is None or self._owner.key_id is None:
+            return
+        self.collected = True
+        self.collect_time = 0.0
+        self._owner.events.emit(KeyCollected(self._owner.key_id))
