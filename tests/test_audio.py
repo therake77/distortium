@@ -7,6 +7,7 @@ from pygame import Vector2
 
 from distortium.audio.sound_cue import SoundCue
 from distortium.audio.sound_library import SoundLibrary
+from distortium.audio.voice_player import VoicePlayer
 from distortium.entities.attack import Attack
 from distortium.entities.combat import HitResult
 from distortium.entities.health import HealthEvent
@@ -226,3 +227,17 @@ def test_fork_hit_sounds_as_fork_impact_not_flesh(assets):
     for listener in list(player.weapon.listeners):
         listener(dull)
     assert sounds.played == [SoundCue.DULL_HIT]
+
+
+def test_voice_player_plays_stops_and_handles_missing(display, monkeypatch):
+    player = VoicePlayer(AssetManager(Config.ASSETS_DIR), volume=0.8)
+    assert player.play("voice/intro/i1.ogg")
+    assert player.current == "voice/intro/i1.ogg"
+    assert player.play("voice/final/f0.ogg")
+    assert player.current == "voice/final/f0.ogg"
+    player.stop()
+    assert player.current is None and not player.active
+    assert not player.play("voice/missing.ogg")
+    assert not player.play(None)
+    monkeypatch.setattr(Config, "AUDIO_ENABLED", False)
+    assert not player.play("voice/intro/i1.ogg")
