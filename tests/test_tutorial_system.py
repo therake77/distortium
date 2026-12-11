@@ -29,7 +29,9 @@ from distortium.scenes.game_mode import ChallengeMode, StoryMode
 from distortium.scenes.game_session import GameSession
 from distortium.scenes.progression import Progression
 from distortium.shared.config import Config
+from distortium.ui.key_hint import KeyCap, KeyHint, MouseCap
 from distortium.ui.tutorial_prompt import TutorialPrompt
+from distortium.ui.ui_skin import MouseButton
 
 DT = Config.FIXED_DT
 
@@ -169,29 +171,31 @@ class TestTutorialPrompt:
         return TutorialPrompt(assets, TextCache(), bindings)
 
     def test_keycaps_come_from_the_bindings(self, prompt, bindings):
-        assert [cap.label for cap in prompt.caps(Action.THROW)] == ["F"]
+        assert prompt.hint_for(Action.THROW).caps == (KeyCap("F"),)
         bindings.rebind(Action.THROW, (pygame.K_g,))
-        assert [cap.label for cap in prompt.caps(Action.THROW)] == ["G"]
+        assert prompt.hint_for(Action.THROW).caps == (KeyCap("G"),)
 
     def test_actions_with_a_mouse_button_also_show_its_icon(self, prompt):
-        caps = prompt.caps(Action.ATTACK)
-        assert [cap.label for cap in caps] == ["X", None]
-        assert [cap.button for cap in caps] == [None, Config.MOUSE_LEFT]
-        assert [cap.button for cap in prompt.caps(Action.PARRY)] == [None, Config.MOUSE_RIGHT]
-        assert [cap.button for cap in prompt.caps(Action.CHORD)] == [None, Config.MOUSE_MIDDLE]
+        assert prompt.hint_for(Action.ATTACK).caps == (KeyCap("X"), MouseCap(MouseButton.LEFT))
+        assert prompt.hint_for(Action.PARRY).caps == (KeyCap("C"), MouseCap(MouseButton.RIGHT))
+        assert prompt.hint_for(Action.CHORD).caps == (KeyCap("E"), MouseCap(MouseButton.MIDDLE))
 
     def test_remapping_the_mouse_changes_the_icon(self, prompt, bindings):
         bindings.rebind_mouse(Action.ATTACK, (Config.MOUSE_RIGHT,))
-        assert prompt.caps(Action.ATTACK)[-1].button == Config.MOUSE_RIGHT
+        assert prompt.hint_for(Action.ATTACK).caps[-1] == MouseCap(MouseButton.RIGHT)
 
     def test_long_key_names_are_shortened(self, prompt):
-        assert [cap.label for cap in prompt.caps(Action.DASH)] == ["SHIFT"]
-        assert [cap.label for cap in prompt.caps(Action.JUMP)] == ["ESPACIO"]
+        assert prompt.hint_for(Action.DASH).caps == (KeyCap("Shift"),)
+        assert prompt.hint_for(Action.JUMP).caps == (KeyCap("Espacio"),)
+
+    def test_a_step_shows_one_hint_per_action(self, prompt):
+        move = prompt.row_for(TutorialSteps.default()[0])
+        assert [hint.caps for hint in move.hints] == [(KeyCap("←"),), (KeyCap("→"),)]
 
     def test_skip_hint_names_the_back_key(self, prompt, bindings):
-        assert "ESC" in prompt.hint
+        assert prompt.skip_hint.caps == (KeyCap("Esc"),)
         bindings.rebind(Action.BACK, (pygame.K_p,))
-        assert "P" in prompt.hint
+        assert prompt.skip_hint.caps == (KeyCap("P"),)
 
     def test_draws_only_while_a_step_is_shown(self, prompt):
         renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "test")
@@ -210,6 +214,43 @@ class TestTutorialPrompt:
             for _ in range(60):
                 prompt.update(DT)
             assert not painted()
+        finally:
+            renderer.close()
+
+    def test_keycaps_are_drawn_with_their_labels(self, prompt):
+        '''La tecla es oscura (``tecla.png``): sin el nombre en claro encima queda en blanco.'''
+        renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "test")
+        try:
+            def light_pixels(hint : KeyHint) -> int:
+                renderer.begin_frame((0, 0, 0))
+                hint.draw(renderer, prompt.skin, prompt.text, prompt.KEY_SIZE, Vector2(100, 100))
+                shot = renderer.screenshot()
+                area = pygame.Rect(90, 70, 200, 60)
+                return sum(1 for x in range(area.left, area.right) for y in range(area.top, area.bottom)
+                           if min(shot.get_at((x, y))[:3]) > 150)
+            spoken = light_pixels(prompt.hint_for(Action.JUMP))
+            blank = light_pixels(KeyHint((KeyCap(""),), ""))
+            assert spoken > blank + 30
+        finally:
+            renderer.close()
+
+    def test_the_card_draws_its_keys_and_the_skip_hint(self, prompt):
+        renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "test")
+        try:
+            def pixels(painted) -> int:
+                renderer.begin_frame((0, 0, 0))
+                prompt.draw(renderer, Vector2(0, 0))
+                shot = renderer.screenshot()
+                return sum(1 for x in range(0, shot.get_width(), 2) for y in range(0, 160, 2) if painted(shot.get_at((x, y))))
+            light_pixels = lambda: pixels(lambda c: min(c[:3]) > 150)
+            gold_pixels = lambda: pixels(lambda c: c[0] > 200 and c[2] < 150)
+            prompt.show(TutorialSteps.default()[2])             # Golpea el atril: X y el botón izquierdo
+            for _ in range(60):
+                prompt.update(DT)
+            assert light_pixels() > 0
+            plain = gold_pixels()
+            prompt.skip_progress = 1.0
+            assert gold_pixels() > plain                        # la barra de saltar se suma al cartel
         finally:
             renderer.close()
 

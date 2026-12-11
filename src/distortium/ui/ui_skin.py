@@ -97,10 +97,12 @@ class UiSkin:
 
     # ------------------------------------------------------------------ ayudas de dibujo
 
-    def panel(self, renderer : Renderer, rect : Rect, fill : Color = Config.UI_CARD) -> None:
-        '''Un panel: el fondo translúcido en ``rect`` y el marco alrededor (sus esquinas sobresalen).'''
+    def panel(self, renderer : Renderer, rect : Rect, fill : Color = Config.UI_CARD, alpha : int = 255) -> None:
+        '''Un panel: el fondo translúcido en ``rect`` y el marco alrededor (sus esquinas sobresalen).
+        ``alpha`` (0 a 255) lo desvanece entero, fondo y marco.'''
+        fill = (*fill[:3], (fill[3] if len(fill) > 3 else 255) * alpha // 255)
         renderer.fill_rect(rect, fill)
-        self.frame.draw(renderer, rect.inflate(2 * self.FRAME_OUTSET, 2 * self.FRAME_OUTSET))
+        self.frame.draw(renderer, rect.inflate(2 * self.FRAME_OUTSET, 2 * self.FRAME_OUTSET), alpha=alpha)
 
     def divider(self, renderer : Renderer, center : Vector2, width : int, alpha : int = 255) -> None:
         '''El separador (UI-04) centrado en ``center``, estirado a ``width`` px.'''

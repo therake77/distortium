@@ -32,7 +32,7 @@ class TutorialSteps:
             TutorialStep("Muévete", (Action.LEFT, Action.RIGHT), TutorialSignal.MOVED),
             TutorialStep("Salta", (Action.JUMP,), TutorialSignal.JUMPED),
             TutorialStep("Golpea el atril", (Action.ATTACK,), TutorialSignal.STRUCK),
-            TutorialStep("Lanza el diapasón: vuelve a tu mano", (Action.THROW,), TutorialSignal.THROWN),
+            TutorialStep("Lanza el arma: vuelve a tu mano", (Action.THROW,), TutorialSignal.THROWN),
             TutorialStep("Rebate el pulso cuando brille dorado", (Action.PARRY,), TutorialSignal.PARRIED, provoke=True),
             TutorialStep("Esquiva con un dash", (Action.DASH,), TutorialSignal.DASHED),
             TutorialStep("Mantén atacar y suelta: la onda sonora", (Action.ATTACK,), TutorialSignal.WAVED),
