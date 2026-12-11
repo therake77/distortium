@@ -51,7 +51,8 @@ class ImageLayer(BackgroundLayer):
     @override
     def draw(self, renderer: Renderer, camera_offset: Vector2) -> None:
         w,h = self.image.get_size()
-        surface_w, surface_h = int(renderer.size.x), int(renderer.size.y)
+        logical = renderer.logical_size
+        surface_w, surface_h = int(logical.x), int(logical.y)
         origin = self.offset + self.scroll - camera_offset.elementwise() * self.parallax
         xs = range( int(origin.x % w) - w, surface_w, w ) if self.repeat_x else [int(origin.x)]
         ys = range( int(origin.y % h) - h, surface_h, h ) if self.repeat_y else [int(origin.y)]

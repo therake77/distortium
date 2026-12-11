@@ -110,7 +110,7 @@ class WellLayer(BackgroundLayer):
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         if not self.active:
             return
-        width = renderer.size.x
+        width = renderer.logical_size.x
         curtain = self.curtain_width(width)
         gap = width - 2 * curtain
         if gap > 0:
