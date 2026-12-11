@@ -85,6 +85,7 @@ class RecordingRenderer:
 
     def __init__(self) -> None:
         self.size = Vector2(1280, 720)
+        self.logical_size = self.size
         self.images = []
         self.rects = []
 
