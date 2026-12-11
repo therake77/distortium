@@ -406,3 +406,27 @@ def test_boss_two_arena_locks_at_once_and_draws(assets):
         assert level.hud.boss is level.fight
     finally:
         renderer.close()
+
+
+def test_chest_balance_contract(assets):
+    assert T.OPEN_TIME_F2 >= 2.0
+    assert T.MIRROR_OPACITY <= 0.65
+    assert T.MAX_HEALTH == 20
+    arena = Arena(assets, 400, 900)
+    chest = arena.chest
+    combo = (
+        Config.WEAPON_DAMAGE,
+        Config.WEAPON_DAMAGE,
+        Config.WEAPON_SLAM_DAMAGE,
+        Config.WEAPON_FINISH_DAMAGE,
+    )
+    hits = 0
+    while chest.health.alive and hits < 20:
+        if not chest.pearl_exposed:
+            chest.open_window(2.0)
+        chest.health.invulnerability.stop()
+        result = chest.receive_hit(pearl_attack(arena, combo[hits % len(combo)]))
+        assert result.landed
+        hits += 1
+    assert hits <= 12
+    assert not chest.health.alive
