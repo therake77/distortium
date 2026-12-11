@@ -99,6 +99,7 @@ class Config:
     # Buffers de entrada (``ActionBuffer``): cuánto se recuerda cada acción apretada que todavía no pudo salir.
     # Atacar usa ``WEAPON_BUFFER``, rebatir ``PARRY_BUFFER`` y el dash ``PLAYER_DASH_BUFFER``.
     CHORD_BUFFER = 0.15                  # s que se recuerda el acorde apretado mientras no puede salir
+    THROW_BUFFER = 0.15
 
     # Armonía y acorde perfecto: la Armonía sube al golpear, rebatir y recibir daño; llena, el acorde
     # (``Action.CHORD``) suelta una onda en círculo que golpea todo alrededor
@@ -185,12 +186,46 @@ class Config:
     HIT_STOP = 0.05                      # s que se congela el mundo al acertar
     HIT_SHAKE = 0.12                     # temblor de cámara al acertar (trauma 0..1)
 
+    CAMERA_ZOOM_EXPLORE = 1.5
+    CAMERA_ZOOM_ARENA_MIN = 1.15
+    CAMERA_ZOOM_ARENA_MAX = 1.4
+    CAMERA_ZOOM_TWEEN = 0.6
+    CAMERA_ZOOM_PUNCH_DECAY = 7.0
+    CAMERA_ZOOM_FRAME_MARGIN = 160.0
+    CAMERA_QUAKE_AMPLITUDE = 7.0
+    CAMERA_QUAKE_FREQUENCY = 38.0
+
+    THROW_RANGE = 380.0
+    THROW_OUT_TIME = 0.35
+    THROW_RETURN_SPEED = 900.0
+    THROW_MAX_FLIGHT = 1.0
+    THROW_DAMAGE = 1
+    THROW_COOLDOWN = 0.3
+    THROW_CATCH_RADIUS = 36.0
+
+    STEP_DISTANCE = 96.0
+
+    TUTORIAL_ENABLED = True
+    TUTORIAL_LENGTH = 1400
+    TUTORIAL_SKIP_HOLD = 0.8
+    TUTORIAL_STEP_PAUSE = 0.6
+    TUTORIAL_PULSE_PERIOD = 2.4
+    TUTORIAL_MOVE_DISTANCE = 96.0
+    TUTORIAL_NOTICE_TIME = 5.0
+    TUTORIAL_STAND_X = 640.0
+    TUTORIAL_STAND_HEIGHT = 120
+    TUTORIAL_STAND_WIDTH = 44
+    TUTORIAL_PULSE_RANGE = 460.0
+    TUTORIAL_PULSE_DELAY = 0.9
+    TUTORIAL_BUDGET = 40.0
+
     # Sonido. Las notas de la resonancia se generan por código (audio/tone_synth.py); los efectos son
     # archivos de assets/sounds/ (audio/sound_library.py, uno por SoundCue)
     AUDIO_ENABLED = True
     TONE_BASE = 440.0                    # La: la nota del primer golpe
     TONE_VOLUME = 0.25
     SFX_VOLUME = 1.0                     # volumen de los efectos (los WAV ya vienen nivelados entre sí)
+    SFX_CHANNELS = 24
 
     # Música de fondo (audio/music_player.py): un tema en bucle de 0:00 a MUSIC_LOOP_END, con un fundido
     # al volver al principio; la pausa y las viñetas la bajan (ducking)
@@ -214,6 +249,7 @@ class Config:
     KEYS_ATTACK = (pygame.K_x,)
     KEYS_DASH = (pygame.K_LSHIFT, pygame.K_v)
     KEYS_CHORD = (pygame.K_e, pygame.K_b)
+    KEYS_THROW = (pygame.K_f,)
     # Menús: confirmar con Enter, Espacio o Z (o clic izquierdo sobre un botón); Esc vuelve (en el juego, pausa)
     KEYS_CONFIRM = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_z)
     KEYS_BACK = (pygame.K_ESCAPE,)

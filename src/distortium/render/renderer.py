@@ -40,6 +40,18 @@ class Renderer(ABC):
         '''Tamaño del área de dibujo en píxeles.'''
 
     @property
+    def logical_size(self) -> Vector2:
+        '''Tamaño en píxeles de la escena que cabe en la pantalla con la vista actual (``size`` con la
+        identidad; con un zoom de 2, la mitad). Es lo que miden las capas que se dibujan con la vista del
+        mundo para cubrir la pantalla; lo que va en espacio de pantalla (interfaz, fundidos) usa ``size``.'''
+        if self._view.is_identity:
+            return self.size
+        size = self.size
+        corners = self._view.inverse().transform_rect(0.0, 0.0, size.x, size.y)
+        xs, ys = corners[0::2], corners[1::2]
+        return Vector2(max(xs) - min(xs), max(ys) - min(ys))
+
+    @property
     def view(self) -> Matrix3:
         '''Transformación de vista: píxeles de la escena -> píxeles de pantalla.'''
         return self._view

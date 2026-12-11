@@ -62,9 +62,10 @@ class PresenceLayer(BackgroundLayer):
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         screen = self.position - camera_offset.elementwise() * self.parallax
         w, h = self.image.get_size()
-        if screen.x >= renderer.size.x or screen.x + w <= 0 or screen.y >= renderer.size.y or screen.y + h <= 0:
+        logical = renderer.logical_size
+        if screen.x >= logical.x or screen.x + w <= 0 or screen.y >= logical.y or screen.y + h <= 0:
             return
-        alpha = self._alpha(abs(screen.x + w / 2 - renderer.size.x / 2))
+        alpha = self._alpha(abs(screen.x + w / 2 - logical.x / 2))
         if alpha > 0:
             renderer.draw(self.image, Vector2(int(screen.x), int(screen.y)),
                           alpha=alpha, tint=self.tint, flip_x=self.flip_x)

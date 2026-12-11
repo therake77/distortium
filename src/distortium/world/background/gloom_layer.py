@@ -61,7 +61,8 @@ class GloomLayer(BackgroundLayer):
         k = self.level * self.level * (3 - 2 * self.level)
         veil = self._quantized(self.VEIL_ALPHA * k)
         if veil > 0:
-            renderer.fill_rect(Rect(0, 0, int(renderer.size.x), int(renderer.size.y)), (*self.COLOR[:3], veil))
+            logical = renderer.logical_size
+            renderer.fill_rect(Rect(0, 0, int(logical.x), int(logical.y)), (*self.COLOR[:3], veil))
         self.top.alpha = self._quantized(255 * k)
         self.top.draw(renderer, camera_offset)
 

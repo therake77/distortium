@@ -15,13 +15,19 @@ class FrogAudio:
 
     - El anillo dorado de la lengua (se puede rebatir) -> ``GOLDEN_CHIME``.
     - El anillo rojo del salto (hay que esquivar) -> ``RED_DISSONANCE``.
+    - Lengua, aplastamiento (aterrizaje pesado y agua), croar, renacuajos y derrota: un efecto cada uno.
 
     Igual que ``TigerAudio``: la rana no sabe de sonidos; ``FrogFight`` conecta este oyente a la rana.
     '''
 
-    CUES : dict[FrogEvent, SoundCue] = {
-        FrogEvent.WARNED_PARRY: SoundCue.GOLDEN_CHIME,
-        FrogEvent.WARNED_DANGER: SoundCue.RED_DISSONANCE,
+    CUES : dict[FrogEvent, tuple[SoundCue, ...]] = {
+        FrogEvent.WARNED_PARRY: (SoundCue.GOLDEN_CHIME,),
+        FrogEvent.WARNED_DANGER: (SoundCue.RED_DISSONANCE,),
+        FrogEvent.TONGUE_LASHED: (SoundCue.TONGUE,),
+        FrogEvent.SLAMMED: (SoundCue.HEAVY_LANDING, SoundCue.WATER_SPLASH),
+        FrogEvent.CROAKED: (SoundCue.FROG_CROAK,),
+        FrogEvent.TADPOLES_SPAWNED: (SoundCue.BUBBLE,),
+        FrogEvent.DIED: (SoundCue.BOSS_DEFEAT,),
     }
 
     sounds : SoundLibrary
@@ -33,6 +39,5 @@ class FrogAudio:
         frog.subscribe(self._on_event)
 
     def _on_event(self, event : FrogEvent) -> None:
-        cue = self.CUES.get(event)
-        if cue is not None:
+        for cue in self.CUES.get(event, ()):
             self.sounds.play(cue)

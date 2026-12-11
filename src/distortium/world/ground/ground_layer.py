@@ -51,7 +51,7 @@ class TileLayer:
         return bound
 
     def draw(self, renderer: Renderer, camera_offset: Vector2):
-        view = Rect(camera_offset, renderer.size)
+        view = Rect(camera_offset, renderer.logical_size)
         if not self.get_bounds().colliderect(view):
             return
         xs,ys = self._cell_range(view)

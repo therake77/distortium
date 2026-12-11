@@ -9,3 +9,6 @@ class MovementEvent(StrEnum):
     JUMPED = "jumped"          # despegó con un salto propio (del suelo o de una pared)
     LANDED = "landed"          # volvió a tocar el suelo después de estar en el aire
     DASHED = "dashed"          # arrancó un dash
+    STEPPED = "stepped"
+    THROWN = "thrown"
+    CAUGHT = "caught"

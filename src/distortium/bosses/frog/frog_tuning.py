@@ -45,7 +45,6 @@ class FrogTuning:
     SLAM_DAMAGE : int = 1
     SLAM_KNOCKBACK : tuple[float, float] = (460.0, 320.0)
     SLAM_MAX_SPEED_X : float = 900.0        # tope horizontal del salto (también al tapar el cielo)
-    SLAM_SHAKE : float = 0.45               # temblor al caer
 
     # ------------------------------------------------------------------ croar (tira hacia el centro)
     CROAK_WINDUP : float = 0.42
@@ -89,6 +88,13 @@ class FrogTuning:
     WELL_SKY_OPEN_TIME : float = 1.6        # s que tarda el techo en abrirse al vencerla
     DISSOLVE_TIME : float = 2.4             # se deshace en niebla: fin de la pelea
     DISSOLVE_PUFF_EVERY : float = 0.2       # s entre bocanadas de niebla al deshacerse
+
+    SPLASH_SIZE : float = 150.0
+    SPLASH_TIME : float = 0.4
+    SLAM_WAVE_SIZE : float = 320.0
+    SLAM_WAVE_TIME : float = 0.5
+    TADPOLE_SPLASH_SIZE : float = 56.0
+    TADPOLE_SPLASH_TIME : float = 0.3
 
     # ------------------------------------------------------------------ colores (paleta del piso 3)
     FOG : Color = (178, 168, 212, 200)      # niebla violácea (al caer, al deshacerse)

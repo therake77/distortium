@@ -1,3 +1,4 @@
+import math
 from typing import override
 
 import pygame
@@ -19,10 +20,13 @@ class GradientLayer(BackgroundLayer):
     ``parallax_y`` cuánto la mueve la cámara en vertical (0: fija en pantalla). En horizontal
     siempre cubre la pantalla entera, así que no tiene parallax horizontal.
 
-    La imagen estirada se construye la primera vez que se dibuja, al ancho del renderer, y se
-    reconstruye solo si ese ancho cambia. ``alpha`` (0-255) multiplica la opacidad de toda la banda
+    La imagen estirada se construye la primera vez que se dibuja, al ancho de la escena visible
+    (``Renderer.logical_size``), redondeado hacia arriba a ``WIDTH_STEP``, y se reconstruye solo si el
+    zoom deja ver una escena más ancha. ``alpha`` (0-255) multiplica la opacidad de toda la banda
     (para que aparezca o se desvanezca, ver ``GloomLayer``).
     '''
+
+    WIDTH_STEP = 128
 
     column : Surface
     height : int
@@ -50,10 +54,11 @@ class GradientLayer(BackgroundLayer):
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         if self.alpha <= 0:
             return
-        width = int(renderer.size.x)
-        if self._strip is None or self._strip.get_width() != width:
+        logical = renderer.logical_size
+        if self._strip is None or self._strip.get_width() < logical.x:
+            width = math.ceil(logical.x / self.WIDTH_STEP) * self.WIDTH_STEP
             self._strip = pygame.transform.scale(self.column, (width, self.height))
         y = self.top - camera_offset.y * self.parallax_y
-        if y >= renderer.size.y or y + self.height <= 0:
+        if y >= logical.y or y + self.height <= 0:
             return
         renderer.draw(self._strip, Vector2(0, int(y)), alpha=self.alpha)

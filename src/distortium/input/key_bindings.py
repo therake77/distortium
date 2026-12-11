@@ -38,6 +38,7 @@ class KeyBindings:
                 Action.ATTACK: Config.KEYS_ATTACK,
                 Action.DASH: Config.KEYS_DASH,
                 Action.CHORD: Config.KEYS_CHORD,
+                Action.THROW: Config.KEYS_THROW,
                 Action.CONFIRM: Config.KEYS_CONFIRM,
                 Action.BACK: Config.KEYS_BACK,
             },
