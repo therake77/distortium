@@ -76,34 +76,37 @@ class VignetteScene(Scene):
     INTRO_DIR : str = "vignettes/intro/"
     INTRO : tuple[VignetteFrame, ...] = (
         VignetteFrame(INTRO_DIR + "v1_oficina.png",
-                      "Muy entrada la noche, cuando la facultad ya se ha vaciado, un físico, profesor e investigador, "
-                      "se dispone a cerrar su jornada. Como todas las noches, es el último en irse.",
-                      shot=StoryShots.office_night()),
+                      "Muy entrada la noche, cuando la facultad ya se ha vaciado, me dispongo a cerrar la jornada. "
+                      "Como todas las noches, soy el último en irme.",
+                      shot=StoryShots.office_night(), voice="voice/intro/i1.ogg"),
         VignetteFrame(INTRO_DIR + "v2_pantalla.png",
-                      "Antes de apagar el monitor, un aviso lo detiene: uno de sus colegas acaba de publicar un artículo "
-                      "nuevo, en la misma revista que a él lleva años cerrándole la puerta.",
-                      shot=StoryShots.notice()),
+                      "Antes de apagar el monitor, un aviso me detiene: uno de mis colegas acaba de publicar un artículo "
+                      "nuevo, en la misma revista que a mí lleva años cerrándome la puerta.",
+                      shot=StoryShots.notice(), voice="voice/intro/i2.ogg"),
         VignetteFrame(INTRO_DIR + "v3_puerta.png",
-                      "Se levanta con un suspiro. ¿Cómo puede un equipo sin un solo trabajo en el tema firmar ese "
-                      "artículo? Conoce la respuesta, y eso es lo que más le pesa.",
-                      shot=StoryShots.leaving()),
+                      "¿Cómo puede un equipo sin un solo trabajo en el tema firmar ese artículo? Conozco la respuesta, "
+                      "y eso es lo que más me pesa.",
+                      shot=StoryShots.leaving(), voice="voice/intro/i3.ogg"),
         VignetteFrame(INTRO_DIR + "v4_pasillo.png",
-                      "Camina sin rumbo por los pasillos. El mundo académico no es justo, y él lo sabe: rumores que "
-                      "deciden reputaciones, cifras que valen más que las ideas, colegas encerrados en lo suyo. Y él, a "
-                      "pesar de todo su esfuerzo, sigue en el mismo lugar.",
-                      shot=StoryShots.wandering()),
+                      "Camino sin rumbo por los pasillos. El mundo académico no es justo, y lo sé: rumores que deciden "
+                      "reputaciones, cifras que valen más que las ideas, colegas encerrados en lo suyo. Y yo, a pesar "
+                      "de todo mi esfuerzo, sigo en el mismo lugar.",
+                      shot=StoryShots.wandering(), voice="voice/intro/i4.ogg"),
         VignetteFrame(INTRO_DIR + "v5_niebla.png",
-                      "¿Para qué sigue haciendo todo esto? Tan hundido va en la pregunta que no nota cuándo empezó la "
-                      "niebla. Sigue caminando, pero algo no cuadra: esa puerta ya la había pasado. Y la anterior también.",
-                      particles=ParticleTuning.VIGNETTE_MIST, shot=StoryShots.mist_walk()),
+                      "¿Para qué sigo haciendo todo esto? Tan hundido voy en la pregunta que no noto cuándo empezó la "
+                      "niebla. Sigo caminando, pero algo no cuadra: esa puerta ya la había pasado. Y la anterior también.",
+                      particles=ParticleTuning.VIGNETTE_MIST, shot=StoryShots.mist_walk(),
+                      voice="voice/intro/i5.ogg"),
         VignetteFrame(INTRO_DIR + "v6_objeto.png",
                       "Más adelante, algo brilla en el suelo, entre la niebla: un objeto extraño, de metal frío, que "
-                      "vibra solo con una nota limpia, como si lo estuviera esperando.",
-                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.object_found()),
+                      "vibra solo con una nota limpia, como si me estuviera esperando.",
+                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.object_found(),
+                      voice="voice/intro/i6.ogg"),
         VignetteFrame(INTRO_DIR + "v7_arma.png",
-                      "Al tomarlo, el metal se estira y se retuerce entre sus dedos hasta volverse un arma. La nota "
+                      "Al tomarlo, el metal se estira y se retuerce entre mis dedos hasta volverse un arma. La nota "
                       "sigue sonando, clara, en medio de tanto ruido.",
-                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.weapon()),
+                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.weapon(),
+                      voice="voice/intro/i7.ogg"),
     )
     ENDING : tuple[VignetteFrame, ...] = (
         VignetteFrame("vignettes/final_01_oficina.png",
