@@ -78,6 +78,9 @@ class PracticeDummy(Entity):
         self.pulsing = True
         self.pulse_timer.start(Config.TUTORIAL_PULSE_DELAY)
 
+    def stop_pulsing(self) -> None:
+        self.pulsing = False
+
     @override
     def receive_hit(self, attack : Attack) -> HitResult:
         if attack.damage <= 0:
