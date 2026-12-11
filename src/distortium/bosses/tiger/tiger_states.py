@@ -42,15 +42,14 @@ class TigerState(State["Tiger"]):
         v.x = max(0.0, v.x - rate * dt) if v.x > 0 else min(0.0, v.x + rate * dt)
 
     @staticmethod
-    def landing_effects(owner : Tiger, strength : float) -> None:
-        '''Polvo de niebla al pisar fuerte y un temblor de pantalla.'''
+    def landing_effects(owner : Tiger) -> None:
+        '''Polvo de niebla al pisar fuerte (el temblor y el sonido los ponen ``TigerFeedback`` y ``TigerAudio``).'''
         if owner.world is None:
             return
         box = owner.rect
         for side in (-1, 1):
             owner.world.add(MistEffect(owner.world.vfx, Vector2(box.centerx + side * box.width * 0.35, box.bottom - 6), 14, 48, 0.6,
                                        (210, 204, 198, 190), velocity=Vector2(side * 70, -10), squash=0.4))
-        owner.world.shake(strength)
 
 
 # ---------------------------------------------------------------------- fase 1: acecho y elección
@@ -100,9 +99,17 @@ class Stalk(TigerState):
 # ---------------------------------------------------------------------- zarpazo
 
 class Swipe(TigerState):
-    '''Zarpazo: se alza con la garra arriba (``SWIPE_WINDUP``), barre delante suyo y se queda expuesto.'''
+    '''Zarpazo: se alza con la garra arriba (``SWIPE_WINDUP``), barre delante suyo y se queda expuesto.
+
+    Avisa ``SWIPED`` cuando la garra llega al punto de impacto (acierte o no) y ``CLAW_HIT`` si dañó al jugador.
+    '''
 
     CLIP = C.SWIPE
+
+    swung : bool
+
+    def __init__(self) -> None:
+        self.swung = False
 
     @override
     def enter(self, owner : Tiger, machine : StateMachine[Tiger]) -> None:
@@ -116,7 +123,12 @@ class Swipe(TigerState):
         t = machine.time
         self.warn_at(owner, t, T.SWIPE_WINDUP, parryable=True)
         if T.SWIPE_WINDUP <= t < T.SWIPE_WINDUP + T.SWIPE_ACTIVE and owner.world is not None:
-            owner.hit_area(owner.front_area(T.SWIPE_REACH[0], T.SWIPE_REACH[1], 60), owner.world)
+            if not self.swung:
+                self.swung = True
+                owner.emit(TigerEvent.SWIPED)
+            area = owner.front_area(T.SWIPE_REACH[0], T.SWIPE_REACH[1], 60)
+            if any(result.landed for _, result in owner.strike.sweep(area, owner.world)):
+                owner.emit(TigerEvent.CLAW_HIT)
         if t >= T.SWIPE_WINDUP + T.SWIPE_ACTIVE + T.SWIPE_RECOVER:
             return Stalk()
         return None
@@ -158,6 +170,7 @@ class Charge(TigerState):
     def enter(self, owner : Tiger, machine : StateMachine[Tiger]) -> None:
         self.stop_x += owner.facing * T.CHARGE_OVERSHOOT
         owner.begin_attack(T.CHARGE_DAMAGE, T.CHARGE_KNOCKBACK, parryable=False)
+        owner.emit(TigerEvent.CHARGED)
         super().enter(owner, machine)
 
     @override
@@ -165,7 +178,8 @@ class Charge(TigerState):
         assert owner.body is not None
         contacts = owner.body.contacts
         if machine.time > 0.05 and (contacts.right if owner.facing > 0 else contacts.left):
-            self.landing_effects(owner, 0.5)
+            self.landing_effects(owner)
+            owner.emit(TigerEvent.CRASHED)
             owner.stun(T.CHARGE_WALL_STUN)
             return None
         owner.body.velocity.x = owner.facing * T.CHARGE_SPEED
@@ -255,7 +269,8 @@ class Leap(TigerState):
             owner.hit_area(owner.rect, owner.world)
         if machine.time > 0.1 and owner.body.contacts.down:
             owner.body.velocity.x = 0.0
-            self.landing_effects(owner, 0.35)
+            self.landing_effects(owner)
+            owner.emit(TigerEvent.LANDED)
             return self.then if self.then is not None else Land()
         return None
 
@@ -342,7 +357,6 @@ class Roar(TigerState):
             if owner.world is not None:
                 owner.world.add(ShockwaveEffect(owner.world.vfx, owner.mouth, T.ROAR_WAVE_SPEED, 0.9, 220, (236, 228, 220, 230)))
                 owner.world.add(RingEffect(owner.world.vfx, owner.mouth, 10, 90, 0.5, (220, 60, 60, 200), width=4, frames=10))
-                owner.world.shake(0.8)
             owner.emit(TigerEvent.ROARED)
         if self.released and not self.pushed and abs(owner.target_dx()) <= T.ROAR_WAVE_SPEED * t:
             self.pushed = True
