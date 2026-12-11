@@ -199,7 +199,7 @@ def test_frame_pair_ceiling_always_fits_the_union():
     pair.player.center, pair.boss.center = (100, 560), (1400, 540)
     frame = FramePair(pair.rects)
     zoom = frame.ceiling(VIEWPORT)
-    assert zoom < Config.CAMERA_ZOOM_ARENA_MIN
+    assert FramePair.ZOOM_FLOOR <= zoom < Config.CAMERA_ZOOM_ARENA_MIN
     assert VIEWPORT.x / zoom >= pair.boss.right - pair.player.left
 
 
@@ -237,6 +237,14 @@ def test_frame_pair_release_returns_to_the_base_zoom():
     assert camera.zoom.current == pytest.approx(Config.CAMERA_ZOOM_EXPLORE, abs=1e-2)
 
 
+def test_zoom_floor_fits_a_whole_arena():
+    pair = Pair()
+    pair.player.center, pair.boss.center = (12, 600), (ARENA.right - 90, 560)
+    zoom = FramePair(pair.rects).ceiling(VIEWPORT)
+    assert zoom == pytest.approx(FramePair.ZOOM_FLOOR)
+    assert VIEWPORT.x / zoom >= ARENA.width + 2 * FramePair.HARD_PADDING - 1e-6
+
+
 def test_renderer_logical_size_follows_the_view(renderer):
     assert renderer.logical_size == renderer.size
     renderer.view = Matrix3.scale(2.0)
@@ -254,6 +262,19 @@ def test_screenshot_pixels_follow_the_view_scale(renderer):
     renderer.end_frame()
     assert shot.get_at((15, 15))[:3] == red
     assert shot.get_at((25, 25))[:3] == black
+
+
+def test_screenshot_pixels_with_zoom_out_cover_the_screen(renderer):
+    red, black = (255, 0, 0), (0, 0, 0)
+    renderer.begin_frame(black)
+    renderer.view = Matrix3.scale(0.8)
+    logical = renderer.logical_size
+    renderer.fill_rect(Rect(0, 0, int(logical.x), int(logical.y)), red)
+    shot = renderer.screenshot()
+    renderer.end_frame()
+    width, height = shot.get_size()
+    assert shot.get_at((width - 2, height - 2))[:3] == red
+    assert shot.get_at((width // 2, height // 2))[:3] == red
 
 
 def test_pointer_world_divides_the_pointer_by_the_zoom():
