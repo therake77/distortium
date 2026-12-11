@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, override
 
 from pygame import Surface, Vector2
 
+from distortium.bosses.frog.frog_feedback import FrogFeedback
 from distortium.bosses.frog.frog_tuning import FrogTuning as T
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
@@ -89,4 +90,5 @@ class Tadpole(Entity):
         if event == HealthEvent.DIED:
             if self.world is not None:
                 self.world.add(MistEffect(self.world.vfx, self.center, 6, 22, 0.4, T.FOG, velocity=Vector2(0, -25)))
+                self.world.impact(FrogFeedback.TADPOLE_POP, self.center)
             self.kill()
