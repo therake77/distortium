@@ -389,6 +389,21 @@ def test_cracks_are_spread_over_the_whole_fight(assets):
     assert len(marks) == 3 and marks[0] > 4 and marks[-1] > T.MAX_HEALTH * 0.6      # no en los primeros golpes
 
 
+def test_frog_balance_contract(assets):
+    assert T.MOON_CRACK_WARNING >= 2.0
+    assert T.TADPOLE_MAX_ALIVE <= 4
+    assert T.MAX_HEALTH == 26
+    world, field, player, fight = _fight(assets)
+    marks = []
+    while fight.frog.health.fraction > 0.1:
+        _hit(fight, player, 1)
+        before = len(_cracked(field))
+        world.update(DT)
+        if len(_cracked(field)) > before:
+            marks.append(fight.hits)
+    assert len(marks) == 3 and marks[0] > 4
+
+
 def test_a_pending_crack_is_retried_until_a_piece_is_free(assets):
     world, field, player, fight = _fight(assets)
     calls = []
