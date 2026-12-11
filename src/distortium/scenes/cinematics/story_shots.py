@@ -19,6 +19,7 @@ class StoryShots:
     '''
 
     INTRO_DIR : str = "vignettes/intro/"
+    INTERLUDE_DIR : str = "vignettes/interludes/"
     INTRO : str = "vignettes/story/intro/"          # el arte viejo por capas que sigue usando el final
     ENDING : str = "vignettes/story/ending/"
     MIST : str = "vignettes/story/intro/intro_05_niebla_layer.png"
@@ -97,12 +98,67 @@ class StoryShots:
             camera : CameraMove,
             effects : tuple[CinematicLayer, ...],
             duration : float,
-            particle_area : tuple[int, int, int, int] | None = None
+            particle_area : tuple[int, int, int, int] | None = None,
+            directory : str = INTRO_DIR
         ) -> LayeredShot:
-        '''Un plano de la intro: la ilustración ``image`` llenando el cuadro con el movimiento ``camera`` y,
+        '''Un plano de ilustración a pantalla completa en ``directory`` con el movimiento ``camera`` y,
         encima, ``effects``.'''
-        background = BackgroundLayer(cls.INTRO_DIR + image, 1.0, motion=camera.image)
+        background = BackgroundLayer(directory + image, 1.0, motion=camera.image)
         return LayeredShot((background, *effects), duration=duration, particle_area=particle_area)
+
+    @classmethod
+    def interlude_1a(cls) -> LayeredShot:
+        '''Interludio 1A: el profesor bajo la luz del pasillo con la llave y los borradores.'''
+        camera = CameraMove.push((0.50, 0.48), 1.07)
+        return cls._illustration("i1a_borradores.png", camera, (
+            GlowLayer(GlowSpec(220, cls.LIGHT_COLD, 40), at=(0.50, 0.08), motion=camera.track((0.50, 0.08))),
+            GlowLayer(GlowSpec(110, cls.LIGHT_WARM, 55, 45.0, 2.0), at=(0.467, 0.625), motion=camera.track((0.467, 0.625))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 40.0), alpha=85, speed=18.0),
+        ), duration=12.0, directory=cls.INTERLUDE_DIR)
+
+    @classmethod
+    def interlude_1b(cls) -> LayeredShot:
+        '''Interludio 1B: avanza hacia la puerta iluminada dejando atrás la niebla.'''
+        camera = CameraMove.pan(60.0, 1.06)
+        return cls._illustration("i1b_sin_escudo.png", camera, (
+            GlowLayer(GlowSpec(280, cls.LIGHT_WARM, 44), at=(0.81, 0.42), motion=camera.track((0.81, 0.42))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 40.0), alpha=95, speed=20.0),
+        ), duration=12.0, directory=cls.INTERLUDE_DIR)
+
+    @classmethod
+    def interlude_2a(cls) -> LayeredShot:
+        '''Interludio 2A: arrodillado entre marcos rotos con la perla luminosa en la mano.'''
+        camera = CameraMove.push((0.54, 0.50), 1.07)
+        return cls._illustration("i2a_estuche.png", camera, (
+            GlowLayer(GlowSpec(140, cls.LIGHT_WARM, 75, 55.0, 2.2), at=(0.568, 0.487), motion=camera.track((0.568, 0.487))),
+            GlowLayer(GlowSpec(260, cls.LIGHT_PALE, 34), at=(0.72, 0.12), motion=camera.track((0.72, 0.12))),
+        ), duration=12.0, directory=cls.INTERLUDE_DIR)
+
+    @classmethod
+    def interlude_2b(cls) -> LayeredShot:
+        '''Interludio 2B: frente al espejo agrietado en la sala de la escalera.'''
+        camera = CameraMove.push((0.70, 0.48), 1.06)
+        return cls._illustration("i2b_perla.png", camera, (
+            GlowLayer(GlowSpec(240, cls.LIGHT_COLD, 32), at=(0.79, 0.36), motion=camera.track((0.79, 0.36))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 45.0), alpha=80, speed=16.0),
+        ), duration=12.0, directory=cls.INTERLUDE_DIR)
+
+    @classmethod
+    def interlude_3a(cls) -> LayeredShot:
+        '''Interludio 3A: al fondo del pozo mirando hacia la abertura de luz.'''
+        camera = CameraMove.push((0.50, 0.45), 1.07)
+        return cls._illustration("i3a_pozo.png", camera, (
+            GlowLayer(GlowSpec(320, cls.LIGHT_WARM, 55, 30.0, 1.8), at=(0.50, 0.08), motion=camera.track((0.50, 0.08))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 35.0), alpha=90, speed=18.0),
+        ), duration=12.0, directory=cls.INTERLUDE_DIR)
+
+    @classmethod
+    def interlude_3b(cls) -> LayeredShot:
+        '''Interludio 3B: plano cercano mirando la luz clara que entra desde arriba.'''
+        camera = CameraMove.push((0.53, 0.40), 1.07)
+        return cls._illustration("i3b_reconocerse.png", camera, (
+            GlowLayer(GlowSpec(300, cls.LIGHT_WARM, 50, 28.0, 1.6), at=(0.76, 0.12), motion=camera.track((0.76, 0.12))),
+        ), duration=12.0, directory=cls.INTERLUDE_DIR)
 
     # ------------------------------------------------------------------ final (arte viejo)
 
@@ -138,6 +194,28 @@ class StoryShots:
                       glow=GlowSpec(118, cls.LIGHT_WARM, 120, 65.0, 2.2), glow_at=(0.62, 0.14)),
             LetterboxLayer((18, 195), (18, 210)),
         ), duration=6.5, particle_area=(480, 220, 300, 200))
+
+    @classmethod
+    def ending_resolve(cls) -> LayeredShot:
+        '''La oficina al final: la cámara se aleja en calma mientras la luz tibia de la lámpara acompaña al profesor.'''
+        bg = -12.0
+        fg = 14.0
+        return LayeredShot((
+            BackgroundLayer(cls.INTRO + "intro_01_oficina_bg.png", 1.12, at=(0.0, -0.05), pan=0.5,
+                            tint=(196, 194, 208), motion=LayerMotion(end=(bg, 0.0))),
+            PropLayer(cls.INTRO + "intro_01_reloj_2340.png", 0.15, at=(1.0, 0.0), offset=(-148.0, 48.0),
+                      tint=(180, 178, 192), motion=LayerMotion(end=(bg * 1.05, 0.0))),
+            GlowLayer(GlowSpec(220, cls.LIGHT_WARM, 56, 14.0, 1.4), at=(0.24, 1.0), offset=(105.0, -85.0),
+                      motion=LayerMotion(end=(bg, 0.0))),
+            ShadeLayer.floor(38),
+            CharacterLayer(cls.ENDING + "final_01_profesor.png", 0.88,
+                           at=(0.28, 1.0), offset=(0.0, 12.0),
+                           motion=LayerMotion(start=(4.0, 0.0), end=(-8.0, -4.0), scale_from=1.04, scale_to=1.0)),
+            GlowLayer(GlowSpec(200, cls.LIGHT_COLD, 36), at=(1.0, 1.0), offset=(-222.0, -160.0),
+                      motion=LayerMotion(end=(fg, 0.0))),
+            PropLayer(cls.INTRO + "intro_01_monitor.png", 0.58, at=(1.0, 1.0), pivot=(1.0, 1.0), offset=(52.0, 26.0),
+                      tint=(186, 194, 210), motion=LayerMotion(end=(fg, 0.0))),
+        ), duration=10.0)
 
     @classmethod
     def ending_sky(cls, duration : float) -> LayeredShot:
