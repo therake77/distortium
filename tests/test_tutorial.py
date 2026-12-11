@@ -4,19 +4,30 @@ import pygame
 import pytest
 from pygame import Vector2
 
+from distortium.audio.sound_cue import SoundCue
 from distortium.bosses.tiger.whisperer import WhisperWave
+from distortium.challenges.challenge import Challenge
 from distortium.entities.attack import Attack
 from distortium.entities.combat import HitResult, Team
+from distortium.entities.movement_event import MovementEvent
+from distortium.entities.parry import ParryEvent
+from distortium.entities.sound_wave import WaveTier
+from distortium.entities.wave_charge import WaveFired
 from distortium.input.action import Action
 from distortium.input.input_state import InputState
 from distortium.input.key_bindings import KeyBindings
+from distortium.levels.boss_one_arena import BossOneArenaLevel
 from distortium.levels.floor_one import FloorOneLevel
 from distortium.levels.tutorial.practice_dummy import PracticeDummy
 from distortium.levels.tutorial.tutorial_signal import TutorialSignal
 from distortium.levels.tutorial.tutorial_step import TutorialSteps
+from distortium.levels.tutorial.tutorial_system import TutorialSystem
 from distortium.render.renderer_factory import RendererFactory
 from distortium.render.text import TextCache
+from distortium.scenes.death_policy import GameOverPolicy
+from distortium.scenes.game_mode import ChallengeMode, StoryMode
 from distortium.scenes.game_session import GameSession
+from distortium.scenes.progression import Progression
 from distortium.shared.config import Config
 from distortium.ui.tutorial_prompt import TutorialPrompt
 
@@ -32,11 +43,16 @@ class Keys:
 
 
 @pytest.fixture
-def level(assets):
+def session() -> GameSession:
+    return GameSession("piso1")
+
+
+@pytest.fixture
+def level(assets, session):
     keys = Keys()
     inp = InputState(source=lambda: keys)
     inp.keys = keys
-    return FloorOneLevel(assets, inp, GameSession("piso1"))
+    return FloorOneLevel(assets, inp, session)
 
 
 def run(world, seconds : float) -> None:
@@ -196,3 +212,238 @@ class TestTutorialPrompt:
             assert not painted()
         finally:
             renderer.close()
+
+
+class FakeFlow:
+    def __init__(self, assets, inp, session) -> None:
+        self.assets = assets
+        self.input = inp
+        self.session = session
+        self.text = TextCache()
+        self.paused = 0
+
+    def pause_now(self) -> None:
+        self.paused += 1
+
+
+@pytest.fixture
+def flow(assets, level, session):
+    return FakeFlow(assets, level.player.controller.input, session)
+
+
+@pytest.fixture
+def tutorial(level, flow, sounds):
+    return TutorialSystem.attach(level, flow, sounds)
+
+
+def tick(level, flow, seconds : float) -> None:
+    for _ in range(round(seconds / DT)):
+        flow.input.update()
+        level.world.update(DT)
+
+
+def settle(tutorial, level, flow, limit : float = 3.0) -> float:
+    '''Pasos hasta que termina la espera del paso completado (la cámara lenta del parry la alarga).'''
+    elapsed = 0.0
+    tick(level, flow, DT)
+    elapsed += DT
+    while tutorial.wait.active and elapsed < limit:
+        tick(level, flow, DT)
+        elapsed += DT
+    return elapsed
+
+
+def emit(level, tutorial, signal : TutorialSignal) -> None:
+    controller = level.player.controller
+    match signal:
+        case TutorialSignal.MOVED:
+            level.player.position.x += Config.TUTORIAL_MOVE_DISTANCE + 8
+        case TutorialSignal.JUMPED:
+            controller._emit(MovementEvent.JUMPED)
+        case TutorialSignal.STRUCK:
+            tutorial.dummy.receive_hit(Attack(damage=1))
+        case TutorialSignal.THROWN:
+            controller._emit(MovementEvent.THROWN)
+        case TutorialSignal.PARRIED:
+            controller.parry._emit(ParryEvent.SUCCEEDED)
+        case TutorialSignal.DASHED:
+            controller._emit(MovementEvent.DASHED)
+        case TutorialSignal.WAVED:
+            for listener in controller.charge.listeners:
+                listener(WaveFired(WaveTier.all()[0], Vector2(0, 0), False))
+        case TutorialSignal.CHORDED:
+            level.player.controller.input.keys.down.add(pygame.K_e)
+
+
+class TestTutorialSystem:
+    def test_starts_on_the_first_step(self, tutorial):
+        assert tutorial.prompt.step == TutorialSteps.default()[0]
+        assert tutorial.session.tutorial is tutorial
+
+    def test_prompt_and_dummy_live_in_the_world(self, tutorial, level):
+        assert tutorial.dummy in level.world.entities
+        assert tutorial.prompt in level.world.hud.layers
+        assert tutorial in level.world.systems
+
+    def test_a_done_step_plays_the_cue_then_waits_before_the_next(self, tutorial, level, flow, sounds):
+        emit(level, tutorial, TutorialSignal.MOVED)
+        tick(level, flow, DT * 2)
+        assert sounds.played == [SoundCue.TUTORIAL_OK]
+        assert tutorial.prompt.done
+        assert tutorial.prompt.step == TutorialSteps.default()[0]
+        settle(tutorial, level, flow)
+        assert tutorial.prompt.step == TutorialSteps.default()[1]
+        assert not tutorial.prompt.done
+
+    def test_signals_of_other_steps_are_ignored(self, tutorial, level, flow, sounds):
+        for signal in (TutorialSignal.THROWN, TutorialSignal.DASHED, TutorialSignal.JUMPED, TutorialSignal.PARRIED):
+            emit(level, tutorial, signal)
+        tick(level, flow, 1.0)
+        assert tutorial.prompt.step == TutorialSteps.default()[0]
+        assert sounds.played == []
+
+    def test_signals_during_the_pause_do_not_count(self, tutorial, level, flow):
+        emit(level, tutorial, TutorialSignal.MOVED)
+        tick(level, flow, DT * 2)
+        emit(level, tutorial, TutorialSignal.JUMPED)
+        settle(tutorial, level, flow)
+        assert tutorial.prompt.step == TutorialSteps.default()[1]
+        tick(level, flow, 0.5)
+        assert tutorial.prompt.step == TutorialSteps.default()[1]
+
+    def test_walking_less_than_the_distance_does_not_count(self, tutorial, level, flow):
+        level.player.position.x += Config.TUTORIAL_MOVE_DISTANCE - 20
+        tick(level, flow, 0.3)
+        assert tutorial.prompt.step == TutorialSteps.default()[0] and not tutorial.prompt.done
+
+    def test_the_dummy_pulses_only_during_the_parry_step(self, tutorial, level, flow):
+        steps = TutorialSteps.default()
+        for step in steps[:4]:
+            assert not tutorial.dummy.pulsing
+            emit(level, tutorial, step.signal)
+            settle(tutorial, level, flow)
+        assert tutorial.prompt.step == steps[4] and tutorial.dummy.pulsing
+        emit(level, tutorial, TutorialSignal.PARRIED)
+        settle(tutorial, level, flow)
+        assert tutorial.prompt.step == steps[5] and not tutorial.dummy.pulsing
+
+    def test_the_whole_chain_fits_in_the_budget(self, tutorial, level, flow, sounds):
+        elapsed = 0.0
+        for step in TutorialSteps.default():
+            assert tutorial.prompt.step == step
+            emit(level, tutorial, step.signal)
+            elapsed += settle(tutorial, level, flow)
+        assert tutorial.finished
+        assert sounds.played == [SoundCue.TUTORIAL_OK] * len(TutorialSteps.default())
+        assert elapsed <= Config.TUTORIAL_BUDGET
+
+    def test_the_worst_case_chain_fits_in_the_budget(self):
+        steps = TutorialSteps.default()
+        pauses = Config.TUTORIAL_STEP_PAUSE * len(steps)
+        notice = sum(step.timeout or 0.0 for step in steps)
+        assert pauses + notice <= Config.TUTORIAL_BUDGET / 2
+
+    def test_finishing_cleans_up_and_marks_the_session(self, tutorial, level, flow):
+        for step in TutorialSteps.default():
+            emit(level, tutorial, step.signal)
+            settle(tutorial, level, flow)
+        tick(level, flow, DT * 4)
+        assert tutorial.session.tutorial_done
+        assert tutorial.session.tutorial is None
+        assert not tutorial.prompt.visible
+        assert not tutorial.dummy.alive
+        assert tutorial not in level.world.systems
+
+    def test_the_final_notice_dismisses_itself(self, tutorial, level, flow):
+        for step in TutorialSteps.default()[:-1]:
+            emit(level, tutorial, step.signal)
+            settle(tutorial, level, flow)
+        tick(level, flow, DT * 2)
+        assert tutorial.prompt.step == TutorialSteps.default()[-1]
+        tick(level, flow, Config.TUTORIAL_NOTICE_TIME - 0.5)
+        assert not tutorial.finished
+        tick(level, flow, 1.0)
+        assert tutorial.finished and tutorial.session.tutorial_done
+
+    def test_walking_past_the_stretch_ends_it(self, tutorial, level, flow):
+        level.player.position.x = Config.TUTORIAL_LENGTH + 10
+        tick(level, flow, 0.1)
+        assert tutorial.finished and tutorial.session.tutorial_done
+
+
+class TestSkippingWithBack:
+    def press_back(self, tutorial, level, flow) -> bool:
+        flow.input.keys.down.add(pygame.K_ESCAPE)
+        flow.input.update()
+        assert flow.input.was_pressed(Action.BACK)
+        return tutorial.intercept_back()
+
+    def test_holding_back_skips_it(self, tutorial, level, flow):
+        assert self.press_back(tutorial, level, flow)
+        tick(level, flow, Config.TUTORIAL_SKIP_HOLD / 2)
+        assert not tutorial.finished and 0.3 < tutorial.prompt.skip_progress < 0.7
+        tick(level, flow, Config.TUTORIAL_SKIP_HOLD / 2 + 0.1)
+        assert tutorial.finished and tutorial.session.tutorial_done
+        assert flow.paused == 0
+
+    def test_releasing_the_key_after_the_skip_does_not_pause(self, tutorial, level, flow):
+        self.press_back(tutorial, level, flow)
+        tick(level, flow, Config.TUTORIAL_SKIP_HOLD + 0.1)
+        flow.input.keys.down.discard(pygame.K_ESCAPE)
+        tick(level, flow, 0.2)
+        assert flow.paused == 0
+
+    def test_a_short_tap_still_opens_the_pause(self, tutorial, level, flow):
+        self.press_back(tutorial, level, flow)
+        tick(level, flow, 0.15)
+        assert flow.paused == 0
+        flow.input.keys.down.discard(pygame.K_ESCAPE)
+        tick(level, flow, 0.1)
+        assert flow.paused == 1
+        assert not tutorial.finished
+        assert tutorial.prompt.skip_progress == 0.0
+
+    def test_back_held_without_a_fresh_press_is_not_a_skip(self, tutorial, level, flow):
+        flow.input.keys.down.add(pygame.K_ESCAPE)
+        tick(level, flow, Config.TUTORIAL_SKIP_HOLD * 2)
+        assert not tutorial.finished and flow.paused == 0
+
+    def test_once_finished_back_is_left_to_the_pause(self, tutorial, level, flow):
+        level.player.position.x = Config.TUTORIAL_LENGTH + 10
+        tick(level, flow, 0.1)
+        assert not tutorial.intercept_back()
+
+
+def story(flow) -> StoryMode:
+    return StoryMode(Progression(Config.LEVEL_ORDER), GameOverPolicy())
+
+
+class TestActivation:
+    def test_story_mode_installs_it_on_the_first_floor(self, level, flow):
+        story(flow).prepare(level, flow)
+        assert [s for s in level.world.systems if isinstance(s, TutorialSystem)]
+        assert flow.session.tutorial is not None
+
+    def test_it_does_not_repeat_once_done(self, assets, level, flow):
+        mode = story(flow)
+        mode.prepare(level, flow)
+        flow.session.tutorial.finish()
+        retried = FloorOneLevel(assets, level.player.controller.input, flow.session)
+        mode.prepare(retried, flow)
+        assert not [s for s in retried.world.systems if isinstance(s, TutorialSystem)]
+        assert flow.session.tutorial is None
+
+    def test_challenge_mode_never_installs_it(self, level, flow):
+        ChallengeMode(Challenge("tigre", "Tigre", "jefe1"), records=None).prepare(level, flow)
+        assert not [s for s in level.world.systems if isinstance(s, TutorialSystem)]
+        assert flow.session.tutorial is None
+
+    def test_the_config_switch_turns_it_off(self, level, flow, monkeypatch):
+        monkeypatch.setattr(Config, "TUTORIAL_ENABLED", False)
+        story(flow).prepare(level, flow)
+        assert not [s for s in level.world.systems if isinstance(s, TutorialSystem)]
+
+    def test_levels_without_a_stand_do_not_get_it(self, assets, flow):
+        arena = BossOneArenaLevel(assets, flow.input, flow.session)
+        story(flow).prepare(arena, flow)
+        assert not [s for s in arena.world.systems if isinstance(s, TutorialSystem)]
