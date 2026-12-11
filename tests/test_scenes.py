@@ -38,6 +38,7 @@ from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 from distortium.ui.victory_banner import VictoryBanner
 from distortium.audio.sound_cue import SoundCue
+from tests.support import make_player
 
 DT = Config.FIXED_DT
 
@@ -275,6 +276,8 @@ class RecordingRenderer:
 
 def all_shots() -> list[tuple[str, CinematicShot]]:
     shots = [(f"intro {i + 1}", frame.shot) for i, frame in enumerate(VignetteScene.INTRO)]
+    for level, frames in VignetteScene.INTERLUDES.items():
+        shots += [(f"{level} {i + 1}", frame.shot) for i, frame in enumerate(frames)]
     shots += [(f"final {i + 1}", frame.shot) for i, frame in enumerate(VignetteScene.ENDING)]
     return shots + [("cielo", StoryShots.ending_sky(EndingScene.AUTO_ADVANCE_TIME))]
 
@@ -498,13 +501,86 @@ def test_progression_ends_after_the_last_floor():
 
 
 def test_story_completion_advances_or_ends(flow):
-    story = StoryMode(Progression(("piso1", "piso2")), GameOverPolicy())
+    story = StoryMode(Progression(("piso1", "piso2", "piso3")), GameOverPolicy())
     flow.session = type("Session", (), {"level": "piso1"})()
     story.on_level_completed(flow)
+    name, args = flow.calls[-1]
+    assert name == "play_interlude" and args[0] == "piso1"
+    args[1]()
     assert flow.calls[-1] == ("advance_to", ("piso2",))
+
     flow.session.level = "piso2"
     story.on_level_completed(flow)
+    name, args = flow.calls[-1]
+    assert name == "play_interlude" and args[0] == "piso2"
+    args[1]()
+    assert flow.calls[-1] == ("advance_to", ("piso3",))
+
+    flow.session.level = "piso3"
+    story.on_level_completed(flow)
+    name, args = flow.calls[-1]
+    assert name == "play_interlude" and args[0] == "piso3"
+    args[1]()
     assert flow.calls[-1] == ("play_ending", ())
+
+
+def test_story_prepares_floor_keys_and_challenge_stays_isolated(flow):
+    class FakeEncounter:
+        def __init__(self) -> None:
+            self.required : list[str] = []
+
+        def require_key(self, key_id : str) -> None:
+            self.required.append(key_id)
+
+    class FakeLevel:
+        def __init__(self) -> None:
+            self.encounter = FakeEncounter()
+            self.player = make_player(flow.assets)[1]
+            self.events = LevelEvents()
+            self.world = type("FakeLevelWorld", (), {"systems": [], "add_system": lambda self, s: self.systems.append(s)})()
+
+    story = StoryMode(Progression(("piso1", "piso2", "piso3")), GameOverPolicy())
+    flow.session = type("Session", (), {"level": "piso1", "tutorial_done": True})()
+    for floor_id, expected_key in (("piso1", "llave_tigre"), ("piso2", "llave_cofre"), ("piso3", "llave_rana")):
+        flow.session.level = floor_id
+        lvl = FakeLevel()
+        story.prepare(lvl, flow)
+        assert lvl.encounter.required == [expected_key]
+
+    challenge = ChallengeMode(Challenge("tigre", "Tigre", "jefe1"), records=None)
+    challenge_level = FakeLevel()
+    challenge.prepare(challenge_level, flow)
+    assert challenge_level.encounter.required == []
+
+
+def test_interlude_vignettes_work_with_and_without_pngs(flow, renderer, tmp_path):
+    for level in ("piso1", "piso2", "piso3"):
+        done = []
+        scene = VignetteScene.interlude(flow, level, lambda: done.append(level))
+        assert isinstance(scene.layout, FullScreenLayout)
+        assert len(scene.frames) == 2
+        for frame in scene.frames:
+            assert flow.assets.load_image(frame.image).get_size() == scene.frame_rect.size
+            render(renderer, scene)
+            tap(flow, scene, pygame.K_SPACE)
+        assert done == [level]
+
+    root = Config.ASSETS_DIR
+    shutil.copytree(root / "vignettes", tmp_path / "vignettes", ignore=shutil.ignore_patterns("interludes"))
+    shutil.copytree(root / "ui", tmp_path / "ui")
+    shutil.copytree(root / "fonts", tmp_path / "fonts")
+    missing_flow = FakeFlow(AssetManager(tmp_path))
+    done = []
+    fallback_scene = VignetteScene.interlude(missing_flow, "piso1", lambda: done.append("ok"))
+    fallback_scene.time = VignetteScene.CUT_FADE_TIME
+    assert fallback_scene.active_shot is None
+    shot = render(renderer, fallback_scene)
+    assert shot.get_at(fallback_scene.frame_rect.center)[:3] == VignetteScene.FRAME_COLOR
+    tap(missing_flow, fallback_scene, pygame.K_SPACE)
+    assert fallback_scene.active_shot is None
+    render(renderer, fallback_scene)
+    tap(missing_flow, fallback_scene, pygame.K_SPACE)
+    assert done == ["ok"]
 
 
 def test_game_over_policy_opens_the_game_over(flow):
@@ -558,12 +634,15 @@ def test_encounter_reports_boss_defeated_before_completion():
 
 
 def test_story_voices_exist_and_fit_shot_durations(assets):
-    for frame in VignetteScene.INTRO + VignetteScene.ENDING:
+    for frame in VignetteScene.INTRO + VignetteScene.ENDING[:2]:
         assert frame.voice is not None
         assert (Config.ASSETS_DIR / frame.voice).is_file(), frame.voice
         sound = assets.load_sound(frame.voice)
         assert sound is not None and frame.shot is not None
         assert sound.get_length() <= frame.shot.duration, frame.voice
+    assert VignetteScene.ENDING[2].voice is None
+    for frames in VignetteScene.INTERLUDES.values():
+        assert all(frame.voice is None for frame in frames)
     assert EndingScene.VOICE is not None
     assert (Config.ASSETS_DIR / EndingScene.VOICE).is_file()
     ending_sound = assets.load_sound(EndingScene.VOICE)
