@@ -16,7 +16,7 @@ from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.levels.professor_rig import ProfessorRig
 from distortium.render.blend_mode import BlendMode
 from distortium.render.renderer import Color, Renderer
-from distortium.scenes.intro_cinematic import IntroCinematic
+from distortium.scenes.story_cinematic import StoryCinematic
 from distortium.scenes.scene import Scene
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.particles.particle_tuning import AmbientSpec, ParticleTuning
@@ -105,11 +105,12 @@ class VignetteScene(Scene):
     _poses: PoseLibrary | None
     _vfx: VfxLibrary | None
     _particles: AmbientParticleLayer | None
-    _cinematic: IntroCinematic
+    _cinematic: StoryCinematic
     CUT_FADE_TIME: float = 0.20
     PARTICLES: ClassVar[dict[str, AmbientSpec]] = {
         "mist": ParticleTuning.VIGNETTE_MIST,
         "other_side": ParticleTuning.VIGNETTE_FORK,
+        "desk_fork": ParticleTuning.VIGNETTE_FORK,
     }
 
     def __init__(
@@ -132,7 +133,7 @@ class VignetteScene(Scene):
         self._poses = None
         self._vfx = None
         self._particles = None
-        self._cinematic = IntroCinematic(flow.assets)
+        self._cinematic = StoryCinematic(flow.assets)
         self.skip_rect = self._build_skip_rect()
 
     @classmethod
