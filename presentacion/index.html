@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Distortium · Presentación</title>
+    <link rel="stylesheet" href="css/estilo.css" />
+    <script src="vendor/tailwind.js"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              niebla: "#E8E2D6",
+              tenue: "rgba(232,226,214,0.62)",
+              rojo: "#C8372D",
+              perla: "#CFC8B8",
+              dorado: "#E0B552",
+              estrella: "#FFF6D8",
+              crema: "#FFF0D0",
+              sombra: "#2A2430",
+              l2: "#544E55",
+              l3: "#807A7B",
+              l4: "#AFA9A4",
+            },
+            fontFamily: { juego: ['"Spectral Juego"', "serif"], proverbio: ['"Proverbios"', "serif"] },
+          },
+        },
+      };
+    </script>
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/gsap.min.js"></script>
+    <script src="vendor/anime.min.js"></script>
+  </head>
+  <body>
+    <div id="marco-escenario">
+      <div id="escenario">
+        <canvas id="lienzo3d"></canvas>
+
+        <!-- 0 · PORTADA -->
+        <section class="diapo" data-escena="frente" data-tiempo="20" data-pasos="1">
+          <div class="absolute inset-0" style="background: linear-gradient(to bottom, rgba(0,0,0,0.0) 0%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.78) 100%)"></div>
+          <div class="absolute left-[200px] top-[300px]">
+            <img id="portada-logo" src="assets/ui/logo.png" alt="Distortium" class="w-[980px]" style="filter: drop-shadow(0 6px 24px rgba(0,0,0,0.7))" />
+            <p id="portada-sub" class="mt-10 text-[46px] leading-tight max-w-[1100px]" style="text-shadow: 0 2px 18px #000">
+              Un profesor de física, un diapasón y tres proverbios vueltos monstruo.
+            </p>
+          </div>
+          <div id="portada-pie" class="absolute left-[200px] bottom-[120px] flex items-center gap-10 text-[30px] text-tenue">
+            <span>pc5-GameJAM · Computación Gráfica</span>
+            <span class="flex items-center gap-4"><span class="tecla text-[24px]">Espacio</span> para empezar</span>
+          </div>
+        </section>
+
+        <!-- 1 · SINOPSIS -->
+        <section class="diapo" data-tiempo="50" data-pasos="3">
+          <div class="vineta" data-paso="0" style="background-image: url(assets/vinetas/v1_oficina.png)"></div>
+          <div class="vineta" data-paso="1" style="background-image: url(assets/vinetas/v7_arma.png)"></div>
+          <div class="vineta" data-paso="2" style="background-image: url(assets/vinetas/f1_manana.png)"></div>
+          <div class="absolute inset-0 sombra-izq"></div>
+          <div class="absolute left-[160px] top-[150px] w-[860px]">
+            <p class="text-[30px] tracking-[0.2em] uppercase text-tenue">La historia</p>
+            <span class="separador mt-5 mb-10 opacity-80"></span>
+            <div class="relative">
+              <p class="sinopsis text-[38px] leading-[1.45] absolute" data-paso="0">
+                Un profesor de física se queda de noche en la facultad, como todas las noches. Está cansado de los
+                rumores, de la competencia desleal y de las cifras que valen más que las ideas. Al salir de su
+                oficina, una <span style="color: var(--niebla); text-shadow: 0 0 22px rgba(232,226,214,0.7)">niebla blanca</span> llena el pasillo.
+              </p>
+              <p class="sinopsis text-[38px] leading-[1.45] absolute" data-paso="1">
+                Cuando se disipa, la facultad sigue ahí, pero equivocada: es su desesperación hecha espacio. En la
+                mano tiene un diapasón del tamaño de una lanza, y le quedan tres pisos por bajar: un
+                <span class="text-rojo">tigre</span> que existe mientras alguien lo repite, un
+                <span class="text-dorado">cofre</span> cuyo brillo esconde lo que vale y una
+                <span class="text-[#B9AEE6]">rana</span> que cree que el cielo es el borde de su pozo.
+              </p>
+              <p class="sinopsis text-[38px] leading-[1.45] absolute" data-paso="2">
+                Al vencer a la rana, la luna rota resplandece y el pozo se abre al cielo entero. A la mañana
+                siguiente despierta en su oficina. Todo está igual, salvo una cosa: sobre el escritorio hay
+                <span class="text-estrella">un diapasón</span>.
+              </p>
+            </div>
+          </div>
+          <div class="pasos absolute left-[160px] bottom-[110px]"><i></i><i></i><i></i></div>
+        </section>
+
+        <!-- 2 · ESTÉTICA -->
+        <section class="diapo" data-escena="frente" data-tiempo="45" data-pasos="2">
+          <div class="absolute inset-0 sombra-izq" style="opacity: 0.9"></div>
+          <div class="absolute left-[160px] top-[140px] w-[900px]">
+            <p class="text-[30px] tracking-[0.2em] uppercase text-tenue">La estética</p>
+            <span class="separador mt-5 mb-8 opacity-80"></span>
+            <h2 class="text-[84px] leading-[1.05]">Familiar, pero <span class="text-rojo">mal</span>.</h2>
+            <p class="mt-6 text-[32px] leading-snug text-tenue">Es su propia facultad, de noche, con la geometría torcida.</p>
+          </div>
+          <ul id="pilares" class="absolute left-[160px] top-[500px] w-[900px] space-y-7 text-[34px]">
+            <li><span class="text-niebla">Negro como estructura, color como luz.</span><br /><span class="text-tenue text-[26px]">El acento de cada piso marca lo que hay que mirar.</span></li>
+            <li><span class="text-niebla">Lejos, silueta; cerca, detalle.</span><br /><span class="text-tenue text-[26px]">Fondos planos en capas, un tono por capa.</span></li>
+            <li><span class="text-niebla">La niebla blanca une todo.</span><br /><span class="text-tenue text-[26px]">Separa las capas, borra lo lejano y se lleva a los enemigos.</span></li>
+          </ul>
+          <div id="leyenda-capas" class="absolute right-[120px] top-[150px] w-[560px] p-10 marco-juego" style="background-color: rgba(0,0,0,0.72)">
+            <p class="text-[26px] tracking-[0.18em] uppercase text-tenue mb-6">Las capas del piso 1</p>
+            <ol class="space-y-4 text-[28px]">
+              <li class="capa flex items-center gap-5"><i class="w-8 h-8 border border-tenue" style="background:#000"></i>L0 · primer plano</li>
+              <li class="capa flex items-center gap-5"><i class="w-8 h-8 border border-tenue" style="background:#000"></i>L1 · suelo de juego</li>
+              <li class="capa flex items-center gap-5"><i class="w-8 h-8" style="background:#544E55"></i>L2 · pared</li>
+              <li class="capa flex items-center gap-5"><i class="w-8 h-8" style="background:#807A7B"></i>L3 · pasillo en ola</li>
+              <li class="capa flex items-center gap-5"><i class="w-8 h-8" style="background:#AFA9A4"></i>L4 · casilleros</li>
+              <li class="capa flex items-center gap-5"><i class="w-8 h-8" style="background:linear-gradient(#2A2430,#E8E2D6)"></i>cielo y niebla</li>
+            </ol>
+            <p class="mt-7 text-[23px] leading-snug text-tenue">
+              Cada capa es una máscara blanca que el juego tiñe con la paleta del piso. Esta escena es three.js con las mismas imágenes.
+            </p>
+          </div>
+          <div class="pasos absolute left-[160px] bottom-[110px]"><i></i><i></i></div>
+        </section>
+
+        <!-- 3 · TRES PISOS -->
+        <section class="diapo" data-tiempo="90" data-pasos="3">
+          <div class="vineta" data-paso="0" data-x="28" style="background-image: url(assets/jefes/tigre.jpg)"></div>
+          <div class="vineta" data-paso="1" data-x="10" style="background-image: url(assets/jefes/cofre.jpg)"></div>
+          <div class="vineta" data-paso="2" data-x="0" style="background-image: url(assets/jefes/rana.jpg)"></div>
+          <div class="absolute inset-0 sombra-izq"></div>
+          <div class="absolute inset-0 sombra-abajo" style="opacity: 0.6"></div>
+          <div class="absolute inset-0" style="background: linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 26%)"></div>
+
+          <article class="jefe absolute left-[160px] top-[130px] w-[960px]" data-paso="0" data-acento="#C8372D">
+            <p class="text-[28px] tracking-[0.2em] uppercase text-tenue">Piso 1 · El tigre y los tres que susurran</p>
+            <h2 class="proverbio text-[190px] leading-none mt-6" style="color: #C8372D"><span class="letra">三</span><span class="letra">人</span><span class="letra">成</span><span class="letra">虎</span></h2>
+            <p class="text-[40px] mt-4"><em class="not-italic text-tenue">sān rén chéng hǔ</em> · tres personas hacen un tigre</p>
+            <span class="separador my-8"></span>
+            <p class="text-[32px] leading-snug"><span class="text-tenue">Problema:</span> la desinformación. Una mentira repetida por suficientes voces se vuelve creíble.</p>
+            <p class="text-[32px] leading-snug mt-5"><span class="text-tenue">Mecánica:</span> a mitad de vida el tigre cae, y lo sostienen tres voces sobre pilares de sillas. Hay que subir y acallarlas: cada voz que sobrevive le devuelve vida.</p>
+          </article>
+
+          <article class="jefe absolute left-[160px] top-[130px] w-[960px]" data-paso="1" data-acento="#CFC8B8">
+            <p class="text-[28px] tracking-[0.2em] uppercase text-tenue">Piso 2 · El cofre</p>
+            <h2 class="proverbio text-[190px] leading-none mt-6" style="color: #CFC8B8"><span class="letra">买</span><span class="letra">椟</span><span class="letra">还</span><span class="letra">珠</span></h2>
+            <p class="text-[40px] mt-4"><em class="not-italic text-tenue">mǎi dú huán zhū</em> · comprar el estuche y devolver la perla</p>
+            <span class="separador my-8"></span>
+            <p class="text-[32px] leading-snug"><span class="text-tenue">Problema:</span> las métricas y la apariencia por encima del contenido.</p>
+            <p class="text-[32px] leading-snug mt-5"><span class="text-tenue">Mecánica:</span> las gemas y las monedas brillan, pero son señuelo. Solo la perla opaca recibe daño, y solo asoma con la tapa abierta, entre ataque y ataque.</p>
+          </article>
+
+          <article class="jefe absolute left-[160px] top-[130px] w-[960px]" data-paso="2" data-acento="#FFF6D8">
+            <p class="text-[28px] tracking-[0.2em] uppercase text-tenue">Piso 3 · La rana</p>
+            <h2 class="proverbio text-[190px] leading-none mt-6" style="color: #FFF6D8"><span class="letra">井</span><span class="letra">底</span><span class="letra">之</span><span class="letra">蛙</span></h2>
+            <p class="text-[40px] mt-4"><em class="not-italic text-tenue">jǐng dǐ zhī wā</em> · la rana en el fondo del pozo</p>
+            <span class="separador my-8"></span>
+            <p class="text-[32px] leading-snug"><span class="text-tenue">Problema:</span> la cerrazón. Creer que el mundo es lo que se ve desde la propia especialidad.</p>
+            <p class="text-[32px] leading-snug mt-5"><span class="text-tenue">Mecánica:</span> pelea sobre los pedazos de la luna rota; ataca con la lengua, con saltos y con renacuajos, y en la segunda mitad salta a tapar el cielo.</p>
+          </article>
+          <div class="pasos absolute left-[160px] bottom-[110px]"><i></i><i></i><i></i></div>
+        </section>
+
+        <!-- 4 · COMBATE -->
+        <section class="diapo" data-tiempo="50" data-pasos="1">
+          <div class="absolute inset-0" style="background: radial-gradient(ellipse at 70% 30%, #1a1720 0%, #050506 65%)"></div>
+          <div class="absolute left-[160px] top-[120px]">
+            <p class="text-[30px] tracking-[0.2em] uppercase text-tenue">El combate</p>
+            <span class="separador mt-5 mb-8 opacity-80"></span>
+            <h2 class="text-[78px] leading-[1.05]">Lo verdadero suena <span class="text-estrella">limpio</span>;<br />lo falso, <span class="text-l3">opaco</span>.</h2>
+          </div>
+
+          <!-- el diapasón y su onda -->
+          <div class="absolute left-[160px] top-[440px] w-[1600px] h-[150px]">
+            <svg id="ondas" class="absolute" style="left: 1180px; top: -175px" width="520" height="500" viewBox="0 0 520 500" fill="none">
+              <path class="arco" d="M40 70 Q150 250 40 430" stroke="#E8E2D6" stroke-width="5" stroke-linecap="round" />
+              <path class="arco" d="M40 70 Q150 250 40 430" stroke="#E8E2D6" stroke-width="5" stroke-linecap="round" />
+              <path class="arco" d="M40 70 Q150 250 40 430" stroke="#E8E2D6" stroke-width="5" stroke-linecap="round" />
+              <path class="arco" d="M40 70 Q150 250 40 430" stroke="#E8E2D6" stroke-width="5" stroke-linecap="round" />
+            </svg>
+            <img id="combate-diapason" src="assets/ui/diapason.png" alt="El diapasón" class="absolute left-0 top-[18px] w-[1240px]" />
+          </div>
+
+          <div class="absolute left-[160px] top-[640px] grid grid-cols-3 gap-14 w-[1600px]">
+            <div class="bloque">
+              <p class="text-[26px] tracking-[0.18em] uppercase text-tenue mb-5">Los avisos</p>
+              <div class="flex items-center gap-6 mb-4">
+                <span id="ojo-dorado" class="w-12 h-12 rounded-full" style="background: radial-gradient(circle, #FFE9A8 0%, #E0B552 45%, rgba(224,181,82,0) 72%)"></span>
+                <span class="text-[30px]">Dorado: se puede <span class="text-dorado">rebatir</span></span>
+              </div>
+              <div class="flex items-center gap-6">
+                <span id="ojo-rojo" class="w-12 h-12 rounded-full" style="background: radial-gradient(circle, #FF9C8F 0%, #C8372D 45%, rgba(200,55,45,0) 72%)"></span>
+                <span class="text-[30px]">Rojo: hay que <span class="text-rojo">esquivar</span></span>
+              </div>
+            </div>
+            <div class="bloque">
+              <p class="text-[26px] tracking-[0.18em] uppercase text-tenue mb-5">La resonancia</p>
+              <div id="notas" class="flex items-end gap-6 h-[70px]">
+                <span class="nota text-[34px]">La</span><span class="nota text-[34px]">Si</span><span class="nota text-[34px]">Do♯</span><span class="nota text-[34px]">Mi</span>
+                <img id="icono-acorde" src="assets/ui/acorde.png" alt="" class="h-[56px] ml-2" style="image-rendering: auto" />
+              </div>
+              <p class="text-[26px] text-tenue leading-snug mt-3">Cada golpe encadenado sube una nota. El cuarto suena un acorde y afina el diapasón.</p>
+            </div>
+            <div class="bloque">
+              <p class="text-[26px] tracking-[0.18em] uppercase text-tenue mb-5">Los controles</p>
+              <div class="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 items-center text-[26px]">
+                <span class="tecla text-[22px]">X</span><span>atacar (combo de cuatro)</span>
+                <span class="tecla text-[22px]">C</span><span>rebatir (parry)</span>
+                <span class="tecla text-[22px]">V</span><span>dash</span>
+                <span class="tecla text-[22px]">F</span><span>lanzar el diapasón</span>
+                <span class="tecla text-[22px]">E</span><span>acorde perfecto</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5 · CÓMO ESTÁ HECHO -->
+        <section class="diapo" data-tiempo="75" data-pasos="3">
+          <div class="absolute inset-0" style="background: #050506"></div>
+          <div class="absolute left-[160px] top-[110px]">
+            <p class="text-[30px] tracking-[0.2em] uppercase text-tenue">Cómo está hecho</p>
+            <span class="separador mt-5 mb-6 opacity-80"></span>
+            <p class="text-[34px] text-tenue">Python 3.13 · pygame · PyOpenGL · 2D con capas y huesos</p>
+          </div>
+
+          <!-- paso 0: el bucle de paso fijo -->
+          <div class="tecnica absolute left-[160px] top-[330px] w-[1600px]" data-paso="0">
+            <h3 class="text-[56px]">Un bucle de <span class="text-dorado">paso fijo</span></h3>
+            <p class="text-[30px] text-tenue mt-3 max-w-[1300px]">La física avanza siempre en pasos de 1/120 s y se dibuja a 60 fps: la simulación no depende de la tasa de refresco.</p>
+            <div class="mt-14 space-y-8">
+              <div class="flex items-center gap-8"><span class="w-[260px] text-[28px] text-tenue">Física · 120 Hz</span><div id="fila-fisica" class="relative h-[34px] flex-1"></div></div>
+              <div class="flex items-center gap-8"><span class="w-[260px] text-[28px] text-tenue">Dibujo · 60 fps</span><div id="fila-dibujo" class="relative h-[34px] flex-1"></div></div>
+            </div>
+          </div>
+
+          <!-- paso 1: escenas -->
+          <div class="tecnica absolute left-[160px] top-[330px] w-[1600px]" data-paso="1">
+            <h3 class="text-[56px]"><span class="text-dorado">GameFlow</span> como mediador</h3>
+            <p class="text-[30px] text-tenue mt-3 max-w-[1300px]">Las escenas no se conocen entre sí: GameFlow decide las transiciones, la progresión entre pisos, los modos de juego y qué pasa al morir.</p>
+            <div id="mediador" class="relative mt-10 h-[470px]">
+              <div class="nodo-centro absolute left-[640px] top-[185px] w-[320px] h-[100px] grid place-items-center text-[36px] marco-juego" style="background-color:#0c0b0f">GameFlow</div>
+              <svg id="lineas-mediador" class="absolute inset-0" width="1600" height="470"></svg>
+            </div>
+          </div>
+
+          <!-- paso 2: render y assets -->
+          <div class="tecnica absolute left-[160px] top-[330px] w-[1600px]" data-paso="2">
+            <h3 class="text-[56px]">Dos backends y <span class="text-dorado">todo es un archivo</span></h3>
+            <p class="text-[30px] text-tenue mt-3 max-w-[1350px]"><span class="text-niebla">RendererFactory</span> elige entre pygame por software y OpenGL 3.3 Core por GPU. No hay imágenes generadas por código: todo lo que se ve es un PNG en assets/.</p>
+            <div id="cadena" class="mt-14 flex items-center gap-5 text-[28px]">
+              <span class="eslabon px-7 py-5 marco-juego" style="background-color:#0c0b0f">Original sobre croma</span><span class="flecha text-tenue">→</span>
+              <span class="eslabon px-7 py-5 marco-juego" style="background-color:#0c0b0f">asset_import<br /><span class="text-[22px] text-tenue">separa, recorta, escala</span></span><span class="flecha text-tenue">→</span>
+              <span class="eslabon px-7 py-5 marco-juego" style="background-color:#0c0b0f">PNG en assets/</span><span class="flecha text-tenue">→</span>
+              <span class="eslabon px-7 py-5 marco-juego" style="background-color:#0c0b0f">AssetManager</span><span class="flecha text-tenue">→</span>
+              <span class="eslabon px-7 py-5 marco-juego" style="background-color:#0c0b0f">capa teñida · rig con huesos</span>
+            </div>
+            <p class="mt-12 text-[28px] text-tenue max-w-[1400px]">Profesor y jefes son piezas PNG colgadas de un esqueleto: la animación rota huesos (cutout), con clips y poses en código.</p>
+          </div>
+          <div class="pasos absolute left-[160px] bottom-[110px]"><i></i><i></i><i></i></div>
+        </section>
+
+        <!-- 6 · DEMO -->
+        <section class="diapo" data-tiempo="45" data-pasos="1" data-sin-progreso>
+          <video id="demo" src="media/demo-combate.mp4" class="absolute inset-0 w-full h-full object-cover" preload="auto" playsinline></video>
+        </section>
+
+        <!-- 7 · CIERRE -->
+        <section class="diapo" data-tiempo="20" data-pasos="2">
+          <div class="vineta" data-paso="0" style="background-image: url(assets/vinetas/f3_objeto.png)"></div>
+          <div class="absolute inset-0 sombra-abajo cierre-texto-0"></div>
+          <p class="cierre-texto-0 absolute left-[160px] bottom-[150px] w-[1300px] text-[46px] leading-snug" style="text-shadow: 0 2px 16px #000">
+            Todo está igual, salvo una cosa: sobre el escritorio hay un diapasón.
+          </p>
+          <div class="cierre-final absolute inset-0 grid place-items-center text-center">
+            <div>
+              <img src="assets/ui/logo.png" alt="Distortium" class="w-[760px] mx-auto" />
+              <span class="separador mx-auto mt-8 mb-10"></span>
+              <p class="text-[72px] text-estrella">Gracias</p>
+              <p class="text-[34px] text-tenue mt-6">Diego Román · therake77</p>
+              <p class="text-[30px] text-tenue mt-10">¿Preguntas?</p>
+            </div>
+          </div>
+          <div class="pasos absolute left-[160px] bottom-[110px]" style="opacity: 0"><i></i><i></i></div>
+        </section>
+
+        <div id="niebla-transicion"></div>
+        <div id="progreso"><div id="progreso-relleno"></div></div>
+      </div>
+    </div>
+
+    <aside id="presentador">
+      <div class="flex items-baseline justify-between">
+        <span class="reloj" id="reloj-total">0:00</span>
+        <span class="text-tenue">de 7:00</span>
+      </div>
+      <div class="flex items-baseline justify-between mt-1">
+        <span id="nombre-diapo">Portada</span>
+        <span id="reloj-diapo" class="reloj" style="font-size: 20px">0:00 / 0:20</span>
+      </div>
+      <div class="notas" id="notas-diapo"></div>
+      <div class="text-tenue mt-3" style="font-size: 13px">← → avanzar · P panel · R reiniciar reloj · F pantalla completa</div>
+    </aside>
+
+    <script src="js/escena3d.js"></script>
+    <script src="js/presentacion.js"></script>
+  </body>
+</html>
