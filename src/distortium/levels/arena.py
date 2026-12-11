@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Protocol, Self
+from typing import Self
 
 from pygame import Rect, Vector2
 
@@ -11,55 +11,114 @@ from distortium.entities.player import Player
 from distortium.levels.boss_encounter import BossEncounter
 from distortium.levels.level_events import LevelEvents
 from distortium.shared.asset_manager import AssetManager
+from distortium.ui.hud import Hud
 from distortium.vfx.vfx_library import VfxLibrary
+from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 from distortium.world.ground.ground_layer import TileLayer
 from distortium.world.ground.material import Material
 
-if TYPE_CHECKING:
-    from distortium.ui.hud import Hud
 
-
-class Arena(Protocol):
-    '''La arena de un jefe ya armada, en cualquier lugar del mundo (el producto de un ``ArenaBuilder``).
+class Arena[F : BossFight](ABC):
+    '''La arena de un jefe ya armada (el producto de un ``ArenaBuilder``), en cualquier lugar del mundo.
 
     El nivel que la contiene la usa en tres momentos:
 
-    1. al armar el suelo: ``ground_layers`` (el muro de entrada y lo que la arena suma al suelo, con la
-       colisión apagada hasta encerrar);
-    2. con el mundo creado: ``populate`` suma lo que la arena pone en el mundo (entidades, capas);
+    1. al armar el suelo: ``ground_layers`` (el muro de entrada, con la colisión apagada, y lo que sume
+       cada arena) y, si la arena se oscurece, ``gloom`` al final del fondo;
+    2. con el mundo creado: ``populate`` suma lo que la arena tiene desde antes de la pelea;
     3. con el jugador creado: ``encounter`` arma el ``BossEncounter`` que la encierra y llama a
-       ``start_fight`` (crea la pelea y le muestra el jefe al HUD del nivel).
+       ``start_fight``.
 
-    Todas las posiciones ya son absolutas (incluyen el origen de la arena).
+    ``start_fight`` es un método plantilla (patrón Template Method): crea la pelea (``create_fight``, lo
+    propio de cada jefe), le muestra la barra del jefe al HUD del nivel con la marca en ``phase_mark``,
+    oscurece la sala y sube el techo. Todas las posiciones ya son absolutas (incluyen el origen).
     '''
+
+    CEILING_LIFT_TIME : float = 1.5
 
     rect : Rect                     # zona de la arena (de ancho entero y alto del nivel)
     bounds : ArenaBounds            # bordes y suelo para el jefe
-    entry_x : float                 # línea que el jugador cruza para quedar encerrado
+    entry_x : float
     player_spawn : Vector2          # dónde aparece (o reaparece) el jugador dentro de la arena
+    gate : TileLayer                # muro invisible a la izquierda: se activa al encerrar
+    gloom : GloomLayer | None
+    ceiling : SlidingLayer | None   # lo que cuelga del techo: sube al encerrar
+    ceiling_lift : float
+    hud : Hud | None                # el HUD del nivel: al empezar la pelea muestra la barra del jefe
+    seed : int | None
+    fight : F | None                # la pelea, desde que se encierra al jugador
+
+    def __init__(
+            self,
+            rect : Rect,
+            bounds : ArenaBounds,
+            entry_x : float,
+            player_spawn : Vector2,
+            gate : TileLayer,
+            gloom : GloomLayer | None,
+            ceiling : SlidingLayer | None,
+            ceiling_lift : float,
+            seed : int | None
+        ) -> None:
+        self.rect = Rect(rect)
+        self.bounds = bounds
+        self.entry_x = entry_x
+        self.player_spawn = Vector2(player_spawn)
+        self.gate = gate
+        self.gloom = gloom
+        self.ceiling = ceiling
+        self.ceiling_lift = ceiling_lift
+        self.hud = None
+        self.seed = seed
+        self.fight = None
 
     @property
-    def ground_layers(self) -> list[TileLayer]: ...
+    def ground_layers(self) -> list[TileLayer]:
+        return [self.gate]
 
-    def populate(self, world : World) -> None: ...
+    @property
+    @abstractmethod
+    def phase_mark(self) -> float:
+        '''Dónde va la marca de la barra del jefe (la fracción de vida en la que cambia de fase).'''
 
-    def encounter(self, player : Player, events : LevelEvents, hud : Hud | None = None) -> BossEncounter: ...
+    def populate(self, world : World) -> None:
+        '''Suma al mundo lo que la arena tiene antes de la pelea. Por defecto, nada.'''
 
-    def start_fight(self, world : World, player : Player, instant : bool = False) -> BossFight: ...
+    def encounter(self, player : Player, events : LevelEvents, hud : Hud | None = None) -> BossEncounter:
+        '''El encuentro que encierra a ``player`` en la arena; ``hud`` muestra la pelea cuando empieza.'''
+        self.hud = hud
+        return BossEncounter(self.rect, self.entry_x, self.player_spawn, player, [self.gate], self.start_fight, events)
+
+    def start_fight(self, world : World, player : Player, instant : bool = False) -> F:
+        '''Arranca la pelea: el jefe aparece, el HUD del jefe se muestra, la sala se oscurece y el techo sube
+        (con ``instant``, sin animación: al reaparecer en el checkpoint con la pantalla cubierta).'''
+        self.fight = self.create_fight(world, player)
+        if self.hud is not None:
+            self.hud.show_boss(self.fight, self.phase_mark)
+        if self.gloom is not None:
+            self.gloom.show(instant)
+        if self.ceiling is not None:
+            self.ceiling.slide(Vector2(0, -self.ceiling_lift), 0.0 if instant else self.CEILING_LIFT_TIME)
+        return self.fight
+
+    @abstractmethod
+    def create_fight(self, world : World, player : Player) -> F:
+        '''La pelea de este jefe (con su azar de ``seed``).'''
 
 
-class ArenaBuilder[A](ABC):
-    '''Base de los builders de arenas de jefe (patrón Builder con Template Method).
+class ArenaBuilder[A : Arena](ABC):
+    '''Base de los builders de arenas de jefe (patrón Builder): lo que todas tienen en común.
 
-    Reúne lo común a todas las arenas: dónde va (``at``: borde izquierdo y suelo), el alto del nivel, la
-    semilla del azar de la pelea, el primer plano que se corre al encerrar (``with_ceiling``), el ancho
-    (``COLUMNS`` tiles), el mapa de suelo corrido (``grid``) y el muro invisible de entrada (``gate``).
-    Cada jefe define su producto en ``build`` con estas piezas.
+    Una arena se arma en un origen (``at``: borde izquierdo y suelo) y las medidas de cada una son
+    relativas a ese origen; el builder las vuelve absolutas. La misma arena sirve al final de su piso y
+    sola, para el modo desafío. Uso: ``XArenaBuilder(assets, vfx).at(x, floor_y).with_height(h)
+    .with_seed(s).with_gloom().with_ceiling(techo, lift).build()``.
 
-    Uso: ``FrogArenaBuilder(assets, vfx).at(origin_x, floor_y).with_height(h).with_seed(s).build()``.
-    El suelo de la arena lo pone el nivel (ver ``grid``): así es continuo con el resto del piso.
+    Cada arena define su ancho (``COLUMNS``), dónde aparece el jugador (``PLAYER_SPAWN_X``), su mapa
+    (``grid``, que el nivel pega al suyo: el suelo es continuo) y ``build``, que usa las ayudas de aquí
+    (``_rect``, ``_bounds``, ``_entry_x``, ``_player_spawn``, ``_gate``, ``_gloom``).
     '''
 
     TILE_SIZE : int = 32
@@ -72,11 +131,12 @@ class ArenaBuilder[A](ABC):
     DEFAULT_HEIGHT : int = 736
 
     assets : AssetManager
-    vfx : VfxLibrary
+    vfx : VfxLibrary                        # los efectos de la arena salen de aquí
     origin_x : int
     floor_y : int
     height : int                            # alto del nivel (la arena va de y = 0 a height)
     seed : int | None
+    gloomy : bool
     ceiling : SlidingLayer | None
     ceiling_lift : float
 
@@ -87,6 +147,7 @@ class ArenaBuilder[A](ABC):
         self.floor_y = self.DEFAULT_FLOOR_Y
         self.height = self.DEFAULT_HEIGHT
         self.seed = None
+        self.gloomy = False
         self.ceiling = None
         self.ceiling_lift = 0.0
 
@@ -115,32 +176,40 @@ class ArenaBuilder[A](ABC):
         self.seed = seed
         return self
 
+    def with_gloom(self, gloomy : bool = True) -> Self:
+        '''La sala se oscurece al encerrarse (``GloomLayer``): para cuando el fondo es el del piso, sin oscurecer.'''
+        self.gloomy = gloomy
+        return self
+
     def with_ceiling(self, ceiling : SlidingLayer, lift : float = 0.0) -> Self:
-        '''El primer plano que cuelga del techo: la arena lo corre (al encerrar, o el pozo al abrirse).'''
+        '''Al encerrarse, ``ceiling`` (lo que cuelga del techo) sube ``lift`` px (0: la arena lo mueve a su manera,
+        como el pozo de la rana).'''
         self.ceiling = ceiling
         self.ceiling_lift = lift
         return self
 
     @abstractmethod
     def build(self) -> A:
-        '''Arma la arena con las piezas comunes (``rect``, ``bounds``, ``entry_x``, ``player_spawn``,
-        ``gate``) más las del jefe.'''
+        pass
 
-    # ------------------------------------------------------------------ piezas comunes
+    # ------------------------------------------------------------------ ayudas para ``build``
 
-    def rect(self) -> Rect:
+    def _rect(self) -> Rect:
         return Rect(self.origin_x, 0, self.width(), self.height)
 
-    def bounds(self) -> ArenaBounds:
+    def _bounds(self) -> ArenaBounds:
         return ArenaBounds(self.origin_x, self.origin_x + self.width(), self.floor_y)
 
-    def entry_x(self) -> float:
-        return self.origin_x + self.ENTRY_DEPTH
+    def _entry_x(self) -> float:
+        return float(self.origin_x + self.ENTRY_DEPTH)
 
-    def player_spawn(self) -> Vector2:
+    def _player_spawn(self) -> Vector2:
         return Vector2(self.origin_x + self.PLAYER_SPAWN_X, self.floor_y - Player.BODY_HEIGHT)
 
-    def gate(self) -> TileLayer:
+    def _gloom(self) -> GloomLayer | None:
+        return GloomLayer(self.assets.load_image(GloomLayer.TOP_IMAGE)) if self.gloomy else None
+
+    def _gate(self) -> TileLayer:
         '''Muro invisible justo a la izquierda de la arena (fuera de lo que muestra la cámara encerrada).
         No se puede deslizar ni saltar desde él. Empieza sin colisión.'''
         ts = self.TILE_SIZE
