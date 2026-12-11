@@ -67,13 +67,38 @@ def test_frames_declare_professor_only_on_vignettes_three_to_six() -> None:
     assert all(frame.image is not None for frame in VignetteScene.INTRO_VIGNETTES + VignetteScene.ENDING_VIGNETTES)
 
 
-def test_missing_image_falls_back_to_procedural_scene(dummy_pygame: None) -> None:
-    assert not (Config.ASSETS_DIR / "vignettes").exists()
-    scene = VignetteScene.intro(_flow(Config.ASSETS_DIR))
+def test_missing_image_falls_back_to_procedural_scene(dummy_pygame: None, tmp_path: Path) -> None:
+    (tmp_path / "sprites").symlink_to(Config.ASSETS_DIR / "sprites", target_is_directory=True)
+    (tmp_path / "vfx").symlink_to(Config.ASSETS_DIR / "vfx", target_is_directory=True)
+    assert not (tmp_path / "vignettes").exists()
+    scene = VignetteScene.intro(_flow(tmp_path))
     for _ in scene.frames:
         _render(scene)
         scene.index = min(scene.index + 1, len(scene.frames) - 1)
     assert all(image is None for image in scene._images.values())
+
+
+def test_intro_cinematic_renders_all_story_layers(dummy_pygame: None) -> None:
+    scene = VignetteScene.intro(_flow(Config.ASSETS_DIR))
+    for idx, frame in enumerate(scene.frames):
+        assert scene._cinematic.supports_story_art(frame.kind)
+        scene.index = idx
+        scene._elapsed = 0.0
+        shot_a = _render(scene)
+        scene.update(1.5)
+        shot_b = _render(scene)
+        diff = [
+            (x, y)
+            for x in range(120, 1160, 16)
+            for y in range(80, 540, 16)
+            if shot_a.get_at((x, y)) != shot_b.get_at((x, y))
+        ]
+        assert diff
+    assert scene._cinematic._skeleton is not None
+    assert all(
+        bone.name not in ("weapon_back", "weapon_hand", "weapon_glow")
+        for bone in scene._cinematic._skeleton.rig.bones
+    )
 
 
 def test_image_is_loaded_and_scaled_to_frame(dummy_pygame: None, tmp_path: Path) -> None:

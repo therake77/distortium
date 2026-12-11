@@ -16,6 +16,7 @@ from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.levels.professor_rig import ProfessorRig
 from distortium.render.blend_mode import BlendMode
 from distortium.render.renderer import Color, Renderer
+from distortium.scenes.intro_cinematic import IntroCinematic
 from distortium.scenes.scene import Scene
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.particles.particle_tuning import AmbientSpec, ParticleTuning
@@ -104,6 +105,8 @@ class VignetteScene(Scene):
     _poses: PoseLibrary | None
     _vfx: VfxLibrary | None
     _particles: AmbientParticleLayer | None
+    _cinematic: IntroCinematic
+    CUT_FADE_TIME: float = 0.20
     PARTICLES: ClassVar[dict[str, AmbientSpec]] = {
         "mist": ParticleTuning.VIGNETTE_MIST,
         "other_side": ParticleTuning.VIGNETTE_FORK,
@@ -129,6 +132,7 @@ class VignetteScene(Scene):
         self._poses = None
         self._vfx = None
         self._particles = None
+        self._cinematic = IntroCinematic(flow.assets)
         self.skip_rect = self._build_skip_rect()
 
     @classmethod
@@ -164,6 +168,7 @@ class VignetteScene(Scene):
     @override
     def update(self, dt: float) -> None:
         self._elapsed += dt
+        self._cinematic.update(self.frames[self.index].kind, dt)
         if self._particles is not None:
             self._particles.update(dt)
 
@@ -197,11 +202,21 @@ class VignetteScene(Scene):
         image = self._frame_image(frame, frame_rect)
         if image is not None:
             renderer.draw(image, Vector2(frame_rect.topleft))
+            if frame.professor is not None:
+                self._draw_professor(renderer, frame_rect, frame.professor)
+        elif frame.image is not None and self._cinematic.draw(renderer, frame_rect, frame.kind, self._elapsed):
+            pass
         else:
             self._draw_silhouette_scene(renderer, frame_rect, frame.kind)
-        if frame.professor is not None:
-            self._draw_professor(renderer, frame_rect, frame.professor)
+            if frame.professor is not None:
+                self._draw_professor(renderer, frame_rect, frame.professor)
         self._draw_particles(renderer, frame_rect, frame.kind)
+
+        if self._elapsed < self.CUT_FADE_TIME:
+            cut_alpha = max(0, min(255, round(190 * (1.0 - self._elapsed / self.CUT_FADE_TIME))))
+            renderer.fill_rect(frame_rect, (0, 0, 0, cut_alpha))
+
+        self._draw_frame_matte(renderer, frame_rect, width, height)
 
         fade = min(1.0, self._elapsed / self.FADE_IN_TIME)
         text_alpha = max(0, min(255, round(255 * fade)))
@@ -254,6 +269,8 @@ class VignetteScene(Scene):
         return image
 
     def _draw_professor(self, renderer: Renderer, box: Rect, professor: VignetteProfessor) -> None:
+        if not (self.flow.assets.root / ProfessorRig.ASSET_PREFIX).is_dir():
+            return
         if self._skeleton is None or self._poses is None:
             self._skeleton = Skeleton.load(self._silhouette_rig(), self.flow.assets, professor.height)
             self._poses = PoseLibrary(ProfessorRig.pack())
@@ -291,6 +308,17 @@ class VignetteScene(Scene):
         width = int(self.flow.viewport.x)
         height = int(self.flow.viewport.y)
         return Rect(width - 200, height - 56, 120, 34)
+
+    def _draw_frame_matte(self, renderer: Renderer, box: Rect, width: int, height: int) -> None:
+        renderer.fill_rect(Rect(0, 0, width, box.y), self.BG_DARK)
+        renderer.fill_rect(Rect(0, box.bottom, width, max(0, height - box.bottom)), self.BG_DARK)
+        renderer.fill_rect(Rect(0, box.y, box.x, box.height), self.BG_DARK)
+        renderer.fill_rect(Rect(box.right, box.y, max(0, width - box.right), box.height), self.BG_DARK)
+        border = (36, 32, 44)
+        renderer.fill_rect(Rect(box.x, box.y, box.width, 1), border)
+        renderer.fill_rect(Rect(box.x, box.bottom - 1, box.width, 1), border)
+        renderer.fill_rect(Rect(box.x, box.y, 1, box.height), border)
+        renderer.fill_rect(Rect(box.right - 1, box.y, 1, box.height), border)
 
     def _draw_silhouette_scene(self, renderer: Renderer, box: Rect, kind: str) -> None:
         floor_y = box.bottom - 52
