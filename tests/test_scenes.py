@@ -555,3 +555,39 @@ def test_encounter_reports_boss_defeated_before_completion():
     machine.time = BossEncounter.CLEAR_PAUSE
     state.update(encounter, machine, DT)
     assert [type(event) for event in seen] == [BossDefeated, LevelCompleted]
+
+
+def test_story_voices_exist_and_fit_shot_durations(assets):
+    for frame in VignetteScene.INTRO + VignetteScene.ENDING:
+        assert frame.voice is not None
+        assert (Config.ASSETS_DIR / frame.voice).is_file(), frame.voice
+        sound = assets.load_sound(frame.voice)
+        assert sound is not None and frame.shot is not None
+        assert sound.get_length() <= frame.shot.duration, frame.voice
+    assert EndingScene.VOICE is not None
+    assert (Config.ASSETS_DIR / EndingScene.VOICE).is_file()
+    ending_sound = assets.load_sound(EndingScene.VOICE)
+    assert ending_sound is not None
+    assert ending_sound.get_length() <= EndingScene.AUTO_ADVANCE_TIME
+
+
+def test_vignette_and_ending_play_and_stop_voice(flow):
+    intro = VignetteScene.intro(flow, lambda: None)
+    intro.enter()
+    assert intro._voice.current == VignetteScene.INTRO[0].voice
+    tap(flow, intro, pygame.K_SPACE)
+    assert intro._voice.current == VignetteScene.INTRO[1].voice
+    intro.skip()
+    assert intro._voice.current is None
+    intro.exit()
+    assert intro._voice.current is None
+
+    done = []
+    ending = EndingScene(flow, lambda: done.append(True))
+    ending.enter()
+    assert flow.music.ducked
+    assert ending._voice.current == EndingScene.VOICE
+    tap(flow, ending, pygame.K_RETURN)
+    assert done == [True] and ending._voice.current is None
+    ending.exit()
+    assert not flow.music.ducked and ending._voice.current is None

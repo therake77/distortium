@@ -32,7 +32,7 @@ class VoicePlayer:
     def play(self, path : str | None) -> bool:
         '''Detiene la voz en curso y reproduce ``path`` (relativo a ``assets/``), si existe.'''
         self.stop()
-        if not path:
+        if not Config.AUDIO_ENABLED or not path:
             return False
         sound = self.assets.load_sound(path)
         if sound is None:
