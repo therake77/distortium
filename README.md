@@ -47,6 +47,7 @@ uv run pytest
 | Atacar | Clic izquierdo o `X` |
 | Parry | Clic derecho o `C` |
 | Dash | `Shift` izquierdo o `V` |
+| Lanzar el diapasón (boomerang) | `F` |
 | Acorde perfecto | `E`, `B` o botón central del mouse |
 | Pausa / volver | `Esc` |
 

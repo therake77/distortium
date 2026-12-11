@@ -84,6 +84,13 @@ class ChestTuning:
     DISSOLVE_TIME : float = 2.00            # se deshace en polvo dorado
     DISSOLVE_PUFF_EVERY : float = 0.16
 
+    BITE_SPARK_SIZE : float = 120.0
+    BITE_SPARK_TIME : float = 0.2
+    COIN_SPARK_SIZE : float = 56.0
+    COIN_SPARK_TIME : float = 0.18
+    GEM_CRACK_SIZE : float = 130.0
+    GEM_CRACK_TIME : float = 0.9
+
     # ------------------------------------------------------------------ colores
     TELEGRAPH_GOLD : Color = (242, 206, 116, 245)   # aviso dorado: se puede rebatir
     TELEGRAPH_RED : Color = (214, 48, 44, 245)      # aviso rojo: hay que esquivar

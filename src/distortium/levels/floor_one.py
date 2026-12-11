@@ -198,6 +198,11 @@ class FloorOneLevel:
         self.encounter = self.arena.encounter(self.player, self.events, self.hud)
         self.world.add_system(self.encounter)
 
+    @property
+    def tutorial_stand(self) -> Vector2:
+        '''Dónde apoya el pie el atril del tutorial: el suelo, en el tramo inicial del pasillo.'''
+        return Vector2(Config.TUTORIAL_STAND_X, self._floor_row() * self.TILE_SIZE)
+
     # ------------------------------------------------------------------ suelo
 
     def _grid(self) -> list[str]:

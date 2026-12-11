@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, override
 
 from pygame import Rect, Surface, Vector2
 
+from distortium.bosses.chest.chest_feedback import ChestFeedback
 from distortium.bosses.chest.chest_tuning import ChestTuning as T
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.entities.attack import Attack
@@ -37,9 +39,18 @@ class CoinProjectile(Entity):
     time : float
     bounces : int
     deflected : bool
+    on_bounce : Callable[[], None] | None
     _world : World | None
 
-    def __init__(self, image : Surface, origin : Vector2, velocity : Vector2, arena : ArenaBounds, target : Entity) -> None:
+    def __init__(
+            self,
+            image : Surface,
+            origin : Vector2,
+            velocity : Vector2,
+            arena : ArenaBounds,
+            target : Entity,
+            on_bounce : Callable[[], None] | None = None
+        ) -> None:
         size = Vector2(T.COIN_SIZE)
         body = Body(size=size, velocity=Vector2(velocity), gravity_scale=T.COIN_GRAVITY_SCALE, max_fall=T.COIN_MAX_FALL)
         super().__init__(Vector2(origin) - size / 2, body=body, team=Team.ENEMY)
@@ -50,6 +61,7 @@ class CoinProjectile(Entity):
         self.time = 0.0
         self.bounces = 0
         self.deflected = False
+        self.on_bounce = on_bounce
         self._world = None
 
     @property
@@ -114,6 +126,10 @@ class CoinProjectile(Entity):
             bounced = True
         if bounced:
             self.bounces += 1
+            if self.on_bounce is not None:
+                self.on_bounce()
+            if self._world is not None:
+                self._world.impact(ChestFeedback.COIN_HIT, self.center)
 
     def _attack(self) -> Attack:
         return Attack(origin=Vector2(self.center), source=self, damage=T.COIN_DAMAGE,

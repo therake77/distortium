@@ -64,6 +64,18 @@ class TigerTuning:
     GLINT_PARRY : tuple[int, int, int] = (255, 214, 120)     # dorado pálido
     GLINT_DANGER : tuple[int, int, int] = (236, 44, 40)
 
+    CLAW_SIZE : float = 190.0
+    CLAW_TIME : float = 0.24
+    CLAW_HIT_SIZE : float = 120.0
+    CLAW_HIT_TIME : float = 0.2
+    CLAW_RECOIL : tuple[float, float] = (640.0, 240.0)
+    CLAW_RECOIL_TIME : float = 0.28
+    SPEED_LINES_TIME : float = 0.45
+    GROUND_WAVE_SIZE : float = 300.0
+    GROUND_WAVE_TIME : float = 0.5
+    GROUND_CRACK_SIZE : float = 240.0
+    GROUND_CRACK_TIME : float = 1.1
+
     # ------------------------------------------------------------------ transición
     RETREAT_JUMP_SPEED : float = 800.0      # salto al centro de la arena al llegar a la mitad
     COLLAPSE_TIME : float = 0.77            # antes 1,1

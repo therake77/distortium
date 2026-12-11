@@ -15,7 +15,7 @@ class ActionBuffer:
 
     Reemplaza a los buffers sueltos que tenía cada acción. Los tiempos están en ``Config``
     (``from_config``): atacar ``WEAPON_BUFFER``, rebatir ``PARRY_BUFFER``, dash ``PLAYER_DASH_BUFFER`` y
-    acorde ``CHORD_BUFFER``. No sabe de teclas: el controlador le avisa qué se apretó.
+    acorde ``CHORD_BUFFER`` y lanzar el diapasón ``THROW_BUFFER``. No sabe de teclas: el controlador le avisa qué se apretó.
     '''
 
     _timers : dict[Action, Timer]
@@ -30,6 +30,7 @@ class ActionBuffer:
             Action.PARRY: Config.PARRY_BUFFER,
             Action.DASH: Config.PLAYER_DASH_BUFFER,
             Action.CHORD: Config.CHORD_BUFFER,
+            Action.THROW: Config.THROW_BUFFER,
         })
 
     def window(self, action : Action) -> float:

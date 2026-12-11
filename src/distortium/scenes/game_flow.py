@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pygame import Vector2
 
 from distortium.audio.music_player import MusicPlayer
+from distortium.audio.sound_library import SoundLibrary
 from distortium.challenges.challenge import Challenge
 from distortium.challenges.records import ChallengeRecords, RecordUpdate
 from distortium.challenges.run_stats import RunStats
@@ -133,6 +134,13 @@ class GameFlow:
     # ------------------------------------------------------------------ pausa
 
     def pause(self) -> None:
+        '''Esc en el juego. Si hay un tutorial en curso se hace cargo de la tecla (la pausa se abre al soltarla,
+        salvo que se mantenga y salte el tutorial); si no, abre la pausa.'''
+        tutorial = self.session.tutorial
+        if tutorial is None or not tutorial.intercept_back():
+            self.pause_now()
+
+    def pause_now(self) -> None:
         if not self.scenes.transitioning:
             self.scenes.push(PauseScene(self))
 
@@ -142,6 +150,7 @@ class GameFlow:
 
     def abandon(self) -> None:
         '''Abandonar desde la pausa: el modo decide adónde (la historia al menú, el desafío a la selección).'''
+        SoundLibrary.shared().stop_loops()
         mode = self.session.mode
         if mode is None:
             self.main_menu()
@@ -193,6 +202,8 @@ class GameFlow:
         self.scenes.change(lambda: VignetteScene.ending(self, self.main_menu), FadeTransition())
 
     def _story(self) -> StoryMode:
+        '''Una historia nueva: el tutorial vuelve a estar disponible.'''
+        self.session.tutorial_done = False
         return StoryMode(self.progression, self.death_policy)
 
     def _enter(self, level : str) -> Scene:
@@ -201,12 +212,15 @@ class GameFlow:
         return self._gameplay()
 
     def _gameplay(self) -> Scene:
+        SoundLibrary.shared().stop_loops()
         scene = GameplayScene(self)
+        self.session.tutorial = None
         if self.session.mode is not None:
-            self.session.mode.prepare(scene.level)
+            self.session.mode.prepare(scene.level, self)
         return scene
 
     def _menu(self, scene : Scene) -> Scene:
         '''Al volver a un menú la partida terminó: la sesión queda sin modo.'''
         self.session.mode = None
+        SoundLibrary.shared().stop_loops()
         return scene

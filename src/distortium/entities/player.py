@@ -9,7 +9,7 @@ from distortium.audio.sound_library import SoundLibrary
 from distortium.entities.appearance import Appearance
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
-from distortium.entities.combat import Team
+from distortium.entities.combat import HitResult, Team
 from distortium.entities.health import Health, HealthEvent
 from distortium.entities.hurt_feedback import HurtFeedback
 from distortium.entities.mist_yield import MistYield
@@ -80,6 +80,7 @@ class Player(Entity):
         MovementState.PARRY_RECOVER: MovementState.PARRY,
         MovementState.WAVE_CHARGE: MovementState.ATTACK,
         MovementState.WAVE_RELEASE: MovementState.ATTACK,
+        MovementState.THROW: MovementState.ATTACK,
     }
     BLINK_ALPHA : int = 70          # opacidad en la mitad "apagada" del parpadeo
 
@@ -128,7 +129,7 @@ class Player(Entity):
         self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color)
         assert self.health is not None
         self.rewards = ParryRewards(self.parry, self.controller.parry_bonus, self.health)
-        self.hurt_feedback = HurtFeedback(self.health)
+        self.hurt_feedback = HurtFeedback(self.health, lambda: Vector2(self.center))
         self.controller.harmony.watch(self.health)
         self.audio = CombatAudio(sounds)
         self.audio.bind(self)
@@ -155,6 +156,7 @@ class Player(Entity):
         self.parry_feedback.update(world)
         self.hurt_feedback.update(dt, world)
         self.particles.update(world)
+        self.audio.update()
         self._update_blink(dt)
         self.mist_yield.update(dt, self, world)
 
@@ -165,6 +167,14 @@ class Player(Entity):
             return False
         self.controller.recoil(attack.origin, self.center, self.facing)
         return True
+
+    @override
+    def receive_hit(self, attack : Attack) -> HitResult:
+        '''Resuelve el golpe y, si dañó, avisa a ``hurt_feedback`` de dónde vino.'''
+        result = super().receive_hit(attack)
+        if result.landed:
+            self.hurt_feedback.struck(attack.origin)
+        return result
 
     @override
     def knock_back(self, velocity : Vector2, duration : float) -> None:
@@ -182,6 +192,7 @@ class Player(Entity):
         self.parry_feedback.reset()
         self.hurt_feedback.reset()
         self.particles.reset()
+        self.audio.reset()
         self.mist_yield.reset()
         self.alive = True
         if self.visual is not None:
@@ -218,14 +229,16 @@ class Player(Entity):
 
     def _update_weapon_visibility(self) -> None:
         '''El arma de la espalda se esconde mientras ataca (el golpe se ve como una estela), rebate o carga
-        la onda (la toma en la mano: ``guard_part``) y vuelve al terminar.'''
+        la onda (la toma en la mano: ``guard_part``) y vuelve al terminar. Mientras anda lanzada
+        (``fork_out``) no se ve ni en la espalda ni en la mano: se dibuja el ``ThrownFork``.'''
         if self.visual is None:
             return
         guarding = self.controller.holds_fork
+        away = self.controller.fork_out
         if self.weapon_part is not None:
-            self.visual.set_part_hidden(self.weapon_part, self.weapon.busy or guarding)
+            self.visual.set_part_hidden(self.weapon_part, self.weapon.busy or guarding or away)
         if self.guard_part is not None:
-            self.visual.set_part_hidden(self.guard_part, not guarding)
+            self.visual.set_part_hidden(self.guard_part, not guarding or away)
 
     def _update_blink(self, dt : float) -> None:
         '''Mientras es invulnerable tras un golpe, el profesor parpadea.'''

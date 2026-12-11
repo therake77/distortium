@@ -6,8 +6,11 @@ from typing import TYPE_CHECKING, override
 from distortium.challenges.challenge import Challenge
 from distortium.challenges.fight_recorder import FightRecorder
 from distortium.challenges.records import ChallengeRecords
+from distortium.levels.tutorial.tutorial_host import TutorialHost
+from distortium.levels.tutorial.tutorial_system import TutorialSystem
 from distortium.scenes.death_policy import DeathPolicy
 from distortium.scenes.progression import Progression
+from distortium.shared.config import Config
 from distortium.tutorial.tutorial_layer import TeachesControls
 
 if TYPE_CHECKING:
@@ -36,7 +39,7 @@ class GameMode(ABC):
         '''Empieza la partida (el modo ya está en la sesión): entra a ``first_level`` con un fundido.'''
         flow.advance_to(self.first_level)
 
-    def prepare(self, level : Level) -> None:
+    def prepare(self, level : Level, flow : GameFlow) -> None:
         '''El nivel se acaba de construir (todavía no dio ningún paso).'''
 
     @abstractmethod
@@ -58,8 +61,10 @@ class StoryMode(GameMode):
     ``DeathPolicy`` (hoy ``GameOverPolicy``: la pantalla de derrota). Abandonar vuelve al menú principal:
     por ahora no se guarda el progreso, la historia siempre empieza en el primer piso.
 
-    Los niveles que traen tutorial (``TeachesControls``, hoy el piso 1) lo muestran solo aquí: ``prepare`` suma
-    sus carteles al primer plano del mundo.'''
+    ``prepare`` instala el tutorial (``TutorialSystem``) en el nivel que lo admite (``TutorialHost``, el piso 1)
+    mientras ``Config.TUTORIAL_ENABLED`` y no se haya completado o saltado en esta partida
+    (``GameSession.tutorial_done``). Con ``Config.TUTORIAL_SIGNS`` suma además los carteles del pasillo
+    (``TeachesControls``) al primer plano del mundo. El desafío nunca instala ninguno de los dos.'''
 
     progression : Progression
     death_policy : DeathPolicy
@@ -74,13 +79,15 @@ class StoryMode(GameMode):
         return self.progression.first
 
     @override
-    def prepare(self, level : Level) -> None:
-        if isinstance(level, TeachesControls):
-            level.world.foreground.layers.append(level.tutorial)
-
-    @override
     def begin(self, flow : GameFlow) -> None:
         flow.play_intro(lambda: flow.advance_to(self.first_level))
+
+    @override
+    def prepare(self, level : Level, flow : GameFlow) -> None:
+        if Config.TUTORIAL_ENABLED and not flow.session.tutorial_done and isinstance(level, TutorialHost):
+            TutorialSystem.attach(level, flow)
+        if Config.TUTORIAL_SIGNS and isinstance(level, TeachesControls):
+            level.world.foreground.layers.append(level.tutorial)
 
     @override
     def on_level_completed(self, flow : GameFlow) -> None:
@@ -122,7 +129,7 @@ class ChallengeMode(GameMode):
         return self.challenge.level
 
     @override
-    def prepare(self, level : Level) -> None:
+    def prepare(self, level : Level, flow : GameFlow) -> None:
         self.recorder = FightRecorder(self.challenge.id, level.player, level.events)
         level.world.add_system(self.recorder)
 

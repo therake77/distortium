@@ -14,6 +14,7 @@ from distortium.bosses.tiger.pillar import Pillar
 from distortium.bosses.tiger.tiger import Tiger
 from distortium.bosses.tiger.tiger_audio import TigerAudio
 from distortium.bosses.tiger.tiger_events import TigerEvent
+from distortium.bosses.tiger.tiger_feedback import TigerFeedback
 from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.bosses.tiger.whisperer import Whisperer, WhisperWave
 from distortium.entities.effects import RingEffect
@@ -166,7 +167,8 @@ class TigerFight(BossFight):
             else:
                 facing = 1 if pillar.center_x < center else -1
             delay = T.WAVE_FIRST_DELAY + index * T.WAVE_INTERVAL / len(self.pillars)
-            figure = Whisperer(self.figure_skeleton, pillar, self.player, facing, delay)
+            figure = Whisperer(self.figure_skeleton, pillar, self.player, facing, delay,
+                               on_whisper=lambda: self.tiger.emit(TigerEvent.WHISPERED))
             self.figures.append(figure)
             self.world.add(figure)
 
@@ -176,6 +178,7 @@ class TigerFight(BossFight):
         tiger = Tiger(position, self.tiger_skeleton, self.player, self.arena, self.rng)
         tiger.subscribe(self.events.add)
         TigerAudio().bind(tiger)
+        TigerFeedback().bind(tiger)
         self.world.add(tiger)
         self.attempts += 1
         return tiger
@@ -229,6 +232,7 @@ class TransitionPhase(FightPhase):
         if self.roar_time is None and TigerEvent.ROARED in owner.events:
             self.roar_time = machine.time
             owner.spawn_figures()
+            owner.tiger.emit(TigerEvent.PILLARS_RISING)
             for index, pillar in enumerate(owner.pillars):
                 pillar.raise_up(T.PILLAR_RISE_TIME, T.PILLAR_RISE_DELAY + index * T.PILLAR_STAGGER)
         if self.roar_time is not None and machine.time - self.roar_time >= T.PILLAR_RISE_DELAY:

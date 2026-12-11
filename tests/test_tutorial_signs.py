@@ -1,4 +1,5 @@
-'''El tutorial del piso 1: los carteles aparecen al acercarse, solo en el modo historia.'''
+'''Los carteles del pasillo del piso 1 (``tutorial/``): aparecen al acercarse, solo en la historia y solo
+con ``Config.TUTORIAL_SIGNS`` (el tutorial principal es el interactivo, ``levels/tutorial/``).'''
 from pygame import Vector2
 
 from distortium.challenges.challenge import Challenge
@@ -80,12 +81,26 @@ def test_signs_fade_in_near_and_out_far(assets):
     assert width > 200 and height > 80
 
 
-def test_only_the_story_shows_the_tutorial(assets):
+class DoneFlow:
+    '''Un flujo cuya partida ya pasó el tutorial interactivo: ``prepare`` solo decide los carteles.'''
+
+    class session:
+        tutorial_done = True
+
+
+def test_signs_are_off_unless_config_turns_them_on(assets, monkeypatch):
+    level = _floor_one(assets)
+    StoryMode(Progression(Config.LEVEL_ORDER), GameOverPolicy()).prepare(level, DoneFlow())
+    assert level.tutorial not in level.world.foreground.layers
+
+
+def test_only_the_story_shows_the_tutorial(assets, monkeypatch):
+    monkeypatch.setattr(Config, "TUTORIAL_SIGNS", True)
     level = _floor_one(assets)
     assert isinstance(level, TeachesControls)
     assert level.tutorial not in level.world.foreground.layers      # el nivel solo lo arma
     ChallengeMode(Challenge("tigre", "Tigre", "jefe1"), records=None)    # el desafío no usa el piso 1
-    StoryMode(Progression(Config.LEVEL_ORDER), GameOverPolicy()).prepare(level)
+    StoryMode(Progression(Config.LEVEL_ORDER), GameOverPolicy()).prepare(level, DoneFlow())
     assert level.world.foreground.layers[-1] is level.tutorial
     level.world.update(Config.FIXED_DT)
     assert level.tutorial.visibility[0] > 0                         # el profesor aparece junto al primero

@@ -13,6 +13,8 @@ class ParticleKind(Enum):
 
     FLAKE = ("copo", BlendMode.NORMAL, (10, 14, 20))
     MOTE = ("mota", BlendMode.NORMAL, (4, 6, 9))
+    SHARD = ("esquirla", BlendMode.NORMAL, (6, 9, 12))
+    DUST = ("polvo", BlendMode.NORMAL, (14, 22, 32))
     LIGHT = ("luz", BlendMode.ADD, (16, 28, 44))
     SPARK = ("chispa", BlendMode.ADD, (4, 6, 9))
 

@@ -35,12 +35,13 @@ class ProfessorClips:
     PARRY_SETTLE : float = 0.11         # s en que la guardia se asienta tras pasarse un poco
     PARRY_HOLD : float = Config.PARRY_WINDOW    # s que se sostiene la guardia
     RIPOSTE_END : float = 0.22          # s del contragolpe tras rebatir (= PlayerController.RIPOSTE_POSE)
+    THROW_END : float = 0.25
 
     @classmethod
     def all(cls) -> dict[str, AnimationClip]:
         clips = [cls.idle(), cls.run(), cls.dash(), cls.jump(), cls.fall(), cls.wall_slide(), cls.parry(),
                  cls.parry_riposte(), cls.parry_recover(), cls.wave_charge(), cls.wave_release(), cls.sweep(),
-                 cls.counter_sweep(), cls.slam(), cls.attack(), cls.attack_up(), cls.attack_down(), cls.hurt()]
+                 cls.counter_sweep(), cls.slam(), cls.attack(), cls.attack_up(), cls.attack_down(), cls.throw(), cls.hurt()]
         return {clip.name: clip for clip in clips}
 
     @classmethod
@@ -353,6 +354,30 @@ class ProfessorClips:
             Keyframe(windup, drawn),
             Keyframe(windup + active * 0.4, lunge),
             Keyframe(windup + active, held),
+            Keyframe(end, cls._pose()),
+        ], end, loop=False, blend_in=0.03)
+
+    @classmethod
+    def throw(cls) -> AnimationClip:
+        '''Lanza el diapasón: el brazo cercano sube atrás con el codo doblado (anticipación breve), lo dispara
+        hacia adelante con el tronco inclinado y se endereza mientras el diapasón vuela.'''
+        cocked = cls._pose(**{
+            R.TORSO: 4, R.HEAD: -2,
+            R.ARM_NEAR: 150, R.FOREARM_NEAR: 70, R.ARM_FAR: -10, R.FOREARM_FAR: 24,
+            R.THIGH_NEAR: 12, R.SHIN_NEAR: -10, R.THIGH_FAR: -10, R.SHIN_FAR: -4,
+        })
+        released = cls._pose(**{
+            R.TORSO: -14, R.HEAD: 8,
+            R.ARM_NEAR: 92, R.FOREARM_NEAR: 2, R.ARM_FAR: -30, R.FOREARM_FAR: 30,
+            R.THIGH_NEAR: 28, R.SHIN_NEAR: -16, R.THIGH_FAR: -24, R.SHIN_FAR: -6,
+            R.SKIRT: -8,
+        })
+        end = cls.THROW_END
+        return AnimationClip(MovementState.THROW, [
+            Keyframe(0.0, cls._pose()),
+            Keyframe(end * 0.25, cocked),
+            Keyframe(end * 0.5, released),
+            Keyframe(end * 0.8, released.with_angles(**{R.TORSO: -8, R.ARM_NEAR: 70})),
             Keyframe(end, cls._pose()),
         ], end, loop=False, blend_in=0.03)
 

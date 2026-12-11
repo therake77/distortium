@@ -9,7 +9,7 @@ from distortium.bosses.chest.chest_events import ChestEvent
 from distortium.bosses.chest.chest_rig import ChestRig
 from distortium.bosses.chest.chest_tuning import ChestTuning as T
 from distortium.bosses.chest.coin import CoinProjectile
-from distortium.bosses.chest.gem_decoy import GemDecoy
+from distortium.bosses.chest.gem_decoy import GemDecoy, GemRainTally
 from distortium.entities.effects import MistEffect, RingEffect
 from distortium.entities.state_machine import State, StateMachine
 
@@ -120,6 +120,7 @@ class Bite(ChestState):
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
         owner.begin_attack(T.BITE_DAMAGE, T.BITE_KNOCKBACK)
+        owner.emit(ChestEvent.BIT)
         super().enter(owner, machine)
 
     @override
@@ -204,9 +205,12 @@ class GemRain(ChestState):
         if world is None:
             return
         sprites = owner.sprites
-        for index, x in enumerate(cls.columns(owner)):
+        columns = cls.columns(owner)
+        tally = GemRainTally(len(columns), owner.emit)
+        owner.emit(ChestEvent.GEM_RAIN_STARTED)
+        for index, x in enumerate(columns):
             gem = GemDecoy(world.vfx, sprites.gems[index % len(sprites.gems)], sprites.gem_glint, x,
-                           owner.arena.floor_y, owner.target, delay=index * T.GEM_STAGGER)
+                           owner.arena.floor_y, owner.target, delay=index * T.GEM_STAGGER, tally=tally)
             gem.place_mark(world)
             world.add(gem)
 
@@ -244,10 +248,12 @@ class CoinVolley(ChestState):
             return
         count = T.COIN_COUNT_F2 if owner.in_phase_two else T.COIN_COUNT
         direction = 1 if owner.target.center.x >= owner.center.x else -1
+        owner.emit(ChestEvent.COINS_THROWN)
         for index in range(count):
             velocity = Vector2(direction * (T.COIN_SPEED_X + index * T.COIN_SPEED_STEP),
                                -(T.COIN_SPEED_Y + (index % 2) * T.COIN_SPEED_Y_STEP))
-            world.add(CoinProjectile(owner.sprites.coin, owner.mouth, velocity, owner.arena, owner.target))
+            world.add(CoinProjectile(owner.sprites.coin, owner.mouth, velocity, owner.arena, owner.target,
+                                     on_bounce=lambda: owner.emit(ChestEvent.COIN_BOUNCED)))
 
 
 # ---------------------------------------------------------------------- fases y final
@@ -265,7 +271,6 @@ class PhaseTwoTransform(ChestState):
         if owner.world is not None:
             owner.world.add(RingEffect(owner.world.vfx, owner.center, 12, 72, 0.45, T.TELEGRAPH_GOLD, width=3, frames=8))
             owner.world.add(MistEffect(owner.world.vfx, owner.center, 12, 48, 0.55, T.PEARL_ACCENT, frames=6))
-            owner.world.shake(0.35)
         owner.emit(ChestEvent.PHASE_TWO)
         super().enter(owner, machine)
 

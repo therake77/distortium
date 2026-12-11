@@ -58,12 +58,16 @@ class SurfaceWarper:
     @staticmethod
     def _visible_region(source_rect : Rect, target_rect : Rect, inverse : Matrix3) -> Rect | None:
         '''Parte de la fuente (con un píxel de margen) que la matriz lleva dentro del destino.'''
-        corners = inverse.transform_rect(target_rect.left, target_rect.top, target_rect.right, target_rect.bottom)
+        region = SurfaceWarper.visible_rect(target_rect, inverse).clip(source_rect)
+        return region if region.width > 0 and region.height > 0 else None
+
+    @staticmethod
+    def visible_rect(screen_rect : Rect, inverse : Matrix3) -> Rect:
+        '''La caja de la escena que ``inverse`` (pantalla -> escena) lleva a ``screen_rect``.'''
+        corners = inverse.transform_rect(screen_rect.left, screen_rect.top, screen_rect.right, screen_rect.bottom)
         xs, ys = corners[0::2], corners[1::2]
         left, top = math.floor(min(xs)) - 1, math.floor(min(ys)) - 1
-        right, bottom = math.ceil(max(xs)) + 1, math.ceil(max(ys)) + 1
-        region = Rect(left, top, right - left, bottom - top).clip(source_rect)
-        return region if region.width > 0 and region.height > 0 else None
+        return Rect(left, top, math.ceil(max(xs)) + 1 - left, math.ceil(max(ys)) + 1 - top)
 
     @staticmethod
     def _snap(degrees : float) -> float:
@@ -83,15 +87,21 @@ class ViewCanvas:
     con lo que ya hay en pantalla llevado a la escena por la vista inversa (dos remuestreos: con
     rotaciones puede correr algún píxel de lo dibujado antes en ese mismo frame).
 
-    Costo por tramo con vista: llenar el lienzo + transformar la parte visible + un blit
+    El lienzo es ``OVERSCAN`` veces la pantalla: con un zoom menor que 1 (alejarse) la escena visible es más
+    grande que la pantalla y tiene que caber entera (hasta un zoom de ``1 / OVERSCAN``).
+
+    Costo por tramo con vista: llenar la parte visible del lienzo + transformar esa parte + un blit
     (unos milisegundos a 800x600; con vista identidad no se usa y no cuesta nada).
     '''
+
+    OVERSCAN : float = 1.25
 
     surface : Surface
     view : Matrix3 | None        # vista del tramo abierto; None si no hay tramo abierto
 
     def __init__(self, screen : Surface) -> None:
-        self.surface = Surface(screen.get_size(), 0, screen)
+        width, height = screen.get_size()
+        self.surface = Surface((math.ceil(width * self.OVERSCAN), math.ceil(height * self.OVERSCAN)), 0, screen)
         self.view = None
 
     @property
@@ -104,7 +114,8 @@ class ViewCanvas:
         ``blank``: la pantalla solo tiene el color de fondo (inicio del frame), no hace falta
         traer su contenido al lienzo.
         '''
-        self.surface.fill(clear_color[:3])
+        visible = SurfaceWarper.visible_rect(screen.get_rect(), view.inverse())
+        self.surface.fill(clear_color[:3], visible)
         if not blank:
             SurfaceWarper.blit_transformed(self.surface, screen, view.inverse())
         self.view = view

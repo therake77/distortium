@@ -4,6 +4,7 @@ from typing import override
 
 from pygame import Rect, Vector2
 
+from distortium.audio.sound_library import SoundLibrary
 from distortium.render.renderer import Renderer
 from distortium.scenes.menu_scene import MenuScene
 from distortium.shared.config import Config
@@ -25,10 +26,12 @@ class PauseScene(MenuScene):
     @override
     def enter(self) -> None:
         self.flow.music.duck()          # la música baja mientras dura la pausa
+        SoundLibrary.pause_all()
 
     @override
     def exit(self) -> None:
         self.flow.music.restore()
+        SoundLibrary.resume_all()
 
     @override
     def build_menu(self) -> Menu:

@@ -45,6 +45,8 @@ class FakeWorld:
         self.vfx = FakeVfx()
         self.particles = FakeBursts()
         self.frozen = self.slowed = self.trauma = 0.0
+        self.zoom = self.quaking = 0.0
+        self.impacts = []
 
     def add(self, entity) -> None:
         self.added.append(entity)
@@ -57,6 +59,15 @@ class FakeWorld:
 
     def slow(self, duration, factor) -> None:
         self.slowed = duration
+
+    def zoom_punch(self, amount) -> None:
+        self.zoom += amount
+
+    def quake(self, duration) -> None:
+        self.quaking = max(self.quaking, duration)
+
+    def impact(self, preset, point, facing=1) -> None:
+        self.impacts.append((preset, Vector2(point), facing))
 
 
 def quiet_input() -> InputState:

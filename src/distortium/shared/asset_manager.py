@@ -63,6 +63,8 @@ class AssetManager:
         try:
             if pygame.mixer.get_init() is None:
                 pygame.mixer.init()
+            if pygame.mixer.get_num_channels() != Config.SFX_CHANNELS:
+                pygame.mixer.set_num_channels(Config.SFX_CHANNELS)
             path = self.root / name
             if not path.is_file():
                 raise FileNotFoundError(path)
