@@ -62,6 +62,7 @@ class TigerFight(BossFight):
     events : set[TigerEvent]
     machine : StateMachine[TigerFight]
     attempts : int                  # cuántos tigres se crearon en esta pelea
+    whisper_cycles : int
     final : bool                    # cayeron todas las figuras: ya no hay fase 2, se pelea hasta el final
     elapsed : float                 # s desde que empezó la pelea
 
@@ -89,6 +90,7 @@ class TigerFight(BossFight):
         self.figures = []
         self.events = set()
         self.attempts = 0
+        self.whisper_cycles = 0
         self.final = False
         self.elapsed = 0.0
         self.tiger = self._spawn_tiger()
@@ -275,7 +277,8 @@ class RegrowPhase(FightPhase):
         health = owner.tiger.health
         assert health is not None
         health.set(health.maximum * (T.PHASE_TWO_AT + self.survivors * T.RESTORE_PER_VOICE))
-        owner.final = self.survivors == 0
+        owner.whisper_cycles += 1
+        owner.final = self.survivors == 0 or owner.whisper_cycles >= T.MAX_WHISPER_CYCLES
         for figure in owner.figures:
             if figure.voice:
                 # la voz que quedó le da su parte al tigre: un anillo rojo en la figura y otro en el tigre

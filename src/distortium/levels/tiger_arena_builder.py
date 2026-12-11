@@ -98,7 +98,7 @@ class TigerArenaBuilder(ArenaBuilder[TigerArena]):
 
     TIGER_SPAWN_X : int = 1180
     PILLAR_XS : tuple[int, int, int] = (338, 768, 1198)     # centros de los pilares (y de las marcas)
-    PILLAR_HEIGHT : int = 500
+    PILLAR_HEIGHT : int = 340
     PILLAR_TINT : Color = (30, 26, 34)      # casi negro como el suelo, apenas levantado para que el profesor (negro) se lea encima
 
     @override
