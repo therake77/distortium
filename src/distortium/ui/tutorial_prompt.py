@@ -123,7 +123,8 @@ class TutorialPrompt(BackgroundLayer):
         groups = [self._row(self.caps(action)) for action in self.step.actions]
         keys_width = sum(width for _, width in groups) + self.GROUP_GAP * (len(groups) - 1)
         text_width = self.text.measure(self.step.text, self.TEXT_SIZE).x
-        width = max(keys_width, text_width, self.BAR_SIZE[0]) + 2 * self.CARD_PADDING
+        hint_width = self.text.measure(self.hint, self.HINT_SIZE).x
+        width = max(keys_width, text_width, hint_width, self.BAR_SIZE[0]) + 2 * self.CARD_PADDING
         height = self.TEXT_SIZE + self.KEY_SIZE + self.HINT_SIZE + 4 * self.CARD_PADDING // 2 + 14
         card = Rect(round(center - width / 2), self.TOP, round(width), height)
         renderer.fill_rect(card, (*self.CARD[:3], self.CARD[3] * alpha // 255))
