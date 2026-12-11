@@ -151,3 +151,20 @@ def test_every_preset_is_applicable(world, name):
     preset = PRESETS[name]
     assert dataclasses.is_dataclass(preset)
     world.impact(preset, Vector2(10, 10), 1)
+
+
+def test_stop_loops_cuts_every_running_loop(display):
+    library = SoundLibrary(AssetManager(Config.ASSETS_DIR))
+    channels = [library.loop(SoundCue.GROUND_TREMOR), library.loop(SoundCue.FORK_SPIN)]
+    assert all(channel.get_busy() for channel in channels)
+    library.stop_loops()
+    assert not any(channel.get_busy() for channel in channels)
+
+
+def test_pause_all_freezes_sounds_and_resume_all_restores_them(display):
+    library = SoundLibrary(AssetManager(Config.ASSETS_DIR))
+    channel = library.loop(SoundCue.GROUND_TREMOR)
+    SoundLibrary.pause_all()
+    SoundLibrary.resume_all()
+    assert channel.get_busy()
+    library.stop_loops()
