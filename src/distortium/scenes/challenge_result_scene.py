@@ -54,11 +54,12 @@ class ChallengeResultScene(MenuScene):
         stats = self.stats
         center = self.screen.centerx
         rows = self._rows()
-        self.draw_card(renderer, Rect(center - self.CARD_WIDTH // 2, 20, self.CARD_WIDTH, 150 + len(rows) * self.LINE - 8))
+        self.draw_card(renderer, Rect(center - self.CARD_WIDTH // 2, 24, self.CARD_WIDTH, 156 + len(rows) * self.LINE - 8))
         title, color = ("Victoria", Config.UI_HIGHLIGHT) if stats.victory else ("Derrota", Config.UI_ACCENT)
-        self.write(renderer, title, Vector2(center, 34), self.TITLE_SIZE, color, "center")
-        self.write(renderer, self.challenge.name, Vector2(center, 108), self.BODY_SIZE, Config.UI_TEXT_DIM, "center")
-        y = 150
+        self.write(renderer, title, Vector2(center, 26), self.TITLE_SIZE - 8, color, "center")
+        self.write(renderer, self.challenge.name, Vector2(center, 104), self.BODY_SIZE, Config.UI_TEXT_DIM, "center")
+        self.draw_divider(renderer, Vector2(center, 146), self.CARD_WIDTH - 140)
+        y = 158
         for label, value, new in rows:
             self.write(renderer, label, Vector2(self.LABEL_X, y), self.BODY_SIZE, Config.UI_TEXT_DIM, "right")
             self.write(renderer, value, Vector2(self.LABEL_X + 24, y), self.BODY_SIZE, Config.UI_HIGHLIGHT if new else Config.UI_TEXT)

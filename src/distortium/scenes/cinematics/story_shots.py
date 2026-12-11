@@ -1,53 +1,118 @@
 from __future__ import annotations
 
-from distortium.entities.movement_state import MovementState
 from distortium.render.renderer import Color
-from distortium.scenes.cinematics.cinematic_layer import GlowSpec, LayerMotion
+from distortium.scenes.cinematics.cinematic_layer import CameraMove, CinematicLayer, GlowSpec, LayerMotion
 from distortium.scenes.cinematics.cinematic_shot import LayeredShot
-from distortium.scenes.cinematics.effect_layers import (
-    ConeLayer,
-    GlowLayer,
-    LetterboxLayer,
-    LightRowLayer,
-    ProfessorLayer,
-    ShadeLayer,
-)
-from distortium.scenes.cinematics.image_layers import (
-    BackgroundLayer,
-    CharacterLayer,
-    ForegroundLayer,
-    MistLayer,
-    PropLayer,
-    TiledLayer,
-)
+from distortium.scenes.cinematics.effect_layers import FlashLayer, GlowLayer, LetterboxLayer, ShadeLayer
+from distortium.scenes.cinematics.image_layers import BackgroundLayer, CharacterLayer, MistLayer, PropLayer
 
 
 class StoryShots:
-    '''Los planos de la historia: cada uno arma sus capas (``LayeredShot``) con los PNG de
-    ``assets/vignettes/story/``. Los movimientos de cámara (desplazamiento, zoom, respiración) son los
-    de la rama feat/release de Diego Roman; aquí cada plano es un objeto y las capas son comunes.
+    '''Los planos de la historia: cada uno arma sus capas (``LayeredShot``).
 
-    Intro: ``office``, ``monitor``, ``door``, ``hallway``, ``mist``, ``other_side``. Final: ``office``
-    (despierta), ``desk_fork`` y ``ending_sky`` (el cielo del pozo, de ``EndingScene``).
+    Intro (``office_night`` ... ``weapon``): una ilustración por viñeta, a pantalla completa
+    (``assets/vignettes/intro/``), con un movimiento de cámara (``CameraMove``: acercarse o deslizarse) y lo
+    que se mueve encima: los brillos de las luces, que siguen a la cámara, la niebla, el destello del arma.
+
+    Final (``waking``, ``desk_fork``) y cielo (``ending_sky``, de ``EndingScene``): todavía con el arte viejo
+    por capas (``assets/vignettes/story/``), hasta que se rehagan como la intro.
     '''
 
-    INTRO : str = "vignettes/story/intro/"
+    INTRO_DIR : str = "vignettes/intro/"
+    INTRO : str = "vignettes/story/intro/"          # el arte viejo por capas que sigue usando el final
     ENDING : str = "vignettes/story/ending/"
-    FLAT : str = "vignettes/"                       # las imágenes fijas de siempre (el arte viejo)
-    PARALLAX_LAYERS : str = "layers/piso1/"
+    MIST : str = "vignettes/story/intro/intro_05_niebla_layer.png"
 
     LIGHT_WARM : Color = (242, 222, 168)
     LIGHT_COLD : Color = (182, 206, 224)
+    LIGHT_PALE : Color = (238, 234, 226)            # la luz del objeto y del arma
+    LIGHT_SICK : Color = (176, 222, 168)            # el fluorescente enfermizo
     STARLIGHT : Color = (255, 246, 216)
 
+    # ------------------------------------------------------------------ intro
+
     @classmethod
-    def office(cls, awake : bool) -> LayeredShot:
-        '''La oficina de noche (``awake`` False: el profesor trabajando) y un minuto después (``awake`` True:
-        se despierta en la misma silla). El fondo y el reloj van hacia un lado y el profesor y el monitor del
-        primer plano hacia el otro.'''
-        bg = 10.0 if awake else -12.0                       # px que recorre el fondo
-        fg = -12.0 if awake else 14.0                       # px que recorre el primer plano
-        body = LayerMotion(end=(-6.0 if awake else 10.0, -6.0), scale_to=1.03 if awake else 1.04)
+    def office_night(cls) -> LayeredShot:
+        '''La oficina de noche: la cámara se acerca despacio al profesor; el monitor y la lámpara brillan.'''
+        camera = CameraMove.push((0.62, 0.5), 1.07)
+        return cls._illustration("v1_oficina.png", camera, (
+            GlowLayer(GlowSpec(230, cls.LIGHT_COLD, 40, 12.0, 1.3), at=(0.71, 0.50), motion=camera.track((0.71, 0.50))),
+            GlowLayer(GlowSpec(150, cls.LIGHT_WARM, 30), at=(0.78, 0.45), motion=camera.track((0.78, 0.45))),
+        ), duration=7.0)
+
+    @classmethod
+    def notice(cls) -> LayeredShot:
+        '''El aviso en la pantalla: la cámara se acerca al aviso, que late con la luz fría del monitor.'''
+        camera = CameraMove.push((0.72, 0.52), 1.08)
+        return cls._illustration("v2_pantalla.png", camera, (
+            GlowLayer(GlowSpec(300, cls.LIGHT_COLD, 38, 24.0, 2.2), at=(0.75, 0.53), motion=camera.track((0.75, 0.53))),
+        ), duration=7.0)
+
+    @classmethod
+    def leaving(cls) -> LayeredShot:
+        '''Se levanta: la cámara se desliza hacia la puerta abierta y su luz.'''
+        camera = CameraMove.pan(60.0, 1.06)
+        return cls._illustration("v3_puerta.png", camera, (
+            GlowLayer(GlowSpec(260, cls.LIGHT_COLD, 36), at=(0.91, 0.42), motion=camera.track((0.91, 0.42))),
+        ), duration=7.0)
+
+    @classmethod
+    def wandering(cls) -> LayeredShot:
+        '''El pasillo: la cámara lo acompaña a paso parejo y el tubo del medio parpadea.'''
+        camera = CameraMove.pan(70.0, 1.06, eased=False)
+        return cls._illustration("v4_pasillo.png", camera, (
+            GlowLayer(GlowSpec(170, cls.LIGHT_COLD, 8, 70.0, 19.0), at=(0.55, 0.21), motion=camera.track((0.55, 0.21))),
+        ), duration=8.0)
+
+    @classmethod
+    def mist_walk(cls) -> LayeredShot:
+        '''La niebla: la cámara lo sigue, el tubo enfermizo late y una banda de niebla se arrastra por el piso.'''
+        camera = CameraMove.pan(70.0, 1.06, eased=False)
+        return cls._illustration("v5_niebla.png", camera, (
+            GlowLayer(GlowSpec(170, cls.LIGHT_SICK, 26, 18.0, 2.4), at=(0.50, 0.21), motion=camera.track((0.50, 0.21))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 40.0), alpha=110, speed=22.0),
+        ), duration=8.0, particle_area=(0, 420, 1280, 220))
+
+    @classmethod
+    def object_found(cls) -> LayeredShot:
+        '''El objeto en el suelo: la cámara baja hacia él, que late y suelta chispas.'''
+        camera = CameraMove.push((0.62, 0.72), 1.08)
+        return cls._illustration("v6_objeto.png", camera, (
+            GlowLayer(GlowSpec(150, cls.LIGHT_PALE, 100, 90.0, 2.6), at=(0.643, 0.846), motion=camera.track((0.643, 0.846))),
+        ), duration=7.0, particle_area=(760, 560, 170, 90))
+
+    @classmethod
+    def weapon(cls) -> LayeredShot:
+        '''El arma: un destello llena la pantalla y se apaga, y las púas siguen brillando con la nota.'''
+        camera = CameraMove.push((0.6, 0.55), 1.06)
+        return cls._illustration("v7_arma.png", camera, (
+            GlowLayer(GlowSpec(260, cls.LIGHT_PALE, 80, 80.0, 3.0), at=(0.64, 0.53), motion=camera.track((0.64, 0.53))),
+            FlashLayer(cls.LIGHT_PALE, 235, 1.1),
+        ), duration=7.0, particle_area=(760, 300, 170, 160))
+
+    @classmethod
+    def _illustration(
+            cls,
+            image : str,
+            camera : CameraMove,
+            effects : tuple[CinematicLayer, ...],
+            duration : float,
+            particle_area : tuple[int, int, int, int] | None = None
+        ) -> LayeredShot:
+        '''Un plano de la intro: la ilustración ``image`` llenando el cuadro con el movimiento ``camera`` y,
+        encima, ``effects``.'''
+        background = BackgroundLayer(cls.INTRO_DIR + image, 1.0, motion=camera.image)
+        return LayeredShot((background, *effects), duration=duration, particle_area=particle_area)
+
+    # ------------------------------------------------------------------ final (arte viejo)
+
+    @classmethod
+    def waking(cls) -> LayeredShot:
+        '''La oficina un minuto después: se despierta en la misma silla. El fondo y el reloj van hacia un lado
+        y el profesor y el monitor del primer plano hacia el otro.'''
+        bg = 10.0                                           # px que recorre el fondo
+        fg = -12.0                                          # px que recorre el primer plano
+        body = LayerMotion(end=(-6.0, -6.0), scale_to=1.03)
         return LayeredShot((
             BackgroundLayer(cls.INTRO + "intro_01_oficina_bg.png", 1.12, at=(0.0, -0.05), pan=0.5,
                             tint=(186, 184, 198), motion=LayerMotion(end=(bg, 0.0))),
@@ -55,87 +120,12 @@ class StoryShots:
                       tint=(172, 170, 182), motion=LayerMotion(end=(bg * 1.05, 0.0))),
             GlowLayer(GlowSpec(210, cls.LIGHT_WARM, 52), at=(0.24, 1.0), offset=(105.0, -85.0), motion=LayerMotion(end=(bg, 0.0))),
             ShadeLayer.floor(38),
-            CharacterLayer((cls.ENDING + "final_01_profesor.png") if awake else (cls.INTRO + "intro_01_profesor.png"), 0.88,
+            CharacterLayer(cls.ENDING + "final_01_profesor.png", 0.88,
                            at=(0.28, 1.0), offset=(0.0, 12.0), motion=body),
             GlowLayer(GlowSpec(240, cls.LIGHT_COLD, 48), at=(1.0, 1.0), offset=(-222.0, -160.0), motion=LayerMotion(end=(fg, 0.0))),
             PropLayer(cls.INTRO + "intro_01_monitor.png", 0.58, at=(1.0, 1.0), pivot=(1.0, 1.0), offset=(52.0, 26.0),
                       tint=(198, 206, 220), motion=LayerMotion(end=(fg, 0.0))),
         ), duration=5.5)
-
-    @classmethod
-    def monitor(cls) -> LayeredShot:
-        '''La pantalla con las noticias: el profesor en primer plano, de cerca, y la luz fría del monitor.'''
-        pan = LayerMotion(end=(-16.0, 0.0))
-        return LayeredShot((
-            BackgroundLayer(cls.INTRO + "intro_02_pantalla_bg.png", 1.12, at=(0.0, -0.05), pan=0.72, motion=pan),
-            ConeLayer((420, 310), cls.LIGHT_COLD, 54, at=(0.5, 0.0), offset=(0.0, 42.0), motion=pan),
-            CharacterLayer(cls.INTRO + "intro_02_profesor.png", 0.94, at=(0.08, 1.0), offset=(0.0, 10.0),
-                           motion=LayerMotion(end=(14.0, -8.0), scale_to=1.06)),
-            LetterboxLayer((16, 185), (16, 200)),
-        ), duration=5.0)
-
-    @classmethod
-    def door(cls) -> LayeredShot:
-        '''La puerta del despacho: el profesor sale, con un leve rebote al caminar, y pasa una sombra por delante.'''
-        pan = LayerMotion(end=(-12.0, 0.0))
-        return LayeredShot((
-            BackgroundLayer(cls.INTRO + "intro_03_puerta_bg.png", 1.08, at=(0.0, -0.04), pan=0.65, motion=pan),
-            ConeLayer((320, 420), cls.LIGHT_COLD, 40, at=(1.0, 0.0), offset=(-340.0, 30.0), motion=pan),
-            ShadeLayer.floor(44),
-            CharacterLayer(cls.INTRO + "intro_03_profesor.png", 0.72, at=(0.30, 1.0), offset=(0.0, -34.0),
-                           motion=LayerMotion(end=(52.0, 0.0), scale_from=0.96, scale_to=1.03, bounce=(3.0, 4.2))),
-            ShadeLayer(ShadeLayer.SIDE, (64, 0), offset=(-24.0, 0.0), motion=LayerMotion(end=(-34.0, 0.0))),
-        ), duration=5.0)
-
-    @classmethod
-    def hallway(cls) -> LayeredShot:
-        '''El pasillo: el muro y las luces del techo pasan de largo, las columnas más rápido, y el profesor
-        camina en silueta con su esqueleto (``ProfessorRig``) y el clip de correr, a paso lento.'''
-        return LayeredShot((
-            TiledLayer(cls.INTRO + "intro_04_pasillo_bg.png", 1.04, at=(0.0, -0.02), tint=(188, 192, 206), speed=54.0),
-            LightRowLayer(ConeLayer((180, 230), cls.LIGHT_COLD, 55, offset=(0.0, 42.0)), spacing=340.0, speed=68.0),
-            ShadeLayer.floor(52),
-            ProfessorLayer(MovementState.RUN, 175.0, at=(0.43, 1.0), offset=(0.0, -52.0),
-                           motion=LayerMotion(end=(58.0, 0.0), eased=False), clip_speed=0.7),
-            ForegroundLayer(cls.INTRO + "intro_04_columna_fg.png", 1.06, offset=(0.0, -12.0), tint=(145, 152, 168),
-                            speed=168.0, period=680.0),
-        ), duration=6.0)
-
-    @classmethod
-    def mist(cls) -> LayeredShot:
-        '''La niebla sube por el pasillo: una banda detrás del profesor y otra delante, que se desliza
-        distinto; él respira quieto en el centro.'''
-        mist = cls.INTRO + "intro_05_niebla_layer.png"
-        return LayeredShot((
-            BackgroundLayer(cls.INTRO + "intro_04_pasillo_bg.png", 1.04, at=(0.0, -0.02), pan=0.5, tint=(142, 140, 154),
-                            motion=LayerMotion(end=(-10.0, 0.0))),
-            MistLayer(mist, 1.12, at=(0.0, 1.0), pivot=(0.0, 1.0), alpha=210, speed=18.0, motion=LayerMotion(start=(0.0, 34.0))),
-            CharacterLayer(cls.INTRO + "intro_05_profesor.png", 0.90, at=(0.5, 1.0), pivot=(0.5, 1.0), offset=(0.0, 12.0),
-                           motion=LayerMotion(end=(0.0, -6.0), scale_to=1.06, breath=(2.0, 1.6))),
-            MistLayer(mist, 1.12, at=(0.0, 1.0), pivot=(0.0, 1.0), alpha=175, speed=28.0, flip=True,
-                      motion=LayerMotion(start=(0.0, 68.0), end=(0.0, 20.4))),
-        ), duration=5.5)
-
-    @classmethod
-    def other_side(cls) -> LayeredShot:
-        '''El otro lado: el edificio y el muro del piso 1 en sombra, la niebla al ras del suelo, el profesor
-        y el diapasón con su resplandor latiendo. El cielo es la imagen fija lisa de la niebla.'''
-        height = 0.898                                      # el alto de la escena sobre el piso (458 de 510 px)
-        return LayeredShot((
-            BackgroundLayer(cls.FLAT + "intro_05_niebla.png", 1.0),
-            BackgroundLayer(cls.PARALLAX_LAYERS + "n1_l3_edificio.png", height, tint=(74, 68, 82), alpha=170,
-                            motion=LayerMotion(end=(-5.0, 0.0))),
-            TiledLayer(cls.PARALLAX_LAYERS + "n1_l2_pared.png", height, offset=(0.0, 12.0), tint=(44, 40, 52), alpha=215,
-                       motion=LayerMotion(end=(-10.0, 0.0))),
-            MistLayer(cls.INTRO + "intro_05_niebla_layer.png", 0.72, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, -4.0),
-                      alpha=155, speed=14.0),
-            ShadeLayer.floor(52),
-            CharacterLayer(cls.INTRO + "intro_06_profesor.png", 0.72, at=(0.30, 1.0), offset=(0.0, -44.0),
-                           motion=LayerMotion(end=(6.0, 0.0), scale_to=1.04)),
-            PropLayer(cls.INTRO + "intro_06_diapason.png", 0.44, at=(0.52, 1.0), pivot=(0.0, 0.62), offset=(0.0, -52.0),
-                      angle=-62.0, motion=LayerMotion(end=(10.0, 0.0), scale_to=1.06),
-                      glow=GlowSpec(96, cls.LIGHT_WARM, 120, 65.0, 2.6), glow_at=(0.64, 0.04)),
-        ), duration=6.0, particle_area=(480, 250, 340, 220))
 
     @classmethod
     def desk_fork(cls) -> LayeredShot:

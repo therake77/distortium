@@ -34,11 +34,12 @@ class ChallengeSelectScene(MenuScene):
         self.challenges = ChallengeCatalog.all()
         buttons = [Button(challenge.name, lambda c=challenge: flow.start_challenge(c)) for challenge in self.challenges]
         buttons.append(Button("Volver", flow.main_menu))
-        return Menu.column(buttons, Vector2(340, 380), size=(440, 64), on_back=flow.main_menu)
+        return Menu.column(buttons, Vector2(340, 390), size=(440, 56), gap=14, on_back=flow.main_menu)
 
     @override
     def draw_content(self, renderer : Renderer) -> None:
-        self.write(renderer, "Desafío", Vector2(self.screen.centerx, 60), self.TITLE_SIZE, Config.UI_TEXT, "center")
+        self.write(renderer, "Desafío", Vector2(self.screen.centerx, 40), self.TITLE_SIZE, Config.UI_TEXT, "center")
+        self.draw_divider(renderer, Vector2(self.screen.centerx, 138), 520)
         if self.menu.focus < len(self.challenges):
             self._draw_records(renderer, self.challenges[self.menu.focus])
 

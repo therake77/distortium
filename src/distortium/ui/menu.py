@@ -11,6 +11,7 @@ from distortium.input.input_state import InputState
 from distortium.render.renderer import Renderer
 from distortium.render.text import TextCache
 from distortium.ui.button import Button
+from distortium.ui.ui_skin import UiSkin
 
 
 class Menu:
@@ -96,9 +97,9 @@ class Menu:
             self.sounds.play(SoundCue.UI_MOVE)
             self.on_back()
 
-    def draw(self, renderer : Renderer, text : TextCache) -> None:
+    def draw(self, renderer : Renderer, text : TextCache, skin : UiSkin) -> None:
         for index, button in enumerate(self.buttons):
-            button.draw(renderer, text, index == self.focus)
+            button.draw(renderer, text, skin, index == self.focus)
 
     # ------------------------------------------------------------------ ayudas
 

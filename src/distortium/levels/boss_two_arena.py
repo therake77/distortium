@@ -48,7 +48,7 @@ class BossTwoArenaLevel:
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         ts = self.TILE_SIZE
-        grid = ChestArenaBuilder.grid(self.ROWS, self.FLOOR_ROW)
+        grid = F.hide_floor(ChestArenaBuilder.grid(self.ROWS, self.FLOOR_ROW), self.FLOOR_ROW)     # el suelo lo dibuja la tira
         self.bounds = Rect(0, 0, len(grid[0]) * ts, self.ROWS * ts)
         self.events = LevelEvents()
         self.vfx = VfxLibrary(assets)
@@ -56,7 +56,8 @@ class BossTwoArenaLevel:
         self.arena = (ChestArenaBuilder(assets, self.vfx).at(0, self.FLOOR_ROW * ts).with_height(self.bounds.height)
                       .with_seed(self.RANDOM_SEED).with_gloom().with_ceiling(ceiling, F.CEILING_LIFT).build())
 
-        ground = Ground([TileLayer(grid, F.tileset(assets), ts), *self._barriers(len(grid[0])), *self.arena.ground_layers])
+        ground = Ground([TileLayer(grid, F.tileset(assets), ts), *self._barriers(len(grid[0])), *self.arena.ground_layers,
+                         F.ground_strip(assets, self.FLOOR_ROW * ts)])
         background = F.background_layers(assets)
         if self.arena.gloom is not None:
             background.append(self.arena.gloom)
