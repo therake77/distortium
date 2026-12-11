@@ -1,34 +1,30 @@
 from __future__ import annotations
 
 import math
-import os
 from pathlib import Path
-from typing import ClassVar, override
+from typing import override
 
 import pygame
 from pygame import Rect, Surface, Vector2
 
 from distortium.animation.pose import Pose
-from distortium.animation.pose_library import PoseLibrary
-from distortium.animation.rig_pack import RigPack, RigPackAdapter
+from distortium.animation.rig_pack import RigPack
+from distortium.animation.rig_pack_adapter import RigPackAdapter
 from distortium.animation.skeleton import PiecePlacement, Skeleton
 from distortium.render.blend_mode import BlendMode
 from distortium.render.geometry.matrix3 import Matrix3
-from distortium.render.pygame_renderer import TransformCache
+from distortium.render.pygame_renderer import PygameRenderer, TransformCache
 from distortium.render.renderer import Color, Renderer
 from distortium.render.texture import Texture
 from distortium.shared.asset_manager import AssetManager
 
 
-class OffscreenSurfaceRenderer(Renderer):
-    '''Renderer sobre una ``Surface`` fuera de pantalla reutilizando ``TransformCache``.'''
+class SurfaceRenderer(Renderer):
+    '''``Renderer`` que dibuja sobre una ``Surface`` cualquiera, sin ventana (para herramientas).
 
-    BACKEND : ClassVar[str] = "pygame"
-    BLEND_FLAGS : ClassVar[dict[BlendMode, int]] = {
-        BlendMode.NORMAL: 0,
-        BlendMode.ADD: pygame.BLEND_RGB_ADD,
-        BlendMode.MULTIPLY: pygame.BLEND_RGB_MULT,
-    }
+    Dibuja como ``PygameRenderer`` (misma caché de transformaciones y mismos modos de mezcla), pero
+    sin vista: ``view`` se ignora.
+    '''
 
     surface : Surface
 
@@ -42,7 +38,7 @@ class OffscreenSurfaceRenderer(Renderer):
 
     @override
     def _apply_view(self, matrix : Matrix3) -> None:
-        return None
+        pass
 
     @override
     def begin_frame(self, clear_color : Color) -> None:
@@ -62,27 +58,27 @@ class OffscreenSurfaceRenderer(Renderer):
             blend : BlendMode = BlendMode.NORMAL,
             tint : Color | None = None
         ) -> None:
-        rgb, resolved_alpha = Renderer._resolve_tint(tint, alpha)
-        if resolved_alpha <= 0:
+        rgb, alpha = Renderer._resolve_tint(tint, alpha)
+        if alpha <= 0:
             return
         texture = Texture.of(image)
-        surf = texture.surface
+        source = texture.surface
         x, y = position.x, position.y
         if flip_x or flip_y or angle != 0 or scale != 1 or blend is not BlendMode.NORMAL or rgb is not None:
-            cache : TransformCache = texture.handle(self.BACKEND, TransformCache)
-            prepared = cache.get(flip_x, flip_y, angle, scale, blend, resolved_alpha, rgb)
-            x += (surf.get_width() - prepared.get_width()) / 2
-            y += (surf.get_height() - prepared.get_height()) / 2
-            surf = prepared
+            cache : TransformCache = texture.handle(PygameRenderer.BACKEND, TransformCache)
+            prepared = cache.get(flip_x, flip_y, angle, scale, blend, alpha, rgb)
+            x += (source.get_width() - prepared.get_width()) / 2
+            y += (source.get_height() - prepared.get_height()) / 2
+            source = prepared
         dest = (math.floor(x + 0.5), math.floor(y + 0.5))
-        flags = self.BLEND_FLAGS[blend]
-        if resolved_alpha >= 255 or blend is not BlendMode.NORMAL:
-            self.surface.blit(surf, dest, special_flags=flags)
+        flags = PygameRenderer.BLEND_FLAGS[blend]
+        if alpha >= 255 or blend is not BlendMode.NORMAL:
+            self.surface.blit(source, dest, special_flags=flags)
             return
-        previous = surf.get_alpha()
-        surf.set_alpha(resolved_alpha)
-        self.surface.blit(surf, dest, special_flags=flags)
-        surf.set_alpha(previous)
+        previous = source.get_alpha()
+        source.set_alpha(alpha)
+        self.surface.blit(source, dest, special_flags=flags)
+        source.set_alpha(previous)
 
     @override
     def fill_rect(self, rect : Rect, color : Color) -> None:
@@ -95,201 +91,175 @@ class OffscreenSurfaceRenderer(Renderer):
 
     @override
     def end_frame(self) -> None:
-        return None
+        pass
 
     @override
     def screenshot(self) -> Surface:
         return self.surface.copy()
 
 
-def _ensure_display() -> bool:
-    created = False
-    if not pygame.get_init():
-        pygame.init()
-        created = True
-    if pygame.display.get_surface() is None:
-        if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
-            os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-        pygame.display.set_mode((1, 1), pygame.HIDDEN)
-        created = True
-    return created
+class ReferenceSheets:
+    '''Genera las tres hojas de ``referencia/`` de un pack a partir de sus piezas (no crea arte nuevo:
+    son láminas de revisión para quien anima, hechas con los PNG que ya existen):
 
+    - ``hoja_catalogo_piezas.png``: cada pieza en su celda con su pivote marcado;
+    - ``<nombre>_ensamblado.png``: el esqueleto armado en una pose, sobre transparencia;
+    - ``<nombre>_esqueleto_preview.png``: lo mismo sobre fondo oscuro con huesos y pivotes.
 
-def _resolve_rig_file(pack_dir : Path, name : str | None, rig_path : Path | None) -> tuple[Path, str]:
-    if rig_path is not None:
-        resolved_name = name or rig_path.stem.removeprefix("rig_")
-        return rig_path, resolved_name
-    if name is not None:
-        candidate = pack_dir / f"rig_{name}.json"
-        if candidate.is_file():
-            return candidate, name
-    candidates = sorted(pack_dir.glob("rig_*.json"))
-    if not candidates:
-        raise FileNotFoundError(f"[ReferenceSheets]: no se encontró rig_*.json en {pack_dir}")
-    chosen = candidates[0]
-    return chosen, name or chosen.stem.removeprefix("rig_")
+    El esqueleto se arma con ``RigPackAdapter`` igual que en el juego: si la hoja se ve bien, el jefe
+    también.
+    '''
 
+    CATALOG : str = "hoja_catalogo_piezas.png"
+    ASSEMBLED : str = "{name}_ensamblado.png"
+    PREVIEW : str = "{name}_esqueleto_preview.png"
+    HEIGHT : float = 520.0          # alto del esqueleto armado en las hojas
+    CELL : tuple[int, int] = (260, 260)
+    COLUMNS : int = 5
+    GAP : int = 16
+    MARGIN : int = 24
+    HEADER : int = 56
+    PAD : int = 40                  # margen alrededor del esqueleto armado
+    PREVIEW_HEADER : int = 44
+    SHEET_BG : Color = (22, 24, 30, 255)
+    PREVIEW_BG : Color = (20, 22, 28, 255)
+    CELL_BG : Color = (30, 33, 42, 255)
+    CELL_BORDER : Color = (52, 58, 72, 255)
+    TEXT : Color = (220, 224, 232)
+    LABEL : Color = (195, 200, 212)
+    BONE_LINE : Color = (235, 85, 65, 255)
+    PIVOT : Color = (255, 225, 80, 255)
 
-def _placement_bounds(placements : list[PiecePlacement]) -> tuple[float, float, float, float]:
-    xs : list[float] = []
-    ys : list[float] = []
-    for placement in placements:
-        half_w = placement.bone.size.x / 2
-        half_h = placement.bone.size.y / 2
-        for dx, dy in ((-half_w, -half_h), (half_w, -half_h), (-half_w, half_h), (half_w, half_h)):
-            corner = placement.center + Skeleton._rotate(Vector2(dx, dy), placement.angle)
-            xs.append(corner.x)
-            ys.append(corner.y)
-        xs.append(placement.pivot.x)
-        ys.append(placement.pivot.y)
-    return min(xs), min(ys), max(xs), max(ys)
+    folder : Path
+    name : str
+    pack : RigPack
 
+    def __init__(self, folder : Path, name : str | None = None) -> None:
+        self.folder = folder
+        found = [folder / f"rig_{name}.json"] if name is not None else sorted(folder.glob(RigPackAdapter.PACK_GLOB))
+        if not found or not found[0].is_file():
+            raise FileNotFoundError(f"[ReferenceSheets]: no hay rig_*.json en {folder}")
+        self.name = name if name is not None else found[0].stem.removeprefix("rig_")
+        self.pack = RigPack.load(found[0])
 
-def _select_pose(pack : RigPack, pose_name : str | None) -> Pose:
-    if not pack.poses_referencia_grados:
-        return Pose(grounded=1.0)
-    lib = PoseLibrary(pack)
-    if pose_name is not None:
-        return lib.pose(pose_name, grounded=1.0)
-    if "idle" in lib.poses:
-        return lib.pose("idle", grounded=1.0)
-    first_pose = next(iter(lib.poses))
-    return lib.pose(first_pose, grounded=1.0)
+    def generate(self, pose_name : str | None = None) -> list[Path]:
+        '''Escribe las tres hojas en ``referencia/`` y devuelve sus rutas.'''
+        opened = ReferenceSheets._ensure_display()
+        try:
+            directory = self.folder / "referencia"
+            directory.mkdir(parents=True, exist_ok=True)
+            catalog = self._save(self._catalog(), directory / self.CATALOG)
+            assembled, preview = self._assembled(self._pose(pose_name))
+            return [catalog,
+                    self._save(assembled, directory / self.ASSEMBLED.format(name=self.name)),
+                    self._save(preview, directory / self.PREVIEW.format(name=self.name))]
+        finally:
+            if opened:
+                pygame.quit()
 
+    # ------------------------------------------------------------------ hojas
 
-def render_catalog_sheet(pack : RigPack, pack_dir : Path, output_path : Path) -> Path:
-    parts = list(pack.partes.items())
-    cols = min(5, max(1, len(parts)))
-    rows = max(1, math.ceil(len(parts) / cols))
-    cell_w, cell_h = 260, 260
-    gap, margin, header_h = 16, 24, 56
-    width = margin * 2 + cols * cell_w + (cols - 1) * gap
-    height = margin * 2 + header_h + rows * cell_h + (rows - 1) * gap
+    def _catalog(self) -> Surface:
+        parts = list(self.pack.parts.items())
+        columns = min(self.COLUMNS, max(1, len(parts)))
+        rows = max(1, math.ceil(len(parts) / columns))
+        cell_w, cell_h = self.CELL
+        width = self.MARGIN * 2 + columns * cell_w + (columns - 1) * self.GAP
+        height = self.MARGIN * 2 + self.HEADER + rows * cell_h + (rows - 1) * self.GAP
+        sheet = Surface((width, height), pygame.SRCALPHA)
+        sheet.fill(self.SHEET_BG)
+        title = pygame.font.Font(None, 26).render(f"DISTORTIUM — {self.pack.character} ({len(parts)} partes)", True, self.TEXT)
+        sheet.blit(title, (self.MARGIN, self.MARGIN))
+        label_font = pygame.font.Font(None, 18)
+        for index, (filename, part) in enumerate(parts):
+            cell = Rect(self.MARGIN + (index % columns) * (cell_w + self.GAP),
+                        self.MARGIN + self.HEADER + (index // columns) * (cell_h + self.GAP), cell_w, cell_h)
+            pygame.draw.rect(sheet, self.CELL_BG, cell, border_radius=6)
+            pygame.draw.rect(sheet, self.CELL_BORDER, cell, width=1, border_radius=6)
+            sheet.blit(label_font.render(f"{filename} ({part.width}x{part.height})", True, self.LABEL), (cell.x + 8, cell.y + 8))
+            image = pygame.image.load(self.folder / "partes" / filename).convert_alpha()
+            room = Vector2(cell_w - 32, cell_h - 54)
+            scale = min(room.x / max(1, image.get_width()), room.y / max(1, image.get_height()), 1.0)
+            size = (max(1, round(image.get_width() * scale)), max(1, round(image.get_height() * scale)))
+            corner = (cell.x + (cell_w - size[0]) // 2, cell.y + 26 + (round(room.y) - size[1]) // 2)
+            sheet.blit(pygame.transform.smoothscale(image, size), corner)
+            pivot = (corner[0] + round(part.pivot_norm[0] * size[0]), corner[1] + round(part.pivot_norm[1] * size[1]))
+            self._cross(sheet, pivot)
+        return sheet
 
-    canvas = Surface((width, height), pygame.SRCALPHA, 32)
-    canvas.fill((22, 24, 30, 255))
-    font_title = pygame.font.Font(None, 26)
-    font_label = pygame.font.Font(None, 18)
-    title = font_title.render(
-        f"DISTORTIUM — {pack.personaje} ({len(parts)} partes)", True, (220, 224, 232)
-    )
-    canvas.blit(title, (margin, margin))
+    def _assembled(self, pose : Pose) -> tuple[Surface, Surface]:
+        skeleton = Skeleton.load(RigPackAdapter(self.pack).spec(), AssetManager(self.folder), self.HEIGHT)
+        placements = skeleton.solve(pose)
+        left, top, right, bottom = ReferenceSheets._bounds(placements)
+        size = (max(128, math.ceil(right - left) + self.PAD * 2), max(128, math.ceil(bottom - top) + self.PAD * 2))
+        ground = Vector2(-left + self.PAD, -top + self.PAD)
 
-    for index, (filename, part) in enumerate(parts):
-        col = index % cols
-        row = index // cols
-        cx = margin + col * (cell_w + gap)
-        cy = margin + header_h + row * (cell_h + gap)
-        pygame.draw.rect(canvas, (30, 33, 42, 255), (cx, cy, cell_w, cell_h), border_radius=6)
-        pygame.draw.rect(canvas, (52, 58, 72, 255), (cx, cy, cell_w, cell_h), width=1, border_radius=6)
+        assembled = Surface(size, pygame.SRCALPHA)
+        canvas = SurfaceRenderer(assembled)
+        canvas.begin_frame((0, 0, 0, 0))
+        skeleton.draw(canvas, ground, pose)
 
-        label = font_label.render(f"{filename} ({part.ancho_px}x{part.alto_px})", True, (195, 200, 212))
-        canvas.blit(label, (cx + 8, cy + 8))
+        preview = Surface((size[0], size[1] + self.PREVIEW_HEADER), pygame.SRCALPHA)
+        canvas = SurfaceRenderer(preview)
+        canvas.begin_frame(self.PREVIEW_BG)
+        origin = ground + Vector2(0, self.PREVIEW_HEADER)
+        skeleton.draw(canvas, origin, pose)
+        preview.blit(pygame.font.Font(None, 22).render(f"DISTORTIUM — {self.pack.character}", True, self.TEXT), (16, 12))
+        by_name = {placement.bone.spec.name: placement for placement in placements}
+        for placement in placements:
+            if placement.bone.parent is not None:
+                parent = by_name[placement.bone.parent.spec.name]
+                pygame.draw.line(preview, self.BONE_LINE, origin + parent.pivot, origin + placement.pivot, 3)
+        for placement in placements:
+            pygame.draw.circle(preview, self.BONE_LINE, origin + placement.pivot, 6)
+            pygame.draw.circle(preview, self.PIVOT, origin + placement.pivot, 4)
+        return assembled, preview
 
-        img = pygame.image.load(pack_dir / "partes" / filename).convert_alpha()
-        area_pad = 16
-        avail_w = cell_w - area_pad * 2
-        avail_h = cell_h - area_pad * 2 - 22
-        scale = min(avail_w / max(1, img.get_width()), avail_h / max(1, img.get_height()), 1.0)
-        draw_w = max(1, round(img.get_width() * scale))
-        draw_h = max(1, round(img.get_height() * scale))
-        scaled = pygame.transform.smoothscale(img, (draw_w, draw_h))
-        ox = cx + (cell_w - draw_w) // 2
-        oy = cy + 26 + (avail_h - draw_h) // 2
-        canvas.blit(scaled, (ox, oy))
+    # ------------------------------------------------------------------ ayudas
 
-        px = ox + round(part.pivote_norm[0] * draw_w)
-        py = oy + round(part.pivote_norm[1] * draw_h)
-        pygame.draw.line(canvas, (255, 80, 70, 255), (px - 7, py), (px + 7, py), 2)
-        pygame.draw.line(canvas, (255, 80, 70, 255), (px, py - 7), (px, py + 7), 2)
-        pygame.draw.circle(canvas, (255, 220, 70, 255), (px, py), 2)
+    def _pose(self, name : str | None) -> Pose:
+        '''La pose pedida; si no se pide, ``idle`` o la primera del pack (o el reposo si no hay).'''
+        poses = RigPackAdapter(self.pack).poses()
+        if not poses.poses:
+            return Pose()
+        chosen = name if name is not None else ("idle" if "idle" in poses.poses else poses.names[0])
+        return poses.pose(chosen)
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    pygame.image.save(canvas, output_path)
-    return output_path
+    def _cross(self, sheet : Surface, point : tuple[int, int]) -> None:
+        x, y = point
+        pygame.draw.line(sheet, self.BONE_LINE, (x - 7, y), (x + 7, y), 2)
+        pygame.draw.line(sheet, self.BONE_LINE, (x, y - 7), (x, y + 7), 2)
+        pygame.draw.circle(sheet, self.PIVOT, point, 2)
 
+    @staticmethod
+    def _bounds(placements : list[PiecePlacement]) -> tuple[float, float, float, float]:
+        '''Caja (izquierda, arriba, derecha, abajo) de todas las piezas giradas, en el espacio del modelo.'''
+        xs : list[float] = []
+        ys : list[float] = []
+        for placement in placements:
+            half = placement.bone.size / 2
+            for corner in (Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(-half.x, half.y), half):
+                point = placement.center + Skeleton._rotate(corner, placement.angle)
+                xs.append(point.x)
+                ys.append(point.y)
+            xs.append(placement.pivot.x)
+            ys.append(placement.pivot.y)
+        return min(xs), min(ys), max(xs), max(ys)
 
-def render_assembled_sheets(
-        pack : RigPack,
-        pack_dir : Path,
-        assembled_path : Path,
-        preview_path : Path,
-        *,
-        pose_name : str | None = None,
-        target_height : float = 520.0
-    ) -> tuple[Path, Path]:
-    rig = RigPackAdapter.to_rig_spec(pack, "partes")
-    skeleton = Skeleton.load(rig, AssetManager(pack_dir), target_height)
-    pose = _select_pose(pack, pose_name)
-    placements = skeleton.solve(pose)
-    min_x, min_y, max_x, max_y = _placement_bounds(placements)
+    @staticmethod
+    def _save(sheet : Surface, path : Path) -> Path:
+        pygame.image.save(sheet, path)
+        return path
 
-    pad = 40
-    top_extra = 44
-    width = max(128, math.ceil(max_x - min_x) + pad * 2)
-    height = max(128, math.ceil(max_y - min_y) + pad * 2)
-
-    assembled = Surface((width, height), pygame.SRCALPHA, 32)
-    assembled_renderer = OffscreenSurfaceRenderer(assembled)
-    assembled_renderer.begin_frame((0, 0, 0, 0))
-    ground = Vector2(-min_x + pad, -min_y + pad)
-    skeleton.draw(assembled_renderer, ground, pose)
-    assembled_renderer.end_frame()
-
-    assembled_path.parent.mkdir(parents=True, exist_ok=True)
-    pygame.image.save(assembled, assembled_path)
-
-    preview = Surface((width, height + top_extra), pygame.SRCALPHA, 32)
-    preview_renderer = OffscreenSurfaceRenderer(preview)
-    preview_renderer.begin_frame((20, 22, 28, 255))
-    preview_ground = Vector2(ground.x, ground.y + top_extra)
-    skeleton.draw(preview_renderer, preview_ground, pose)
-    preview_renderer.end_frame()
-
-    font = pygame.font.Font(None, 22)
-    header = font.render(f"DISTORTIUM — {pack.personaje}", True, (220, 224, 232))
-    preview.blit(header, (16, 12))
-
-    by_name = {p.bone.spec.name: p for p in placements}
-    for placement in placements:
-        if placement.bone.parent is not None:
-            parent = by_name[placement.bone.parent.spec.name]
-            start = preview_ground + parent.pivot
-            end = preview_ground + placement.pivot
-            pygame.draw.line(preview, (235, 85, 65, 255), start, end, 3)
-    for placement in placements:
-        pos = preview_ground + placement.pivot
-        pygame.draw.circle(preview, (235, 85, 65, 255), pos, 6)
-        pygame.draw.circle(preview, (255, 225, 80, 255), pos, 4)
-
-    preview_path.parent.mkdir(parents=True, exist_ok=True)
-    pygame.image.save(preview, preview_path)
-    return assembled_path, preview_path
-
-
-def generate_reference_sheets(
-        pack_dir : Path,
-        name : str | None = None,
-        *,
-        rig_path : Path | None = None,
-        pose_name : str | None = None,
-        target_height : float = 520.0
-    ) -> list[Path]:
-    created_display = _ensure_display()
-    try:
-        resolved_rig, resolved_name = _resolve_rig_file(pack_dir, name, rig_path)
-        pack = RigPack.load(resolved_rig)
-        ref_dir = pack_dir / "referencia"
-        catalog = render_catalog_sheet(pack, pack_dir, ref_dir / "hoja_catalogo_piezas.png")
-        assembled, preview = render_assembled_sheets(
-            pack,
-            pack_dir,
-            ref_dir / f"{resolved_name}_ensamblado.png",
-            ref_dir / f"{resolved_name}_esqueleto_preview.png",
-            pose_name=pose_name,
-            target_height=target_height,
-        )
-        return [catalog, assembled, preview]
-    finally:
-        if created_display:
-            pygame.quit()
+    @staticmethod
+    def _ensure_display() -> bool:
+        '''Abre pygame y una ventana oculta si hace falta (``convert_alpha`` la necesita). Devuelve si
+        la abrió (entonces la cierra quien llamó).'''
+        opened = False
+        if not pygame.get_init():
+            pygame.init()
+            opened = True
+        if pygame.display.get_surface() is None:
+            pygame.display.set_mode((1, 1), pygame.HIDDEN)
+            opened = True
+        return opened

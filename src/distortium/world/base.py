@@ -38,9 +38,11 @@ class World:
     ``trauma``: temblor de pantalla pedido por lo que pasa en el mundo (un rugido, un aterrizaje); el
     juego lo pasa a la cámara con ``take_trauma``.
     ``freeze``: congela la simulación un instante (*hit stop* al acertar un golpe); el dibujo sigue.
-    ``particles``: las ráfagas de partículas de impacto (``BurstLayer``), en la última capa del primer plano.
     ``vfx``: las imágenes de los efectos visuales (``VfxLibrary``), cargadas una vez por el nivel que
     arma el mundo. Quien crea un efecto desde ``update`` las toma de aquí (``world.vfx``).
+    ``particles``: las ráfagas de partículas de impacto (``BurstLayer``), un servicio del mundo como
+    ``shake`` o ``freeze``: quien quiera una ráfaga la pide con ``world.particles.burst(...)``. Se arma la
+    primera vez que se pide y queda como última capa del primer plano.
     '''
 
     background : Background
@@ -51,8 +53,10 @@ class World:
     systems : list[WorldSystem]
     trauma : float
     frozen : float          # s que quedan de congelamiento
+    slowed : float          # s que quedan de cámara lenta
+    slow_factor : float     # a qué fracción corre el tiempo mientras ``slowed`` > 0
     vfx : VfxLibrary
-    particles : BurstLayer
+    _particles : BurstLayer | None
 
     def __init__(
             self,
@@ -74,8 +78,16 @@ class World:
         self.systems = []
         self.trauma = 0.0
         self.frozen = 0.0
-        self.particles = BurstLayer(vfx)
-        self.foreground.layers.append(self.particles)
+        self.slowed = 0.0
+        self.slow_factor = 1.0
+        self._particles = None
+
+    @property
+    def particles(self) -> BurstLayer:
+        if self._particles is None:
+            self._particles = BurstLayer(self.vfx)
+            self.foreground.layers.append(self._particles)
+        return self._particles
 
     def add(self, entity : Entity) -> None:
         self.entities.append(entity)
@@ -86,6 +98,12 @@ class World:
     def freeze(self, duration : float) -> None:
         '''Congela entidades, sistemas y capas durante ``duration`` s (no se acumula: manda el más largo).'''
         self.frozen = max(self.frozen, duration)
+
+    def slow(self, duration : float, factor : float) -> None:
+        '''Cámara lenta: durante ``duration`` s (de tiempo real) el mundo corre a ``factor`` de velocidad.'''
+        if duration >= self.slowed:
+            self.slowed = duration
+            self.slow_factor = factor
 
     def shake(self, amount : float) -> None:
         '''Pide temblor de pantalla (0..1, se acumula).'''
@@ -100,6 +118,9 @@ class World:
         if self.frozen > 0:
             self.frozen = max(0.0, self.frozen - dt)
             return
+        if self.slowed > 0:
+            self.slowed = max(0.0, self.slowed - dt)
+            dt *= self.slow_factor
         self.background.update(dt)
         self.ground.update(dt)
         self.foreground.update(dt)

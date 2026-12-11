@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.entities.health import Health, HealthEvent
+from distortium.shared.config import Config
 from distortium.shared.timer import Timer
 
 if TYPE_CHECKING:
@@ -11,39 +11,43 @@ if TYPE_CHECKING:
 
 
 class HurtFeedback:
-    '''Observador de la vida del jugador: al recibir daño, hit-stop, temblor, sonido y viñeta roja.'''
+    '''Retroalimentación de recibir daño (patrón Observer de la vida del jugador), hermana de ``ParryFeedback``.
 
-    FREEZE_TIME : float = 0.06
-    SHAKE_AMOUNT : float = 0.3
-    FLASH_TIME : float = 0.25
+    Al recibir daño: congela el mundo ``HURT_FREEZE`` s, hace temblar la cámara (``HURT_SHAKE``) y enciende
+    el borde rojo de la pantalla ``HURT_FLASH_TIME`` s (``intensity``, lo dibuja el HUD). El sonido es de
+    ``CombatAudio``.
+
+    El aviso llega cuando el golpe se resuelve (durante el ``update`` del atacante) y el congelado sale en
+    el siguiente ``update``, que trae el mundo, igual que ``ParryFeedback``.
+    '''
 
     flash : Timer
-    world : World | None
+    pending : int               # golpes recibidos desde el último ``update``
 
     def __init__(self, health : Health) -> None:
-        self.flash = Timer(self.FLASH_TIME)
-        self.world = None
+        self.flash = Timer(Config.HURT_FLASH_TIME)
+        self.pending = 0
         health.subscribe(self._on_health)
 
     @property
     def intensity(self) -> float:
-        '''Cuánto se ve la viñeta roja, de 0 a 1.'''
-        return self.flash.remaining / self.FLASH_TIME
+        '''Cuánto se ve el borde rojo, de 0 a 1.'''
+        if self.flash.duration <= 0:
+            return 0.0
+        return self.flash.remaining / self.flash.duration
 
-    def bind(self, world : World) -> None:
-        self.world = world
-
-    def update(self, dt : float) -> None:
+    def update(self, dt : float, world : World) -> None:
         self.flash.update(dt)
+        if self.pending:
+            self.pending = 0
+            world.freeze(Config.HURT_FREEZE)
+            world.shake(Config.HURT_SHAKE)
 
     def reset(self) -> None:
         self.flash.stop()
+        self.pending = 0
 
     def _on_health(self, event : HealthEvent, amount : float) -> None:
-        if event != HealthEvent.DAMAGED:
-            return
-        self.flash.start()
-        SoundBank.shared().play(SoundCue.HURT)
-        if self.world is not None:
-            self.world.freeze(self.FREEZE_TIME)
-            self.world.shake(self.SHAKE_AMOUNT)
+        if event == HealthEvent.DAMAGED:
+            self.flash.start()
+            self.pending += 1

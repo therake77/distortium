@@ -5,8 +5,7 @@ import pytest
 
 from distortium.audio.music_player import MusicPlayer
 from distortium.input.input_state import InputState
-from distortium.render.renderer_factory import RendererFactory
-from distortium.scenes.death_policy import GameOverPolicy
+from distortium.scenes.death_policy import RetryLevel
 from distortium.scenes.game_flow import GameFlow
 from distortium.scenes.game_session import GameSession
 from distortium.scenes.progression import Progression
@@ -101,7 +100,8 @@ def test_duck_persists_across_loop_restart(player: MusicPlayer, backend: FakeBac
 
 
 def test_disabled_player_ignores_everything() -> None:
-    player = MusicPlayer(None, TRACK)
+    player = MusicPlayer.silent(TRACK)
+    assert not player.enabled
     player.start()
     player.update(0.016)
     player.duck()
@@ -123,23 +123,28 @@ def test_create_is_disabled_when_audio_off(monkeypatch: pytest.MonkeyPatch) -> N
     player.update(0.016)
 
 
-def test_flow_ducks_on_pause_and_restores_on_resume(monkeypatch: pytest.MonkeyPatch, backend: FakeBackend) -> None:
-    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
-    pygame.init()
-    RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "music-flow")
-    music = MusicPlayer(backend, TRACK)
-    music.start()
+def test_flow_always_has_music(display):
+    # Sin música explícita, GameFlow usa una en silencio: las escenas la usan sin preguntar
+    from distortium.challenges.records import ChallengeRecords
+    from distortium.render.text import TextCache
+
     flow = GameFlow(
         SceneManager(), AssetManager(Config.ASSETS_DIR), InputState(),
         pygame.Vector2(Config.W_WIDTH, Config.W_HEIGHT), GameSession("piso1"),
-        Progression(Config.LEVEL_ORDER), GameOverPolicy(), music=music,
+        Progression(Config.LEVEL_ORDER), RetryLevel(), ChallengeRecords(Path("nada.json")), TextCache(), lambda: None,
     )
-    flow.start("piso1")
-    flow.pause()
-    assert backend.volume == pytest.approx(Config.MUSIC_VOLUME * Config.MUSIC_DUCK_FACTOR)
-    flow.resume()
-    assert backend.volume == pytest.approx(Config.MUSIC_VOLUME)
-    flow.open_game_over()
-    assert backend.volume == pytest.approx(Config.MUSIC_VOLUME * Config.MUSIC_DUCK_FACTOR)
-    flow.retry_level()
-    assert backend.volume == pytest.approx(Config.MUSIC_VOLUME)
+    assert not flow.music.enabled
+    flow.music.duck()
+    flow.music.restore()
+
+
+def test_a_failing_backend_falls_back_to_silence(backend: FakeBackend) -> None:
+    def broken(path: Path) -> None:
+        raise pygame.error("sin audio")
+
+    backend.load = broken
+    player = MusicPlayer(backend, TRACK)
+    player.start()
+    assert not player.enabled
+    player.update(0.016)
+    player.duck()

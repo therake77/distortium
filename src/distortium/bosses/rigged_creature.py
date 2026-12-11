@@ -89,6 +89,11 @@ class RiggedCreature(Entity):
     def clip_time(self) -> float:
         return self.skeleton_visual.animator.time
 
+    def part_point(self, part : str, point : tuple[float, float]) -> Vector2:
+        '''Un punto de una pieza del esqueleto (medido en su PNG original) en el mundo; el centro si no existe.'''
+        found = self.skeleton_visual.locate(self, part, point)
+        return found[0] if found is not None else Vector2(self.center)
+
     def face(self, x : float) -> None:
         '''Mira hacia la coordenada ``x`` del mundo.'''
         if abs(x - self.center.x) > 1:

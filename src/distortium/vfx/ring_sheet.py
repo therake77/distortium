@@ -44,7 +44,7 @@ class RingSheet:
 
     @staticmethod
     def layout() -> ShelfAtlas:
-        return ShelfAtlas([(2 * radius + RingSheet.MARGIN,) * 2 for _, radius in tuple(RingSheet.keys())])
+        return ShelfAtlas([(2 * radius + RingSheet.MARGIN,) * 2 for _, radius in RingSheet.keys()])
 
     def frame(self, radius : float, width : int) -> Surface:
         '''El anillo de grosor ``width`` (el más cercano disponible) y radio ``radius`` (cuantizado).'''

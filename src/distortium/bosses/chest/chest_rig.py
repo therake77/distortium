@@ -1,18 +1,23 @@
-from __future__ import annotations
-
-from pathlib import Path
-
 from distortium.animation.bone import Point
+from distortium.animation.pose_library import PoseLibrary
 from distortium.animation.rig import RigSpec
-from distortium.animation.rig_pack import RigOverlay, RigPack, RigPackAdapter
-from distortium.shared.config import Config
+from distortium.animation.rig_pack import RigOverlay
+from distortium.animation.rig_pack_adapter import RigPackAdapter
 
 
 class ChestRig:
-    '''Esqueleto de El Cofre (jefe 2) cargado desde ``rig_cofre.json`` con contactos y punto débil.'''
+    '''El esqueleto del cofre (jefe 2): sale del pack ``assets/sprites/cofre`` (``rig_cofre.json``).
 
-    PACK_PATH : Path = Config.ASSETS_DIR / "sprites/new/Distortium_Jefe2_Cofre/rig_cofre.json"
-    ASSET_PREFIX : str = "sprites/new/Distortium_Jefe2_Cofre/partes/"
+    A diferencia del tigre, que escribe su ``RigSpec`` a mano, el cofre lo lee del pack del pipeline de
+    arte con ``RigPackAdapter`` (patrón Adapter). Lo propio del juego va en el ``RigOverlay``: los puntos
+    de apoyo de las garras (para que pisen el suelo) y la corona de la fase 2, que no cuenta para medir
+    el alto. Los nombres de los huesos son los del pack.
+
+    ``PEARL_LOCAL``: el centro de la perla, medido en su PNG (``06_perla_opaca.png``); con
+    ``RiggedCreature.part_point`` da dónde está en el mundo.
+    '''
+
+    FOLDER : str = "sprites/cofre"
 
     BOX_ROOT : str = "box_root"
     LID : str = "lid"
@@ -21,26 +26,22 @@ class ChestRig:
     TEETH_LOWER : str = "teeth_lower"
     CUSHION : str = "cushion"
     PEARL_WEAKPOINT : str = "pearl_weakpoint"
-    FRONT_THIGH_FAR : str = "front_thigh_far"
-    FRONT_SHIN_FAR : str = "front_shin_far"
     FRONT_PAW_FAR : str = "front_paw_far"
-    FRONT_THIGH_NEAR : str = "front_thigh_near"
-    FRONT_SHIN_NEAR : str = "front_shin_near"
     FRONT_PAW_NEAR : str = "front_paw_near"
-    REAR_THIGH_FAR : str = "rear_thigh_far"
-    REAR_SHIN_FAR : str = "rear_shin_far"
     REAR_PAW_FAR : str = "rear_paw_far"
-    REAR_THIGH_NEAR : str = "rear_thigh_near"
-    REAR_SHIN_NEAR : str = "rear_shin_near"
     REAR_PAW_NEAR : str = "rear_paw_near"
 
     PEARL_LOCAL : Point = (36.0, 36.0)
     PAW_FRONT_CONTACTS : tuple[Point, ...] = ((28.0, 78.0), (92.0, 78.0))
     PAW_REAR_CONTACTS : tuple[Point, ...] = ((28.0, 78.0), (94.0, 78.0))
 
+    GEMS : tuple[str, ...] = ("14_gema_rubi.png", "15_gema_esmeralda.png", "16_gema_zafiro.png")
+    GLINT : str = "17_destello_senuelo.png"
+    COIN : str = "sprites/cofre/efectos/moneda.png"
+
     @classmethod
-    def pack(cls) -> RigPack:
-        return RigPack.load(cls.PACK_PATH)
+    def adapter(cls) -> RigPackAdapter:
+        return RigPackAdapter.load(cls.FOLDER)
 
     @classmethod
     def spec(cls) -> RigSpec:
@@ -53,4 +54,13 @@ class ChestRig:
             },
             measured={cls.CROWN_F2: False},
         )
-        return RigPackAdapter.to_rig_spec(cls.pack(), cls.ASSET_PREFIX, overlay)
+        return cls.adapter().spec(overlay)
+
+    @classmethod
+    def poses(cls) -> PoseLibrary:
+        return cls.adapter().poses()
+
+    @classmethod
+    def part_image(cls, part : str) -> str:
+        '''Ruta (relativa a ``assets/``) de una pieza suelta del pack: las gemas y el destello.'''
+        return cls.adapter().image(part)

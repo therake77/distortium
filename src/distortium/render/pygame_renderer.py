@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import weakref
-from typing import ClassVar, override
+from typing import override
 
 import pygame
 from pygame import Rect, Surface, Vector2
@@ -43,10 +43,9 @@ class TransformCache:
     '''
 
     ANGLE_STEP : float = 2.0
-    ANGLE_STEPS : int = round(360 / ANGLE_STEP)
     MAX_ENTRIES : int = 512
     MAX_PIXELS : int = 16_000_000       # ~64 MB por imagen original
-    NEUTRAL_COLORS : ClassVar[dict[BlendMode, tuple[int, int, int]]] = {
+    NEUTRAL_COLORS : dict[BlendMode, tuple[int, int, int]] = {
         BlendMode.ADD: (0, 0, 0),
         BlendMode.MULTIPLY: (255, 255, 255),
     }
@@ -70,8 +69,8 @@ class TransformCache:
             alpha : int = 255,
             tint : RGB | None = None
         ) -> Surface:
-        steps = round(angle / self.ANGLE_STEP) % self.ANGLE_STEPS if angle else 0
-        key = (flip_x, flip_y, steps, round(scale, 3) if scale != 1 else 1, blend, 255 if blend is BlendMode.NORMAL else alpha, tint)
+        steps = round(angle / self.ANGLE_STEP) % round(360 / self.ANGLE_STEP)
+        key = (flip_x, flip_y, steps, round(scale, 3), blend, 255 if blend is BlendMode.NORMAL else alpha, tint)
         image = self.entries.pop(key, None)
         if image is None:
             source = self._source()
@@ -143,7 +142,7 @@ class PygameRenderer(Renderer):
 
     BACKEND : str = "pygame"
 
-    BLEND_FLAGS : ClassVar[dict[BlendMode, int]] = {
+    BLEND_FLAGS : dict[BlendMode, int] = {
         BlendMode.NORMAL: 0,
         BlendMode.ADD: pygame.BLEND_RGB_ADD,
         BlendMode.MULTIPLY: pygame.BLEND_RGB_MULT,
@@ -156,7 +155,6 @@ class PygameRenderer(Renderer):
     _in_frame : bool
 
     def __init__(self, width : int, height : int, caption : str = "") -> None:
-        super().__init__()
         self.screen = pygame.display.set_mode((width, height))
         pygame.display.set_caption(caption)
         self._target = self.screen
@@ -247,10 +245,6 @@ class PygameRenderer(Renderer):
         shot = self.screen.copy()
         self._canvas.composite(shot)        # tramo con vista todavía abierto: se incluye
         return shot
-
-    @override
-    def close(self) -> None:
-        self.clear_text_cache()
 
     def _open_target(self, view : Matrix3, blank : bool) -> Surface:
         if view.is_identity:

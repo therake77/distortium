@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import weakref
 from dataclasses import dataclass
-from typing import ClassVar
 
 import pygame
 from OpenGL import GL
@@ -113,7 +112,7 @@ class GLTextureCache:
     cerrar el renderer) borra todas.
     '''
 
-    FILTERS : ClassVar[dict[str, int]] = {
+    FILTERS : dict[str, int] = {
         "nearest": GL.GL_NEAREST,
         "linear": GL.GL_LINEAR,
     }

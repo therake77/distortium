@@ -66,6 +66,18 @@ class SkeletonVisual(Visual):
         else:
             self.hidden.discard(part)
 
+    def locate(self, entity : Entity, part : str, point : tuple[float, float]) -> tuple[Vector2, float] | None:
+        '''Dónde está ahora ``point`` (medido en el PNG original de la pieza ``part``) en el MUNDO, y el
+        ángulo de la pieza en pantalla (ya espejado si mira a la izquierda). Sirve para que un efecto
+        siga una parte del cuerpo: los ojos del tigre, la punta del diapasón.'''
+        found = self.skeleton.locate(self.animator.pose, part, point)
+        if found is None:
+            return None
+        local, angle = found
+        sign = -1 if self.flip_x else 1
+        origin = entity.position + self.ground + Vector2(sign * self.forward, 0)
+        return Vector2(origin.x + sign * local.x, origin.y + local.y), sign * angle
+
     @override
     def draw(self, renderer : Renderer, screen_pos : Vector2) -> None:
         shift = Vector2(-self.forward if self.flip_x else self.forward, 0)

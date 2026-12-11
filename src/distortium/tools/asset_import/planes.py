@@ -41,7 +41,7 @@ class Plane:
     Es inmutable: cada operación devuelve un plano nuevo.
     '''
 
-    __slots__ = ("size", "values")
+    __slots__ = ("values", "size")
 
     values : bytes
     size : tuple[int, int]
@@ -97,7 +97,7 @@ class RgbaImage:
     (los bordes), que son pocos.
     '''
 
-    __slots__ = ("a", "b", "g", "r")
+    __slots__ = ("r", "g", "b", "a")
 
     r : Plane
     g : Plane

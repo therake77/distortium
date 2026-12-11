@@ -4,13 +4,12 @@ from typing import TYPE_CHECKING, override
 
 from pygame import Vector2
 
-from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.bosses.chest.chest_clips import ChestClips as C
 from distortium.bosses.chest.chest_events import ChestEvent
 from distortium.bosses.chest.chest_rig import ChestRig
 from distortium.bosses.chest.chest_tuning import ChestTuning as T
 from distortium.bosses.chest.coin import CoinProjectile
-from distortium.bosses.chest.gem_decoy import GemDecoy, TelegraphGlint
+from distortium.bosses.chest.gem_decoy import GemDecoy
 from distortium.entities.effects import MistEffect, RingEffect
 from distortium.entities.state_machine import State, StateMachine
 
@@ -19,9 +18,14 @@ if TYPE_CHECKING:
 
 
 class ChestState(State["Chest"]):
-    '''Estado base de El Cofre: arranca su clip en ``enter`` y provee frenado común.'''
+    '''Base de los estados del cofre, con ayudas comunes. Cada estado arranca su clip en ``enter``.
+
+    ``EXPOSED``: la tapa está abierta y la perla a la vista (es lo único que se puede golpear; ver
+    ``Chest.hurtbox``).
+    '''
 
     CLIP : str = C.IDLE
+    EXPOSED : bool = False
 
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
@@ -29,14 +33,18 @@ class ChestState(State["Chest"]):
 
     @staticmethod
     def brake(owner : Chest, dt : float, rate : float = 2400.0) -> None:
+        '''Frena en el suelo hasta quedar quieto.'''
         if owner.body is None:
             return
         v = owner.body.velocity
         v.x = max(0.0, v.x - rate * dt) if v.x > 0 else min(0.0, v.x + rate * dt)
 
 
+# ---------------------------------------------------------------------- reposo y ventana
+
 class IdleClosed(ChestState):
-    '''Cerrado entre maniobras: observa al jugador y elige su próximo ataque.'''
+    '''Cerrado entre ataques: mira al jugador y, pasado un rato, elige el siguiente ataque (en rueda:
+    mordida, lluvia de gemas, monedas).'''
 
     CLIP = C.IDLE
 
@@ -47,9 +55,8 @@ class IdleClosed(ChestState):
 
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
-        if self.duration < 0.0:
-            span = T.IDLE_TIME_F2 if owner.in_phase_two else T.IDLE_TIME
-            self.duration = owner.rng.uniform(*span)
+        if self.duration < 0:
+            self.duration = owner.rng.uniform(*(T.IDLE_TIME_F2 if owner.in_phase_two else T.IDLE_TIME))
         super().enter(owner, machine)
 
     @override
@@ -57,14 +64,15 @@ class IdleClosed(ChestState):
         self.brake(owner, dt)
         owner.face(owner.target.center.x)
         if machine.time >= self.duration:
-            return owner.choose_next_attack()
+            return owner.next_attack()
         return None
 
 
 class OpenWindow(ChestState):
-    '''Tapa abierta tras un ataque: deja expuesta la perla opaca por una ventana limitada.'''
+    '''La tapa queda abierta después de cada ataque: la perla, expuesta, es la ventana para castigar.'''
 
     CLIP = C.OPEN
+    EXPOSED = True
 
     duration : float
 
@@ -73,7 +81,7 @@ class OpenWindow(ChestState):
 
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
-        if self.duration < 0.0:
+        if self.duration < 0:
             self.duration = T.OPEN_TIME_F2 if owner.in_phase_two else T.OPEN_TIME
         owner.face(owner.target.center.x)
         super().enter(owner, machine)
@@ -81,36 +89,31 @@ class OpenWindow(ChestState):
     @override
     def update(self, owner : Chest, machine : StateMachine[Chest], dt : float) -> State[Chest] | None:
         self.brake(owner, dt)
-        if machine.time >= self.duration:
-            return IdleClosed()
-        return None
+        return IdleClosed() if machine.time >= self.duration else None
 
+
+# ---------------------------------------------------------------------- mordida de tapa (dorada)
 
 class BiteWindup(ChestState):
-    '''Anticipación de la mordida de tapa con destello dorado parriable.'''
+    '''Anticipación de la mordida: se echa atrás con la tapa alta y destella dorado (se puede rebatir).'''
 
     CLIP = C.BITE_WINDUP
 
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
         owner.face(owner.target.center.x)
-        SoundBank.shared().play(SoundCue.GOLDEN_CHIME)
-        if owner.world is not None:
-            glint_pos = owner.mouth
-            owner.world.add(TelegraphGlint(owner.world.vfx, glint_pos, T.TELEGRAPH_GOLD, T.BITE_WINDUP))
-            owner.world.add(RingEffect(owner.world.vfx, glint_pos, 8, 36, 0.30, T.TELEGRAPH_GOLD, width=3, frames=6))
+        owner.warn(parryable=True, duration=T.BITE_WINDUP)
         super().enter(owner, machine)
 
     @override
     def update(self, owner : Chest, machine : StateMachine[Chest], dt : float) -> State[Chest] | None:
         self.brake(owner, dt)
-        if machine.time >= T.BITE_WINDUP:
-            return Bite()
-        return None
+        return Bite() if machine.time >= T.BITE_WINDUP else None
 
 
 class Bite(ChestState):
-    '''Golpe de mordida hacia adelante: si es rebatido, queda aturdido con la perla expuesta.'''
+    '''La tapa muerde hacia adelante con un salto corto. Rebatida, el cofre queda aturdido y abierto
+    (``Chest.stun``); si no, queda abierto igual (``OpenWindow``).'''
 
     CLIP = C.BITE
 
@@ -126,40 +129,40 @@ class Bite(ChestState):
             if owner.body is not None:
                 owner.body.velocity.x = owner.facing * T.BITE_LUNGE_SPEED
             if owner.world is not None:
-                owner.hit_area(owner.front_area(T.BITE_REACH[0], T.BITE_REACH[1], 36), owner.world)
+                owner.hit_area(owner.front_area(*T.BITE_REACH, T.BITE_OVERLAP), owner.world)
         else:
             self.brake(owner, dt)
-        if t >= T.BITE_ACTIVE + T.BITE_RECOVER:
-            return OpenWindow()
-        return None
+        return OpenWindow() if t >= T.BITE_ACTIVE + T.BITE_RECOVER else None
 
 
 class ChestStunned(ChestState):
-    '''Aturdido tras ser rebatida la mordida: tapa abierta y perla opaca expuesta.'''
+    '''Aturdido (le rebatieron la mordida, o el acorde perfecto): ladeado, abierto, con la perla expuesta.'''
 
     CLIP = C.STUNNED
+    EXPOSED = True
 
     duration : float
 
-    def __init__(self, duration : float = T.PARRY_STUN) -> None:
+    def __init__(self, duration : float) -> None:
         self.duration = duration
 
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
         if owner.world is not None:
-            owner.world.add(RingEffect(owner.world.vfx, owner.pearl_world_position(), 8, 44, 0.32, T.TELEGRAPH_GOLD, width=3, frames=6))
+            owner.world.add(RingEffect(owner.world.vfx, owner.pearl_point(), 8, 44, 0.32, T.TELEGRAPH_GOLD, width=3, frames=6))
         super().enter(owner, machine)
 
     @override
     def update(self, owner : Chest, machine : StateMachine[Chest], dt : float) -> State[Chest] | None:
         self.brake(owner, dt, rate=1200.0)
-        if machine.time >= self.duration:
-            return IdleClosed(0.25)
-        return None
+        return IdleClosed(0.25) if machine.time >= self.duration else None
 
+
+# ---------------------------------------------------------------------- lluvia de gemas (roja)
 
 class GemRain(ChestState):
-    '''Lluvia de gemas señuelo con aviso rojo y marcas en el suelo.'''
+    '''Destella rojo y escupe gemas señuelo que caen sobre marcas rojas: la primera, sobre el jugador; el
+    resto, repartidas por la arena. No se rebaten: se esquivan.'''
 
     CLIP = C.GEM_RAIN
 
@@ -171,11 +174,7 @@ class GemRain(ChestState):
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
         owner.face(owner.target.center.x)
-        SoundBank.shared().play(SoundCue.RED_DISSONANCE)
-        if owner.world is not None:
-            glint_pos = owner.mouth
-            owner.world.add(TelegraphGlint(owner.world.vfx, glint_pos, T.TELEGRAPH_RED, T.GEM_RAIN_WINDUP))
-            owner.world.add(RingEffect(owner.world.vfx, glint_pos, 10, 42, 0.34, T.TELEGRAPH_RED, width=3, frames=6))
+        owner.warn(parryable=False, duration=T.GEM_RAIN_WINDUP)
         super().enter(owner, machine)
 
     @override
@@ -183,40 +182,39 @@ class GemRain(ChestState):
         self.brake(owner, dt)
         if not self.spawned and machine.time >= T.GEM_RAIN_WINDUP:
             self.spawned = True
-            self._spawn_gems(owner)
-        if machine.time >= T.GEM_RAIN_TIME:
-            return OpenWindow()
-        return None
+            self._drop_gems(owner)
+        return OpenWindow() if machine.time >= T.GEM_RAIN_TIME else None
 
     @staticmethod
-    def _spawn_gems(owner : Chest) -> None:
-        if owner.world is None:
-            return
+    def columns(owner : Chest) -> list[float]:
+        '''Dónde cae cada gema: la primera sobre el jugador; el resto, repartidas con un desvío al azar.'''
         count = T.GEM_RAIN_COUNT_F2 if owner.in_phase_two else T.GEM_RAIN_COUNT
-        margin = 72.0
-        left = owner.arena.left + margin
-        right = owner.arena.right - margin
+        margin = T.GEM_RAIN_MARGIN
+        left, right = owner.arena.left + margin, owner.arena.right - margin
         span = max(1.0, right - left)
-        columns : list[float] = [owner.arena.clamp_x(owner.target.center.x, margin)]
+        columns = [owner.arena.clamp_x(owner.target.center.x, margin)]
         for index in range(1, count):
-            slot = left + span * (index / max(1, count - 1))
-            jitter = owner.rng.uniform(-36.0, 36.0)
-            columns.append(owner.arena.clamp_x(slot + jitter, margin))
-        for idx, col_x in enumerate(columns):
-            gem = GemDecoy(
-                owner.world.vfx,
-                col_x,
-                owner.arena.floor_y,
-                owner.target,
-                variant=idx,
-                delay=idx * 0.08,
-            )
-            gem.attach_mark(owner.world)
-            owner.world.add(gem)
+            slot = left + span * index / max(1, count - 1)
+            columns.append(owner.arena.clamp_x(slot + owner.rng.uniform(-T.GEM_RAIN_JITTER, T.GEM_RAIN_JITTER), margin))
+        return columns
 
+    @classmethod
+    def _drop_gems(cls, owner : Chest) -> None:
+        world = owner.world
+        if world is None:
+            return
+        sprites = owner.sprites
+        for index, x in enumerate(cls.columns(owner)):
+            gem = GemDecoy(world.vfx, sprites.gems[index % len(sprites.gems)], sprites.gem_glint, x,
+                           owner.arena.floor_y, owner.target, delay=index * T.GEM_STAGGER)
+            gem.place_mark(world)
+            world.add(gem)
+
+
+# ---------------------------------------------------------------------- monedas (doradas)
 
 class CoinVolley(ChestState):
-    '''Lanza monedas doradas rebotadoras por la arena.'''
+    '''Destella dorado y escupe monedas que rebotan por la arena hacia el jugador. Se pueden rebatir.'''
 
     CLIP = C.GEM_RAIN
 
@@ -228,36 +226,35 @@ class CoinVolley(ChestState):
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
         owner.face(owner.target.center.x)
-        SoundBank.shared().play(SoundCue.GOLDEN_CHIME)
-        if owner.world is not None:
-            owner.world.add(TelegraphGlint(owner.world.vfx, owner.mouth, T.TELEGRAPH_GOLD, 0.30))
+        owner.warn(parryable=True, duration=T.COIN_GLINT_TIME)
         super().enter(owner, machine)
 
     @override
     def update(self, owner : Chest, machine : StateMachine[Chest], dt : float) -> State[Chest] | None:
         self.brake(owner, dt)
-        if not self.spawned and machine.time >= 0.22:
+        if not self.spawned and machine.time >= T.COIN_TOSS_DELAY:
             self.spawned = True
-            self._spawn_coins(owner)
-        if machine.time >= T.COIN_TOSS_TIME:
-            return OpenWindow()
-        return None
+            self._toss_coins(owner)
+        return OpenWindow() if machine.time >= T.COIN_TOSS_TIME else None
 
     @staticmethod
-    def _spawn_coins(owner : Chest) -> None:
-        if owner.world is None:
+    def _toss_coins(owner : Chest) -> None:
+        world = owner.world
+        if world is None:
             return
         count = T.COIN_COUNT_F2 if owner.in_phase_two else T.COIN_COUNT
         direction = 1 if owner.target.center.x >= owner.center.x else -1
-        for idx in range(count):
-            speed_x = direction * (T.COIN_SPEED_X + idx * 95.0)
-            speed_y = -(T.COIN_SPEED_Y + (idx % 2) * 110.0)
-            coin = CoinProjectile(owner.mouth, Vector2(speed_x, speed_y), owner.arena, owner.target)
-            owner.world.add(coin)
+        for index in range(count):
+            velocity = Vector2(direction * (T.COIN_SPEED_X + index * T.COIN_SPEED_STEP),
+                               -(T.COIN_SPEED_Y + (index % 2) * T.COIN_SPEED_Y_STEP))
+            world.add(CoinProjectile(owner.sprites.coin, owner.mouth, velocity, owner.arena, owner.target))
 
+
+# ---------------------------------------------------------------------- fases y final
 
 class PhaseTwoTransform(ChestState):
-    '''Transición a fase 2: muestra la corona barroca y convoca al espejo.'''
+    '''A la mitad de la vida se corona: aparece la corona barroca y avisa (``PHASE_TWO``); el director
+    de la pelea convoca al espejo.'''
 
     CLIP = C.PHASE2
 
@@ -275,24 +272,24 @@ class PhaseTwoTransform(ChestState):
     @override
     def update(self, owner : Chest, machine : StateMachine[Chest], dt : float) -> State[Chest] | None:
         self.brake(owner, dt)
-        if machine.time >= T.PHASE2_TIME:
-            return IdleClosed(0.35)
-        return None
+        return IdleClosed(0.35) if machine.time >= T.PHASE2_TIME else None
 
 
 class LastBreath(ChestState):
-    '''Último aliento: pierde corona y colmillos, quedando una simple caja con la perla expuesta.'''
+    '''Último aliento: pierde la corona y los dientes, queda una caja abierta con la perla expuesta y ya
+    no ataca. Hasta caer.'''
 
     CLIP = C.OPEN
+    EXPOSED = True
 
     @override
     def enter(self, owner : Chest, machine : StateMachine[Chest]) -> None:
         owner.in_last_breath = True
-        owner.skeleton_visual.set_part_hidden(ChestRig.CROWN_F2, True)
-        owner.skeleton_visual.set_part_hidden(ChestRig.TEETH_UPPER, True)
-        owner.skeleton_visual.set_part_hidden(ChestRig.TEETH_LOWER, True)
+        owner.in_phase_two = True
+        for part in (ChestRig.CROWN_F2, ChestRig.TEETH_UPPER, ChestRig.TEETH_LOWER):
+            owner.skeleton_visual.set_part_hidden(part, True)
         if owner.world is not None:
-            owner.world.add(RingEffect(owner.world.vfx, owner.pearl_world_position(), 10, 56, 0.40, T.PEARL_ACCENT, width=3, frames=7))
+            owner.world.add(RingEffect(owner.world.vfx, owner.pearl_point(), 10, 56, 0.40, T.PEARL_ACCENT, width=3, frames=7))
         owner.emit(ChestEvent.LAST_BREATH)
         super().enter(owner, machine)
 
@@ -304,10 +301,9 @@ class LastBreath(ChestState):
 
 
 class ChestDissolve(ChestState):
-    '''Derrota final: el cofre se deshace en polvo dorado.'''
+    '''Derrota: se deshace en polvo dorado. Al terminar avisa (``DISSOLVED``) y desaparece.'''
 
     CLIP = C.DISSOLVE
-    PUFF_EVERY : float = 0.16
 
     puff : float
 
@@ -320,23 +316,14 @@ class ChestDissolve(ChestState):
         k = min(machine.time / T.DISSOLVE_TIME, 1.0)
         owner.opacity = 1.0 - k
         self.puff -= dt
-        if self.puff <= 0.0 and owner.world is not None and k < 0.92:
-            self.puff = self.PUFF_EVERY
+        world = owner.world
+        if self.puff <= 0 and world is not None and k < 0.92:
+            self.puff = T.DISSOLVE_PUFF_EVERY
             box = owner.rect
-            x = box.left + owner.rng.uniform(0.1, 0.9) * box.width
-            y = box.bottom - owner.rng.uniform(0.15, 0.85) * box.height
-            owner.world.add(
-                MistEffect(
-                    owner.world.vfx,
-                    Vector2(x, y),
-                    10,
-                    38,
-                    0.95,
-                    (242, 206, 116, 210),
-                    velocity=Vector2(owner.rng.uniform(-22.0, 22.0), -52.0),
-                    squash=0.75,
-                )
-            )
+            point = Vector2(box.left + owner.rng.uniform(0.1, 0.9) * box.width,
+                            box.bottom - owner.rng.uniform(0.15, 0.85) * box.height)
+            world.add(MistEffect(world.vfx, point, 10, 38, 0.95, T.DUST,
+                                 velocity=Vector2(owner.rng.uniform(-22.0, 22.0), -52.0), squash=0.75))
         if k >= 1.0:
             owner.emit(ChestEvent.DISSOLVED)
             owner.kill()

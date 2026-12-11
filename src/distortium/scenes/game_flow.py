@@ -1,21 +1,29 @@
+from __future__ import annotations
+
 from collections.abc import Callable
-from pathlib import Path
 
 from pygame import Vector2
 
 from distortium.audio.music_player import MusicPlayer
+from distortium.challenges.challenge import Challenge
+from distortium.challenges.records import ChallengeRecords, RecordUpdate
+from distortium.challenges.run_stats import RunStats
 from distortium.input.input_state import InputState
+from distortium.render.text import TextCache
+from distortium.scenes.challenge_result_scene import ChallengeResultScene
+from distortium.scenes.challenge_select_scene import ChallengeSelectScene
 from distortium.scenes.death_policy import DeathPolicy
 from distortium.scenes.ending_scene import EndingScene
 from distortium.scenes.fade_transition import FadeTransition
 from distortium.scenes.game_over_scene import GameOverScene
+from distortium.scenes.game_mode import ChallengeMode, StoryMode
 from distortium.scenes.game_session import GameSession
 from distortium.scenes.gameplay_scene import GameplayScene
+from distortium.scenes.main_menu_scene import MainMenuScene
 from distortium.scenes.pause_scene import PauseScene
 from distortium.scenes.progression import Progression
 from distortium.scenes.scene import Scene
 from distortium.scenes.scene_manager import SceneManager
-from distortium.scenes.title_scene import TitleScene
 from distortium.scenes.vignette_scene import VignetteScene
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
@@ -24,14 +32,27 @@ from distortium.shared.config import Config
 class GameFlow:
     '''El recorrido de la partida: qué escena viene después de cada cosa (patrón Mediator).
 
-    Reúne lo que comparten las escenas (recursos, entrada, tamaño de la vista) y lo que sobrevive
-    entre ellas (``GameSession``). Las escenas no se conocen entre sí: avisan aquí (``player_died``,
-    ``complete_level``) y el flujo pide el cambio al ``SceneManager`` con su transición:
+    Reúne lo que comparten las escenas (recursos, entrada, texto, tamaño de la vista, registros) y lo
+    que sobrevive entre ellas (``GameSession``). Las escenas no se conocen entre sí: avisan aquí y el
+    flujo pide el cambio al ``SceneManager`` con su transición.
 
-    - morir: lo decide la ``DeathPolicy`` (hoy ``RetryLevel`` -> ``retry_level``);
-    - completar un nivel: ``Progression`` dice cuál sigue, con un fundido a negro.
+    Recorrido::
 
-    Futuras escenas (``MainMenuScene``, ``PauseScene``, ``GameOverScene``) se construirían desde aquí.
+        menú principal -> Historia -> intro (viñetas) -> pisos (StoryMode) -> final (estrellas, viñetas) -> menú
+                                                          muere -> game over -> reintentar | menú
+                       -> Desafío  -> selección -> juego (ChallengeMode) -> resultados
+                       -> Salir    -> ``on_quit`` (lo pone ``Game``)
+
+    Cómo empieza la partida lo decide el modo (``GameMode.begin``): la historia pasa por la intro, el
+    desafío entra directo a la arena. En el juego, completar un nivel y morir también los decide el modo:
+    la historia pasa de piso o abre el final (``Progression``) y al morir sigue su ``DeathPolicy`` (el
+    game over); el desafío muestra los resultados. Esc abre la pausa (``PauseScene``, apilada encima del
+    juego congelado), que puede abandonar (el modo decide adónde se vuelve). La pausa, las viñetas y el
+    game over bajan la música mientras están a la vista (cada escena en su ``enter``/``exit``).
+
+    ``music``: la música de fondo (``MusicPlayer``), una sola para todo el juego: empieza en el menú y
+    sigue entre escenas. Siempre existe (sin audio, en silencio), así que las escenas la usan sin
+    preguntar: ``flow.music.duck()`` la baja (pausa, viñetas) y ``flow.music.restore()`` la devuelve.
     '''
 
     scenes : SceneManager
@@ -41,9 +62,10 @@ class GameFlow:
     session : GameSession
     progression : Progression
     death_policy : DeathPolicy
-    quit_requested : bool
+    records : ChallengeRecords
+    text : TextCache
+    on_quit : Callable[[], None]
     music : MusicPlayer
-    _on_quit : Callable[[], None] | None
 
     def __init__(
             self,
@@ -54,7 +76,9 @@ class GameFlow:
             session : GameSession,
             progression : Progression,
             death_policy : DeathPolicy,
-            on_quit : Callable[[], None] | None = None,
+            records : ChallengeRecords,
+            text : TextCache,
+            on_quit : Callable[[], None],
             music : MusicPlayer | None = None
         ) -> None:
         self.scenes = scenes
@@ -64,97 +88,112 @@ class GameFlow:
         self.session = session
         self.progression = progression
         self.death_policy = death_policy
-        self.quit_requested = False
-        self._on_quit = on_quit
-        self.music = music or MusicPlayer(None, Path())
+        self.records = records
+        self.text = text
+        self.on_quit = on_quit
+        self.music = music if music is not None else MusicPlayer.silent()
 
-    def start(self, level : str) -> None:
-        '''Arranca la partida en ``level`` (sin transición: se llama antes del bucle).'''
-        self.quit_requested = False
-        self.session.start_level(level)
+    def start(self, scene : str) -> None:
+        '''Arranca el juego (sin transición: se llama antes del bucle). ``scene`` es "menu" o el nombre
+        de un nivel, que se juega directo en modo historia (para desarrollar; ver ``Config.START_SCENE``).'''
+        if scene == "menu":
+            self.scenes.change(lambda: MainMenuScene(self))
+            return
+        self.session.mode = self._story()
+        self.session.start_level(scene)
         self.scenes.change(self._gameplay)
 
-    def start_title(self) -> None:
-        '''Arranca en la pantalla de título (sin transición: para inicio directo al menú).'''
-        self.quit_requested = False
-        self.scenes.change(self._title)
+    # ------------------------------------------------------------------ menús
 
-    def start_intro(self) -> None:
-        '''Inicia las viñetas de introducción con fundido.'''
-        self.scenes.change(self._intro, FadeTransition())
+    def main_menu(self) -> None:
+        self.scenes.change(lambda: self._menu(MainMenuScene(self)), FadeTransition())
 
-    def start_from_intro(self) -> None:
-        '''Entra al primer piso de la progresión al terminar la introducción.'''
-        first = self.progression.first
-        self.scenes.change(lambda: self._enter(first), FadeTransition())
+    def start_story(self) -> None:
+        '''Historia, siempre desde el principio (todavía no se guarda el progreso): la empieza el modo.'''
+        mode = self._story()
+        self.session.mode = mode
+        mode.begin(self)
+
+    def challenge_select(self) -> None:
+        self.scenes.change(lambda: self._menu(ChallengeSelectScene(self)), FadeTransition())
+
+    def start_challenge(self, challenge : Challenge) -> None:
+        mode = ChallengeMode(challenge, self.records)
+        self.session.mode = mode
+        mode.begin(self)
+
+    def show_result(self, challenge : Challenge, stats : RunStats, update : RecordUpdate) -> None:
+        '''Termina un desafío: la pantalla de resultados (con el fundido pálido de la niebla si murió).'''
+        color = Config.FADE_COLOR if stats.victory else Config.DEATH_FADE_COLOR
+        self.scenes.change(lambda: self._menu(ChallengeResultScene(self, challenge, stats, update)), FadeTransition(color))
+
+    def quit(self) -> None:
+        self.on_quit()
+
+    # ------------------------------------------------------------------ pausa
 
     def pause(self) -> None:
-        '''Apila la pausa sobre la escena activa sin destruirla.'''
-        if self.scenes.transitioning or isinstance(self.scenes.current, PauseScene):
-            return
-        self.input.clear()
-        self.music.duck()
-        self.scenes.push(PauseScene(self))
+        if not self.scenes.transitioning:
+            self.scenes.push(PauseScene(self))
 
     def resume(self) -> None:
-        '''Cierra la pausa activa y devuelve el control a la escena inferior.'''
         if isinstance(self.scenes.current, PauseScene):
             self.scenes.pop()
-            self.input.clear()
-            self.music.restore()
 
-    def restart_level(self) -> None:
-        '''Reinicia el nivel actual desde el checkpoint de sesión.'''
-        self.music.restore()
-        self.scenes.change(self._gameplay, FadeTransition())
+    def abandon(self) -> None:
+        '''Abandonar desde la pausa: el modo decide adónde (la historia al menú, el desafío a la selección).'''
+        mode = self.session.mode
+        if mode is None:
+            self.main_menu()
+        else:
+            mode.on_abandon(self)
+
+    # ------------------------------------------------------------------ juego
 
     def retry_level(self) -> None:
         '''Reconstruye el nivel actual entero, con el jugador en el checkpoint de la sesión.'''
-        self.music.restore()
-        self.scenes.change(
-            self._gameplay,
-            FadeTransition(Config.DEATH_FADE_COLOR, Config.DEATH_RETRY_FADE_OUT, Config.DEATH_RETRY_FADE_HOLD, Config.DEATH_RETRY_FADE_IN),
-        )
+        self.scenes.change(self._gameplay, FadeTransition(Config.DEATH_FADE_COLOR))
 
-    def open_game_over(self) -> None:
-        '''Muestra la pantalla de derrota en niebla.'''
-        self.music.duck()
-        self.scenes.change(self._game_over, FadeTransition(Config.DEATH_FADE_COLOR))
+    def game_over(self) -> None:
+        '''La pantalla de derrota de la historia, con el fundido pálido de la niebla. La sesión conserva el
+        modo, el nivel y el checkpoint: reintentar vuelve ahí.'''
+        self.scenes.change(lambda: GameOverScene(self), FadeTransition(Config.DEATH_FADE_COLOR))
 
-    def start_ending(self) -> None:
-        '''Abre el cielo de estrellas del final.'''
-        self.scenes.change(self._ending, FadeTransition())
+    def retry_from_game_over(self) -> None:
+        '''Reintentar desde el game over: el nivel desde el checkpoint, con un fundido pálido corto.'''
+        self.scenes.change(self._gameplay, FadeTransition(
+            Config.DEATH_FADE_COLOR, Config.DEATH_RETRY_FADE_OUT, Config.DEATH_RETRY_FADE_HOLD, Config.DEATH_RETRY_FADE_IN))
 
-    def start_ending_vignettes(self) -> None:
-        '''Muestra las viñetas finales tras el cielo de estrellas.'''
-        self.scenes.change(self._ending_vignettes, FadeTransition())
+    def play_intro(self, on_complete : Callable[[], None]) -> None:
+        '''Las viñetas de la intro; al terminarlas (o saltarlas) se llama ``on_complete``.'''
+        self.scenes.change(lambda: VignetteScene.intro(self, on_complete), FadeTransition())
 
-    def return_to_title(self) -> None:
-        '''Vuelve al menú principal con fundido.'''
-        self.music.restore()
-        self.scenes.change(self._title, FadeTransition())
+    def play_ending(self) -> None:
+        '''El final de la historia: el cielo de estrellas, las viñetas finales y de vuelta al menú.'''
+        self.scenes.change(lambda: EndingScene(self, self._ending_vignettes), FadeTransition())
 
-    def quit_game(self) -> None:
-        '''Solicita cerrar la aplicación de forma limpia.'''
-        self.quit_requested = True
-        if self._on_quit is not None:
-            self._on_quit()
+    def advance_to(self, level : str) -> None:
+        '''Pasa a ``level`` (desde su inicio) con un fundido a negro.'''
+        self.scenes.change(lambda: self._enter(level), FadeTransition())
 
     def complete_level(self) -> None:
-        '''Pasa al nivel siguiente de ``Progression`` con un fundido a negro.'''
-        if self.progression.is_final(self.session.level):
-            self.start_ending()
-            return
-        following = self.progression.next_after(self.session.level)
-        self.scenes.change(lambda: self._enter(following), FadeTransition())
+        if self.session.mode is not None:
+            self.session.mode.on_level_completed(self)
 
     def player_died(self) -> None:
-        self.death_policy.on_player_died(self)
+        if self.session.mode is not None:
+            self.session.mode.on_player_died(self)
 
     def reach_checkpoint(self, position : Vector2) -> None:
         self.session.reach_checkpoint(position)
 
     # ------------------------------------------------------------------ fábricas de escenas
+
+    def _ending_vignettes(self) -> None:
+        self.scenes.change(lambda: VignetteScene.ending(self, self.main_menu), FadeTransition())
+
+    def _story(self) -> StoryMode:
+        return StoryMode(self.progression, self.death_policy)
 
     def _enter(self, level : str) -> Scene:
         '''Se llama con la pantalla ya cubierta: recién ahora cambia el nivel de la sesión.'''
@@ -162,19 +201,12 @@ class GameFlow:
         return self._gameplay()
 
     def _gameplay(self) -> Scene:
-        return GameplayScene(self)
+        scene = GameplayScene(self)
+        if self.session.mode is not None:
+            self.session.mode.prepare(scene.level)
+        return scene
 
-    def _title(self) -> Scene:
-        return TitleScene(self)
-
-    def _intro(self) -> Scene:
-        return VignetteScene.intro(self)
-
-    def _game_over(self) -> Scene:
-        return GameOverScene(self)
-
-    def _ending(self) -> Scene:
-        return EndingScene(self)
-
-    def _ending_vignettes(self) -> Scene:
-        return VignetteScene.ending(self)
+    def _menu(self, scene : Scene) -> Scene:
+        '''Al volver a un menú la partida terminó: la sesión queda sin modo.'''
+        self.session.mode = None
+        return scene

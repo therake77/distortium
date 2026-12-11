@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Set as AbstractSet
+from collections.abc import Set
 from dataclasses import dataclass
 
 import pygame
@@ -190,12 +190,13 @@ class Skeleton:
         shift = Vector2(0, -lowest * pose.grounded)
         return [PiecePlacement(p.bone, p.pivot + shift, p.center + shift, p.angle) for p in result]
 
-    def punto(self, pose : Pose, hueso : str, local : Point) -> Vector2:
-        '''Convierte ``local`` (píxeles del PNG original de ``hueso``) al espacio del modelo en ``pose``.'''
+    def locate(self, pose : Pose, part : str, point : Point) -> tuple[Vector2, float] | None:
+        '''Dónde cae ``point`` (medido en el PNG original de la pieza ``part``) en el espacio del modelo
+        con ``pose``, y el ángulo absoluto de la pieza. ``None`` si no hay una pieza con ese nombre.'''
         for placement in self.solve(pose):
-            if placement.bone.spec.name == hueso:
-                return Skeleton._points(placement, [placement.bone.scaled(local)])[0]
-        raise KeyError(hueso)
+            if placement.bone.spec.name == part:
+                return Skeleton._points(placement, [placement.bone.scaled(point)])[0], placement.angle
+        return None
 
     # ------------------------------------------------------------------ dibujo
 
@@ -206,7 +207,7 @@ class Skeleton:
             pose : Pose,
             flip_x : bool = False,
             alpha : int = 255,
-            hidden : AbstractSet[str] = frozenset()
+            hidden : Set[str] = frozenset()
         ) -> None:
         '''Dibuja el esqueleto en ``pose`` con el origen del modelo (el suelo bajo el personaje) en
         ``ground`` (píxeles de pantalla). ``flip_x``: mirando a la izquierda. ``hidden``: nombres de los
@@ -225,7 +226,6 @@ class Skeleton:
                 angle=sign * placement.angle,
                 flip_x=flip_x,
                 alpha=alpha,
-                blend=bone.spec.blend,
                 tint=bone.spec.tint
             )
 

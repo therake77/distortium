@@ -1,9 +1,9 @@
 from pygame import Rect, Vector2
-
 from distortium.render.renderer import Color, Renderer
 from distortium.shared.graphics import Graphic
 from distortium.world.ground.autotiling import AutoTilingHelper
 from distortium.world.ground.material import Material
+
 
 
 class TileLayer:
@@ -84,6 +84,7 @@ class TileLayer:
          
     def _cell_range(self, rect: Rect):
             local = rect.move(-self.origin.x,-self.origin.y)
+            ts = self.tile_size
             xs = range( max(0,local.left // self.tile_size), min( self.width, (local.right - 1) // self.tile_size + 1))
             ys = range( max(0,local.top // self.tile_size), min( self.height, (local.bottom - 1) // self.tile_size + 1 ))
             return xs, ys

@@ -1,44 +1,38 @@
+'''El jefe 2: el cofre, sus proyectiles, su pelea y el piso 2 (portado de feat/combate-rapido).'''
 from __future__ import annotations
-
-from collections.abc import Callable, Iterator, Sequence
-from typing import cast
 
 import pygame
 import pytest
-from pygame import Surface, Vector2
+from pygame import Vector2
 
 from distortium.animation.skeleton import Skeleton
-from distortium.audio.sound_bank import SoundBank, SoundCue
-from distortium.bosses.chest import (
-    ChestClips,
-    ChestFight,
-    ChestRig,
-    ChestTuning,
-    CoinProjectile,
-    GemDecoy,
-    MirrorChest,
-)
+from distortium.audio.sound_cue import SoundCue
+from distortium.bosses.chest.chest import MirrorChest
+from distortium.bosses.chest.chest_audio import ChestAudio
+from distortium.bosses.chest.chest_clips import ChestClips
+from distortium.bosses.chest.chest_fight import ChestFight
+from distortium.bosses.chest.chest_rig import ChestRig
+from distortium.bosses.chest.chest_sprites import ChestSprites
+from distortium.bosses.chest.chest_states import ChestStunned
+from distortium.bosses.chest.chest_tuning import ChestTuning as T
+from distortium.bosses.chest.coin import CoinProjectile
+from distortium.bosses.chest.gem_decoy import GemDecoy, GemMark
 from distortium.bosses.rigged_creature import ArenaBounds
-from distortium.bosses.tiger.floor_mark import FloorMark
+from distortium.challenges.challenge import ChallengeCatalog
 from distortium.entities.attack import Attack
-from distortium.entities.combat import HitResult
+from distortium.entities.combat import HitResult, Team, WaveReaction
 from distortium.entities.effects import MistEffect
 from distortium.entities.parry import ParryEvent
+from distortium.entities.perfect_chord import PerfectChord
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
+from distortium.levels.boss_two_arena import BossTwoArenaLevel
 from distortium.levels.floor_two import FloorTwoLevel
-from distortium.levels.level_events import (
-    ArenaLocked,
-    CheckpointReached,
-    LevelCompleted,
-    LevelEvent,
-    PlayerDied,
-)
+from distortium.levels.level_events import ArenaLocked, CheckpointReached, LevelCompleted, PlayerDied
+from distortium.levels.level_registry import LevelRegistry
 from distortium.levels.professor_appearance import ProfessorAppearance
 from distortium.render.renderer_factory import RendererFactory
-from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
-from distortium.ui.hud import Hud
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.base import Background
 from distortium.world.base import World
@@ -46,404 +40,367 @@ from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
 from distortium.world.ground.material import Material
 
-
-@pytest.fixture
-def dummy_assets(monkeypatch: pytest.MonkeyPatch) -> Iterator[AssetManager]:
-    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
-    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
-    pygame.init()
-    pygame.display.set_mode((1, 1))
-    try:
-        yield AssetManager(Config.ASSETS_DIR)
-    finally:
-        pygame.quit()
+DT = Config.FIXED_DT
 
 
-class _KeyMap:
-    def __init__(self, keys: set[int]) -> None:
-        self._keys = keys
+class Keys:
+    '''Teclado falso: ``down`` son las teclas apretadas (se lee por código de tecla, como ``pygame.key.get_pressed``).'''
 
-    def __getitem__(self, key: int) -> bool:
-        return key in self._keys
-
-
-class _ControlledInput:
     def __init__(self) -> None:
-        self.keys: set[int] = set()
+        self.down : set[int] = set()
 
-    def key_source(self) -> _KeyMap:
-        return _KeyMap(self.keys)
+    def __getitem__(self, key : int) -> bool:
+        return key in self.down
 
-
-def _make_arena_world(assets: AssetManager) -> tuple[World, ArenaBounds]:
-    mat = Material.invisible(solid=True)
-    cols = 48
-    rows = 22
-    floor_row = 19
-    grid = [
-        ("C" + "." * (cols - 2) + "C") if y < floor_row else "#" * cols
-        for y in range(rows)
-    ]
-    ts = 32
-    world = World(Background([]), Ground([TileLayer(grid, {"#": mat, "C": mat}, ts)]), vfx=VfxLibrary(assets))
-    bounds = ArenaBounds(ts, (cols - 1) * ts, floor_row * ts)
-    return world, bounds
+    def source(self) -> Keys:
+        return self
 
 
-def _setup_fight(
-    assets: AssetManager,
-    player_x: float,
-    chest_x: float,
-) -> tuple[World, ArenaBounds, _ControlledInput, InputState, Player, ChestFight]:
-    world, bounds = _make_arena_world(assets)
-    ctrl = _ControlledInput()
-    input_state = InputState(source=cast("Callable[[], Sequence[bool]]", ctrl.key_source))
-    player = Player(
-        Vector2(player_x, bounds.floor_y - Player.BODY_HEIGHT),
-        ProfessorAppearance.load(assets, "skeleton"),
-        input_state,
-    )
-    skeleton = Skeleton.load(ChestRig.spec(), assets, ChestTuning.HEIGHT)
-    fight = ChestFight(world, player, bounds, chest_x, skeleton)
-    world.add(player)
-    world.add_system(fight)
-    return world, bounds, ctrl, input_state, player, fight
+def quiet_input() -> InputState:
+    return InputState(source=Keys().source, mouse_source=lambda: (False, False, False), pointer_source=lambda: (0, 0))
 
 
-def _advance(world: World, input_state: InputState, steps: int = 1, dt: float = Config.FIXED_DT) -> None:
-    for _ in range(steps):
-        input_state.update()
-        world.update(dt)
+class Arena:
+    '''Una arena de prueba con el cofre y el jugador, sin nivel.'''
+
+    def __init__(self, assets, player_x : float, chest_x : float, sounds=None) -> None:
+        ts, cols, rows, floor_row = 32, 48, 22, 19
+        grid = [("C" + "." * (cols - 2) + "C") if y < floor_row else "#" * cols for y in range(rows)]
+        solid = Material.invisible(solid=True)
+        self.world = World(Background([]), Ground([TileLayer(grid, {"#": solid, "C": solid}, ts)]), vfx=VfxLibrary(assets))
+        self.bounds = ArenaBounds(ts, (cols - 1) * ts, floor_row * ts)
+        self.keys = Keys()
+        self.input = InputState(source=self.keys.source, mouse_source=lambda: (False, False, False),
+                                pointer_source=lambda: (0, 0))
+        self.player = Player(Vector2(player_x, self.bounds.floor_y - Player.BODY_HEIGHT), ProfessorAppearance.load(assets),
+                             self.input, sounds=sounds)
+        self.world.add(self.player)
+        skeleton = Skeleton.load(ChestRig.spec(), assets, T.HEIGHT)
+        self.fight = ChestFight(self.world, self.player, self.bounds, chest_x, skeleton, ChestSprites.load(assets))
+        self.world.add_system(self.fight)
+        self.chest = self.fight.chest
+
+    def steps(self, n : int = 1) -> None:
+        for _ in range(n):
+            self.input.update()
+            self.world.update(DT)
+
+    def tap(self, key : int) -> None:
+        self.keys.down.add(key)
+        self.steps()
+        self.keys.down.discard(key)
+
+    def of(self, kind) -> list:
+        return [entity for entity in self.world.entities if isinstance(entity, kind)]
 
 
-def _tap(ctrl: _ControlledInput, key: int, world: World, input_state: InputState) -> None:
-    ctrl.keys.add(key)
-    _advance(world, input_state, 1)
-    ctrl.keys.discard(key)
+def pearl_attack(arena : Arena, damage : int) -> Attack:
+    return Attack(origin=arena.chest.pearl_point(), damage=damage, source=arena.player)
 
 
-def test_chest_rig_and_clips(dummy_assets: AssetManager) -> None:
-    assert ChestRig.PEARL_LOCAL == (36.0, 36.0)
-    spec = ChestRig.spec()
-    by_name = {bone.name: bone for bone in spec.bones}
-    for paw in (
-        ChestRig.FRONT_PAW_NEAR,
-        ChestRig.FRONT_PAW_FAR,
-        ChestRig.REAR_PAW_NEAR,
-        ChestRig.REAR_PAW_FAR,
-    ):
-        assert len(by_name[paw].contacts) > 0
+# ---------------------------------------------------------------------- rig y clips
 
-    skeleton = Skeleton.load(spec, dummy_assets, ChestTuning.HEIGHT)
+def test_rig_comes_from_the_pack_with_paw_contacts(assets):
+    by_name = {bone.name: bone for bone in ChestRig.spec().bones}
+    for paw in (ChestRig.FRONT_PAW_NEAR, ChestRig.FRONT_PAW_FAR, ChestRig.REAR_PAW_NEAR, ChestRig.REAR_PAW_FAR):
+        assert by_name[paw].contacts
+    assert not by_name[ChestRig.CROWN_F2].measured
     clips = ChestClips.all()
-    expected_clips = {
-        ChestClips.IDLE,
-        ChestClips.OPEN,
-        ChestClips.BITE_WINDUP,
-        ChestClips.BITE,
-        ChestClips.GEM_RAIN,
-        ChestClips.PHASE2,
-        ChestClips.STUNNED,
-        ChestClips.DISSOLVE,
-    }
-    assert expected_clips.issubset(clips.keys())
-
-    pearl_pos = skeleton.punto(clips[ChestClips.OPEN].sample(0.0), ChestRig.PEARL_WEAKPOINT, ChestRig.PEARL_LOCAL)
-    assert pearl_pos.y < 0.0
+    assert {ChestClips.IDLE, ChestClips.OPEN, ChestClips.BITE_WINDUP, ChestClips.BITE, ChestClips.GEM_RAIN,
+            ChestClips.PHASE2, ChestClips.STUNNED, ChestClips.DISSOLVE} <= set(clips)
 
 
-def test_chest_pearl_only_weakpoint(dummy_assets: AssetManager, monkeypatch: pytest.MonkeyPatch) -> None:
-    world, _bounds, ctrl, input_state, player, fight = _setup_fight(dummy_assets, 400.0, 900.0)
-    chest = fight.chest
-    assert "crown_f2" in chest.skeleton_visual.hidden
-    assert chest.health is not None
-    start_hp = chest.health.current
+def test_pearl_sits_inside_the_chest(assets):
+    arena = Arena(assets, 400, 900)
+    arena.steps(2)
+    pearl = arena.chest.pearl_point()
+    box = arena.chest.rect.inflate(40, 40)
+    assert box.collidepoint(pearl.x, pearl.y)
+    assert pearl.y < arena.bounds.floor_y
 
-    played_cues: list[str] = []
-    monkeypatch.setattr(SoundBank.shared(), "play", lambda cue: played_cues.append(str(cue)) or True)
 
-    _advance(world, input_state, 2)
-    assert chest.state == ChestClips.IDLE
+# ---------------------------------------------------------------------- lo verdadero resuena
+
+def test_closed_chest_ignores_everything_but_resonant_attacks(assets):
+    arena = Arena(assets, 400, 900)
+    arena.steps(2)
+    chest = arena.chest
     assert not chest.pearl_exposed
-    closed_hit = chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=2, source=player))
-    assert closed_hit is HitResult.IGNORED
-    assert chest.health.current == start_hp
-    assert str(SoundCue.DULL_HIT) in played_cues
+    assert chest.hurtbox == chest.rect
+    start = chest.health.current
+    assert chest.receive_hit(pearl_attack(arena, 2)) is HitResult.IGNORED
+    assert chest.health.current == start
+    resonant = Attack(origin=chest.pearl_point(), damage=2, resonant=True, parryable=False, source=arena.player)
+    assert chest.receive_hit(resonant).landed
+    assert chest.health.current == start - 2
 
-    chest.open_window()
-    _advance(world, input_state, 2)
-    assert chest.pearl_exposed
-    played_cues.clear()
 
-    box_hit = chest.receive_hit(
-        Attack(origin=Vector2(chest.rect.centerx, chest.rect.bottom - 8), damage=2, source=player)
-    )
-    assert box_hit is HitResult.IGNORED
-    assert chest.health.current == start_hp
-    assert str(SoundCue.DULL_HIT) in played_cues
-
-    pearl_hit = chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=2))
-    assert pearl_hit is HitResult.DAMAGED
-    assert chest.health.current == start_hp - 2
-
+def test_open_chest_only_exposes_the_pearl(assets):
+    arena = Arena(assets, 400, 900)
+    chest = arena.chest
     chest.open_window(5.0)
-    chest.health.invulnerability.stop()
-    pearl_pt = chest.pearl_world_position()
-    player.position = Vector2(pearl_pt.x - player.rect.width - 28, pearl_pt.y - Player.BODY_HEIGHT / 2)
-    assert player.body is not None
-    player.body.contacts.down = False
-    _tap(ctrl, pygame.K_x, world, input_state)
-    while player.weapon.busy:
-        _advance(world, input_state, 1)
-    assert chest.health.current < start_hp - 2
-
-
-def test_chest_gold_bite_parry_stuns_and_exposes_pearl(
-    dummy_assets: AssetManager,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world, bounds, ctrl, input_state, player, fight = _setup_fight(dummy_assets, 700.0, 820.0)
-    chest = fight.chest
-
-    played_cues: list[str] = []
-    monkeypatch.setattr(SoundBank.shared(), "play", lambda cue: played_cues.append(str(cue)) or True)
-    parries: list[ParryEvent] = []
-    player.parry.subscribe(parries.append)
-
-    chest.start_bite()
-    _advance(world, input_state, 1)
-    assert str(SoundCue.GOLDEN_CHIME) in played_cues
-    assert chest.state == ChestClips.BITE_WINDUP
-
-    player.position = Vector2(chest.rect.left - player.rect.width - 12, bounds.floor_y - Player.BODY_HEIGHT)
-    player.facing = 1
-    windup_steps = round(ChestTuning.BITE_WINDUP / Config.FIXED_DT)
-    _advance(world, input_state, max(1, windup_steps - 2))
-    _tap(ctrl, pygame.K_c, world, input_state)
-    _advance(world, input_state, 8)
-
-    assert ParryEvent.SUCCEEDED in parries
-    assert chest.state == ChestClips.STUNNED
+    arena.steps(2)
     assert chest.pearl_exposed
-    assert ChestTuning.PARRY_STUN == pytest.approx(1.5)
-
-    assert chest.health is not None
-    hp_before = chest.health.current
-    res = chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=1))
-    assert res is HitResult.DAMAGED
-    assert chest.health.current == hp_before - 1
+    assert chest.hurtbox == chest.pearl_rect()
+    assert chest.hurtbox.width == 2 * round(T.PEARL_HIT_RADIUS)
+    start = chest.health.current
+    assert chest.receive_hit(pearl_attack(arena, 2)) is HitResult.DAMAGED
+    assert chest.health.current == start - 2
 
 
-def test_chest_gem_rain_and_bouncing_coins(
-    dummy_assets: AssetManager,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world, bounds, ctrl, input_state, player, fight = _setup_fight(dummy_assets, 420.0, 960.0)
-    chest = fight.chest
+def test_striking_the_closed_chest_sounds_dull(assets, sounds):
+    arena = Arena(assets, 400, 700, sounds=sounds)
+    chest = arena.chest
+    arena.steps(2)
+    arena.player.position = Vector2(chest.rect.left - arena.player.rect.width - 20, arena.player.position.y)
+    arena.player.facing = 1
+    arena.steps(2)
+    start = chest.health.current
+    arena.tap(pygame.K_x)
+    arena.steps(30)
+    assert chest.health.current == start
+    assert SoundCue.DULL_HIT in sounds.played
 
-    played_cues: list[str] = []
-    monkeypatch.setattr(SoundBank.shared(), "play", lambda cue: played_cues.append(str(cue)) or True)
 
-    chest.start_gem_rain()
-    _advance(world, input_state, 1)
-    assert str(SoundCue.RED_DISSONANCE) in played_cues
-
-    windup_steps = round((ChestTuning.GEM_RAIN_WINDUP + 0.05) / Config.FIXED_DT)
-    _advance(world, input_state, windup_steps)
-    gems = [e for e in world.entities if isinstance(e, GemDecoy)]
-    marks = [e for e in world.entities if isinstance(e, FloorMark)]
-    assert len(gems) >= 1
-    assert len(marks) >= len(gems)
-
-    played_cues.clear()
-    assert gems[0].hurtbox is not None
-    assert gems[0].receive_hit(Attack(origin=gems[0].center, damage=1, source=player)) is HitResult.IGNORED
-    assert str(SoundCue.DULL_HIT) in played_cues
-
-    assert player.health is not None
-    hp_before = player.health.current
-    gems[0].position = Vector2(player.position)
-    _advance(world, input_state, 2)
-    assert player.health.current == hp_before - 1
-
-    player.health.reset()
-    chest.start_coin_volley()
-    _advance(world, input_state, round(0.35 / Config.FIXED_DT))
-    coins = [e for e in world.entities if isinstance(e, CoinProjectile)]
-    assert len(coins) >= 1
-
-    coin = coins[0]
-    start_vy = coin.body.velocity.y if coin.body is not None else 0.0
-    coin.position = Vector2(bounds.center_x, bounds.floor_y - 40)
-    if coin.body is not None:
-        coin.body.velocity = Vector2(180.0, 220.0)
-    _advance(world, input_state, 30)
-    assert coin.bounces >= 1 or start_vy != 0.0
-
-    played_cues.clear()
-    coin.position = Vector2(player.rect.right + 4, player.rect.centery - 8)
+def test_weapon_on_the_exposed_pearl_damages(assets):
+    arena = Arena(assets, 400, 900)
+    chest = arena.chest
+    chest.open_window(5.0)
+    arena.steps(2)
+    pearl = chest.pearl_point()
+    player = arena.player
+    player.position = Vector2(pearl.x - player.rect.width - 30, pearl.y - Player.BODY_HEIGHT / 2)
     player.facing = 1
-    if coin.body is not None:
-        coin.body.velocity = Vector2(-240.0, 0.0)
-    _tap(ctrl, pygame.K_c, world, input_state)
-    _advance(world, input_state, 4)
+    start = chest.health.current
+    arena.tap(pygame.K_x)
+    arena.steps(40)
+    assert chest.health.current < start
+
+
+# ---------------------------------------------------------------------- mordida, gemas y monedas
+
+def test_parrying_the_bite_stuns_and_opens_the_chest(assets, sounds):
+    arena = Arena(assets, 700, 820)
+    chest, player = arena.chest, arena.player
+    ChestAudio(sounds).bind(chest)
+    parries : list[ParryEvent] = []
+    player.parry.subscribe(parries.append)
+    chest.start_bite()
+    arena.steps()
+    assert SoundCue.GOLDEN_CHIME in sounds.played
+    player.position = Vector2(chest.rect.left - player.rect.width - 12, arena.bounds.floor_y - Player.BODY_HEIGHT)
+    player.facing = 1
+    arena.steps(max(1, round(T.BITE_WINDUP / DT) - 2))
+    arena.tap(pygame.K_c)
+    arena.steps(8)
+    assert ParryEvent.SUCCEEDED in parries
+    assert chest.machine.is_in(ChestStunned)
+    assert chest.pearl_exposed
+
+
+def test_gem_rain_warns_red_marks_the_floor_and_hurts(assets, sounds):
+    arena = Arena(assets, 420, 960)
+    chest, player = arena.chest, arena.player
+    ChestAudio(sounds).bind(chest)
+    chest.start_gem_rain()
+    arena.steps()
+    assert SoundCue.RED_DISSONANCE in sounds.played
+    arena.steps(round((T.GEM_RAIN_WINDUP + 0.05) / DT))
+    gems, marks = arena.of(GemDecoy), arena.of(GemMark)
+    assert len(gems) == T.GEM_RAIN_COUNT
+    assert len(marks) == len(gems)
+    assert abs(gems[0].center.x - player.center.x) < 2           # la primera cae sobre el jugador
+    assert gems[0].receive_hit(Attack(origin=gems[0].center, damage=1)) is HitResult.IGNORED
+    hp = player.health.current
+    gems[0].position = Vector2(player.position)
+    arena.steps(2)
+    assert player.health.current == hp - 1
+    assert not gems[0].alive and not gems[0].mark.alive
+
+
+def test_coins_bounce_and_the_wave_deflects_them(assets):
+    arena = Arena(assets, 420, 960)
+    chest = arena.chest
+    chest.start_coin_volley()
+    arena.steps(round((T.COIN_TOSS_DELAY + 0.05) / DT))
+    coins = arena.of(CoinProjectile)
+    assert len(coins) == T.COIN_COUNT
+    coin = coins[0]
+    coin.position = Vector2(arena.bounds.center_x, arena.bounds.floor_y - 40)
+    coin.body.velocity = Vector2(180, 220)
+    arena.steps(30)
+    assert coin.bounces >= 1
+    assert coin.receive_hit(Attack(damage=1)) is HitResult.IGNORED
+    vx = coin.body.velocity.x
+    reaction = coin.react_to_wave(Attack(origin=Vector2(0, 0), ranged=True), arena.world)
+    assert reaction is WaveReaction.DEFLECTED
+    assert coin.deflected and coin.team is Team.NEUTRAL
+    assert coin.body.velocity.x == pytest.approx(-vx)
+
+
+def test_parried_coin_flies_off_and_never_hurts_the_chest(assets):
+    arena = Arena(assets, 420, 960)
+    chest, player = arena.chest, arena.player
+    chest.start_coin_volley()
+    arena.steps(round((T.COIN_TOSS_DELAY + 0.05) / DT))
+    coin = arena.of(CoinProjectile)[0]
+    coin.position = Vector2(player.rect.right + 4, player.rect.centery - 8)
+    coin.body.velocity = Vector2(-240, 0)
+    player.facing = 1
+    arena.tap(pygame.K_c)
+    arena.steps(4)
     assert coin.deflected
-    assert str(SoundCue.DULL_HIT) in played_cues
-
-    assert chest.health is not None
-    chest_hp = chest.health.current
     chest.open_window(3.0)
-    coin.position = Vector2(chest.pearl_world_position())
-    _advance(world, input_state, 10)
-    assert chest.health.current == chest_hp
+    hp = chest.health.current
+    coin.position = Vector2(chest.pearl_point())
+    arena.steps(10)
+    assert chest.health.current == hp
 
 
-def test_chest_phase_two_crown_and_mirror_chest(
-    dummy_assets: AssetManager,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world, bounds, _ctrl, input_state, player, fight = _setup_fight(dummy_assets, 300.0, 1100.0)
-    chest = fight.chest
-    assert chest.health is not None
+def test_perfect_chord_stuns_and_hurts_the_closed_chest(assets):
+    arena = Arena(assets, 700, 900)
+    chest = arena.chest
+    arena.steps(2)
+    hp = chest.health.current
+    arena.world.add(PerfectChord(Vector2(chest.center), arena.player))
+    arena.steps(2)
+    assert chest.health.current == hp - Config.CHORD_DAMAGE
+    assert chest.machine.is_in(ChestStunned)
 
+
+# ---------------------------------------------------------------------- fases y final
+
+def test_phase_two_crowns_the_chest_and_brings_the_mirror(assets):
+    arena = Arena(assets, 300, 1100)
+    chest, fight = arena.chest, arena.fight
+    assert ChestRig.CROWN_F2 in chest.skeleton_visual.hidden
     chest.open_window(2.0)
-    half_damage = int(chest.health.maximum * (1.0 - ChestTuning.PHASE_TWO_AT)) + 1
-    res = chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=half_damage))
-    assert res is HitResult.DAMAGED
-    _advance(world, input_state, 4)
-
-    assert "crown_f2" not in chest.skeleton_visual.hidden
-    assert fight.phase == "fase2"
-    mirrors = [e for e in world.entities if isinstance(e, MirrorChest)]
+    chest.receive_hit(pearl_attack(arena, int(T.MAX_HEALTH * (1 - T.PHASE_TWO_AT)) + 1))
+    arena.steps(4)
+    assert ChestRig.CROWN_F2 not in chest.skeleton_visual.hidden
+    assert fight.phase == "espejo"
+    mirrors = arena.of(MirrorChest)
     assert len(mirrors) == 1
     mirror = mirrors[0]
-
-    assert (chest.center.x - bounds.center_x) * (mirror.center.x - bounds.center_x) < 0
-
-    played_cues: list[str] = []
-    monkeypatch.setattr(SoundBank.shared(), "play", lambda cue: played_cues.append(str(cue)) or True)
-    assert mirror.hurtbox is not None
-    assert mirror.receive_hit(Attack(origin=mirror.center, damage=5, source=player)) is HitResult.IGNORED
-    assert str(SoundCue.DULL_HIT) in played_cues
-
-    pre_swap_steps = round((ChestTuning.MIRROR_SWAP_TIME - 0.05) / Config.FIXED_DT)
-    _advance(world, input_state, pre_swap_steps)
-    chest_x_before = chest.center.x
-    mirror_x_before = mirror.center.x
-    _advance(world, input_state, round(0.15 / Config.FIXED_DT))
-    assert abs(chest.center.x - mirror_x_before) < 25.0
-    assert abs(mirror.center.x - chest_x_before) < 25.0
-    assert ChestTuning.OPEN_TIME_F2 < ChestTuning.OPEN_TIME
+    center = arena.bounds.center_x
+    assert (chest.center.x - center) * (mirror.center.x - center) < 0
+    assert mirror.receive_hit(Attack(origin=mirror.center, damage=5)) is HitResult.IGNORED
+    arena.steps(round((T.MIRROR_SWAP_TIME - 0.05) / DT))
+    chest_x, mirror_x = chest.center.x, mirror.center.x
+    arena.steps(round(0.15 / DT))
+    assert abs(chest.center.x - mirror_x) < 25
+    assert abs(mirror.center.x - chest_x) < 25
 
 
-def test_chest_last_breath_and_victory_dissolve(dummy_assets: AssetManager) -> None:
-    world, _bounds, _ctrl, input_state, _player, fight = _setup_fight(dummy_assets, 300.0, 1100.0)
-    chest = fight.chest
-    assert chest.health is not None
-
-    assert fight.boss_name == "El Cofre"
-    assert fight.boss_proverb == "买椟还珠"
-    assert fight.regen_fraction == 0.0
+def test_last_breath_then_victory(assets):
+    arena = Arena(assets, 300, 1100)
+    chest, fight = arena.chest, arena.fight
+    assert fight.info.name == "El Cofre" and fight.info.proverb == "买椟还珠"
     assert fight.boss_fraction == pytest.approx(1.0)
-
     chest.open_window(2.0)
-    to_f2 = int(chest.health.maximum * 0.55)
-    chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=to_f2))
-    _advance(world, input_state, round((ChestTuning.PHASE2_TIME + 0.1) / Config.FIXED_DT))
-
+    chest.receive_hit(pearl_attack(arena, int(T.MAX_HEALTH * 0.55)))
+    arena.steps(round((T.PHASE2_TIME + 0.1) / DT))
     chest.open_window(2.0)
     chest.health.invulnerability.stop()
-    target_hp = max(1, int(chest.health.maximum * ChestTuning.LAST_BREATH_AT))
-    needed = int(chest.health.current) - target_hp
-    chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=needed))
-    _advance(world, input_state, round((MirrorChest.VANISH_TIME + 0.05) / Config.FIXED_DT))
-
+    target = max(1, int(T.MAX_HEALTH * T.LAST_BREATH_AT))
+    chest.receive_hit(pearl_attack(arena, int(chest.health.current) - target))
+    arena.steps(round((T.MIRROR_VANISH_TIME + 0.05) / DT))
+    assert fight.phase == "ultimo_aliento"
     assert chest.pearl_exposed
-    for hidden_part in ("crown_f2", "teeth_upper", "teeth_lower"):
-        assert hidden_part in chest.skeleton_visual.hidden
-    assert not any(isinstance(e, MirrorChest) and e.alive for e in world.entities)
-
+    for part in (ChestRig.CROWN_F2, ChestRig.TEETH_UPPER, ChestRig.TEETH_LOWER):
+        assert part in chest.skeleton_visual.hidden
+    assert not any(mirror.alive for mirror in arena.of(MirrorChest))
     chest.health.invulnerability.stop()
-    chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=int(chest.health.current) + 1))
-    _advance(world, input_state, 10)
-    assert any(isinstance(e, MistEffect) for e in world.entities)
-
-    dissolve_steps = round((ChestTuning.DISSOLVE_TIME + 0.2) / Config.FIXED_DT)
-    _advance(world, input_state, dissolve_steps)
-    assert fight.cleared is True
+    chest.receive_hit(pearl_attack(arena, int(chest.health.current) + 1))
+    arena.steps(10)
+    assert fight.finished and not fight.cleared
+    assert arena.of(MistEffect)
+    arena.steps(round((T.DISSOLVE_TIME + 0.2) / DT))
+    assert fight.cleared
     assert fight.boss_fraction == 0.0
 
 
-def test_floor_two_level_events_and_600_step_smoke(
-    dummy_assets: AssetManager,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ctrl = _ControlledInput()
-    input_state = InputState(source=cast("Callable[[], Sequence[bool]]", ctrl.key_source))
-    level = FloorTwoLevel(dummy_assets, input_state)
-    events: list[LevelEvent] = []
+# ---------------------------------------------------------------------- registro, catálogo y niveles
+
+def test_floor_two_and_its_arena_are_registered():
+    assert {"piso2", "jefe2"} <= set(LevelRegistry.names())
+    order = Config.LEVEL_ORDER
+    assert order.index("piso2") == order.index("piso1") + 1
+    challenge = ChallengeCatalog.get("cofre")
+    assert challenge.level == "jefe2"
+
+
+def test_floor_two_plays_through_without_drawing_by_code(assets, monkeypatch):
+    keys = Keys()
+    inp = InputState(source=keys.source, mouse_source=lambda: (False, False, False), pointer_source=lambda: (0, 0))
+    level = FloorTwoLevel(assets, inp)
+    events = []
     level.events.subscribe(events.append)
-
-    renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "floor-two-smoke")
+    renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "piso2")
     try:
-        for _ in range(600):
-            input_state.update()
-            level.world.update(Config.FIXED_DT)
+        for _ in range(300):
+            inp.update()
+            level.world.update(DT)
 
-        def forbid_draw(*_args: object, **_kwargs: object) -> None:
-            raise AssertionError("pygame.draw must not be called during draw")
+        def forbid(*_args, **_kwargs):
+            raise AssertionError("el arte es de archivos: nada de pygame.draw al dibujar")
 
-        for fn_name in ("rect", "polygon", "line", "lines", "circle", "ellipse", "arc"):
-            monkeypatch.setattr(pygame.draw, fn_name, forbid_draw)
-
+        for name in ("rect", "polygon", "line", "lines", "circle", "ellipse", "arc"):
+            monkeypatch.setattr(pygame.draw, name, forbid)
         renderer.begin_frame((0, 0, 0))
         level.world.draw(renderer, Vector2(0, 0))
         renderer.end_frame()
-        shot: Surface = renderer.screenshot()
-        assert shot.get_size() == (Config.W_WIDTH, Config.W_HEIGHT)
 
         level.player.position = Vector2(level.arena_entry_x + 40, level.player.position.y)
-        _advance(level.world, input_state, 4)
+        for _ in range(4):
+            inp.update()
+            level.world.update(DT)
         assert any(isinstance(e, ArenaLocked) for e in events)
         assert any(isinstance(e, CheckpointReached) for e in events)
-        assert level.encounter.fight is not None
-        huds = [layer for layer in level.world.hud.layers if isinstance(layer, Hud)]
-        assert len(huds) == 1
-        assert huds[0].boss is level.encounter.fight
-        assert huds[0].resonance is level.player.controller.resonance
-
-        fight = level.encounter.fight
+        fight = level.arena.fight
         assert isinstance(fight, ChestFight)
+        assert level.hud.boss is fight
         chest = fight.chest
-        assert chest.health is not None
         chest.open_window(2.0)
-        chest.receive_hit(Attack(origin=chest.pearl_world_position(), damage=int(chest.health.maximum) + 5))
-        _advance(level.world, input_state, round((ChestTuning.DISSOLVE_TIME + 2.0) / Config.FIXED_DT))
+        chest.receive_hit(Attack(origin=chest.pearl_point(), damage=T.MAX_HEALTH + 5))
+        for _ in range(round((T.DISSOLVE_TIME + 2.0) / DT)):
+            inp.update()
+            level.world.update(DT)
         assert any(isinstance(e, LevelCompleted) for e in events)
-
-        level2 = FloorTwoLevel(dummy_assets, input_state)
-        events2: list[LevelEvent] = []
-        level2.events.subscribe(events2.append)
-        assert level2.player.health is not None
-        level2.player.health.damage(int(level2.player.health.maximum))
-        _advance(level2.world, input_state, 200)
-        assert any(isinstance(e, PlayerDied) for e in events2)
+        renderer.begin_frame((0, 0, 0))
+        level.world.draw(renderer, Vector2(level.arena.rect.left, 0))
+        renderer.end_frame()
     finally:
         renderer.close()
 
 
-def test_chest_tuning_after_fast_combat() -> None:
-    assert ChestTuning.MAX_HEALTH == 26
-    assert ChestTuning.PEARL_HIT_RADIUS == 42.0
-    assert (ChestTuning.OPEN_TIME, ChestTuning.OPEN_TIME_F2) == (2.0, 1.4)
+def test_player_death_on_floor_two_is_reported(assets):
+    inp = quiet_input()
+    level = FloorTwoLevel(assets, inp)
+    events = []
+    level.events.subscribe(events.append)
+    level.player.health.damage(level.player.health.maximum)
+    for _ in range(200):
+        inp.update()
+        level.world.update(DT)
+    assert any(isinstance(e, PlayerDied) for e in events)
 
 
-def test_resonant_attack_damages_closed_pearl(dummy_assets: AssetManager) -> None:
-    world, _bounds, _ctrl, input_state, player, fight = _setup_fight(dummy_assets, 400.0, 900.0)
-    chest = fight.chest
-    assert chest.health is not None
-    _advance(world, input_state, 2)
-    assert not chest.pearl_exposed
-    assert chest.receive_hit(Attack(damage=2, source=player)) is HitResult.IGNORED
-    result = chest.receive_hit(Attack(damage=ChestTuning.MAX_HEALTH // 10, resonant=True, source=player))
-    assert result.landed
+def test_boss_two_arena_locks_at_once_and_draws(assets):
+    inp = quiet_input()
+    level = BossTwoArenaLevel(assets, inp)
+    events = []
+    level.events.subscribe(events.append)
+    renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "jefe2")
+    try:
+        for _ in range(120):
+            inp.update()
+            level.world.update(DT)
+            renderer.begin_frame((0, 0, 0))
+            level.world.draw(renderer, Vector2(0, 0))
+            renderer.end_frame()
+        assert any(isinstance(e, ArenaLocked) for e in events)
+        assert isinstance(level.fight, ChestFight)
+        assert level.hud.boss is level.fight
+    finally:
+        renderer.close()

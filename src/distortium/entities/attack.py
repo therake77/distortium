@@ -25,9 +25,10 @@ class Attack:
 
     origin : Vector2 | None = None      # de dónde viene, en el mundo: el parry exige que venga de frente
     parryable : bool = True             # False: ataques que no se pueden rebatir
-    resonant : bool = False
     source : Entity | None = None
     on_parried : Callable[[Entity], None] | None = None     # el atacante reacciona (se aturde, el proyectil se deshace...)
     damage : int = 0
     knockback : Vector2 = field(default_factory=Vector2)    # px/s: (alejándose del origen, hacia arriba)
     knockback_time : float = 0.15                           # s en que el empuje manda sobre el control del objetivo
+    ranged : bool = False               # viene de lejos (la onda sonora): algunos objetivos lo ignoran
+    resonant : bool = False             # suena verdadero (el acorde perfecto): atraviesa las defensas de los jefes que lo piden

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING, override
 
 from pygame import Vector2
 
+from distortium.audio.combat_audio import CombatAudio
+from distortium.audio.sound_library import SoundLibrary
 from distortium.entities.appearance import Appearance
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
@@ -14,12 +16,16 @@ from distortium.entities.mist_yield import MistYield
 from distortium.entities.movement_params import MovementParams
 from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryParams
+from distortium.entities.parry_feedback import ParryFeedback
+from distortium.entities.parry_rewards import ParryRewards
 from distortium.entities.player_controller import PlayerController
+from distortium.entities.skeleton_visual import SkeletonVisual
 from distortium.entities.visual import StateResolver
 from distortium.entities.weapon import TuningFork
 from distortium.input.input_state import InputState
 from distortium.physics.body import Body
 from distortium.shared.config import Config
+from distortium.vfx.particles.combat_particles import CombatParticles
 
 if TYPE_CHECKING:
     from distortium.world.base import World
@@ -37,7 +43,19 @@ class Player(Entity):
     Combate: rebate con su parry (``deflects``), los empujes pasan por el controlador (``knock_back``)
     y tras recibir daño parpadea mientras es invulnerable. El diapasón se dibuja como una pieza del
     aspecto (``Appearance.weapon_part``, colgada a la espalda) que se oculta mientras el arma ataca: al
-    golpear solo se ve su estela (``StabTrail``).
+    golpear solo se ve su estela (``StabTrail`` o ``SweepTrail``).
+
+    Rebatir: toma el diapasón en la mano (``guard_part``, se oculta el de la espalda) y ``parry_feedback``
+    suma los brillos, el destello y la cámara lenta (``ParryFeedback``). El impacto de lo rebatido lo hace
+    retroceder un poco (``PlayerController.recoil``).
+
+    Recompensas y golpes recibidos: ``rewards`` (``ParryRewards``) cura y carga el próximo golpe al
+    rebatir; ``hurt_feedback`` (``HurtFeedback``) congela, sacude y enciende el borde rojo al recibir daño.
+    La Armonía del controlador también escucha la vida (perder afina).
+
+    Sonido y partículas: ``audio`` (``CombatAudio``, con los efectos de ``sounds``) y ``particles``
+    (``CombatParticles``) escuchan los eventos del parry, el arma, la onda, la Armonía, la vida y el
+    movimiento; el jugador solo los conecta al crearse.
 
     Muerte: al quedarse sin vida pierde el control y "cede a la niebla" (``mist_yield``); al terminar,
     ``mist_yield`` avisa a sus suscriptores (el nivel emite ``PlayerDied``).
@@ -49,26 +67,32 @@ class Player(Entity):
     BODY_WIDTH : int = 24
     BODY_HEIGHT : int = 54
     STATES : tuple[str, ...] = (MovementState.IDLE, MovementState.RUN, MovementState.JUMP, MovementState.FALL)
-    FALLBACKS : ClassVar[dict[str, str]] = {
+    FALLBACKS : dict[str, str] = {
         MovementState.WALL_SLIDE: MovementState.FALL,
+        MovementState.DASH: MovementState.RUN,
         MovementState.HURT: MovementState.FALL,
-        MovementState.DODGE: MovementState.RUN,
         MovementState.ATTACK_UP: MovementState.ATTACK,
         MovementState.ATTACK_DOWN: MovementState.ATTACK,
-        MovementState.COMBO_1: MovementState.ATTACK,
-        MovementState.COMBO_2: MovementState.ATTACK,
-        MovementState.COMBO_3: MovementState.ATTACK,
-        MovementState.COMBO_4: MovementState.ATTACK,
-        MovementState.CARGA_ONDA: MovementState.ATTACK,
+        MovementState.SWEEP: MovementState.ATTACK,
+        MovementState.COUNTER_SWEEP: MovementState.ATTACK,
+        MovementState.SLAM: MovementState.ATTACK,
+        MovementState.PARRY_RIPOSTE: MovementState.PARRY,
+        MovementState.PARRY_RECOVER: MovementState.PARRY,
+        MovementState.WAVE_CHARGE: MovementState.ATTACK,
+        MovementState.WAVE_RELEASE: MovementState.ATTACK,
     }
     BLINK_ALPHA : int = 70          # opacidad en la mitad "apagada" del parpadeo
 
     controller : PlayerController
     mist_yield : MistYield
+    weapon_part : str | None        # pieza del aspecto que dibuja el arma (se oculta al atacar)
+    guard_part : str | None         # la misma arma en la mano (solo se ve al rebatir)
+    guard_ends : tuple[tuple[float, float], tuple[float, float]] | None
+    parry_feedback : ParryFeedback
+    rewards : ParryRewards
     hurt_feedback : HurtFeedback
-    weapon_part : str | None
-    weapon_hand_part : str | None
-    weapon_glow_part : str | None
+    audio : CombatAudio
+    particles : CombatParticles
     _blink : float
 
     def __init__(
@@ -78,7 +102,8 @@ class Player(Entity):
             input_state : InputState,
             params : MovementParams | None = None,
             parry_params : ParryParams | None = None,
-            weapon : TuningFork | None = None
+            weapon : TuningFork | None = None,
+            sounds : SoundLibrary | None = None
         ) -> None:
         missing = [state for state in self.STATES if state not in appearance.states]
         if missing:
@@ -88,8 +113,8 @@ class Player(Entity):
         resolver = StateResolver(appearance.states, MovementState.IDLE, self.FALLBACKS)
         self.controller = PlayerController(input_state, params, parry_params, weapon)
         self.weapon_part = appearance.weapon_part
-        self.weapon_hand_part = appearance.weapon_hand_part
-        self.weapon_glow_part = appearance.weapon_glow_part
+        self.guard_part = appearance.guard_part
+        self.guard_ends = appearance.guard_ends
         self._blink = 0.0
         super().__init__(
             position,
@@ -100,11 +125,19 @@ class Player(Entity):
             team=Team.PLAYER
         )
         self.mist_yield = MistYield()
+        self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color)
         assert self.health is not None
+        self.rewards = ParryRewards(self.parry, self.controller.parry_bonus, self.health)
         self.hurt_feedback = HurtFeedback(self.health)
-        self.controller.bind_health(self.health)
-        self.health.subscribe(self._on_health)
+        self.controller.harmony.watch(self.health)
+        self.audio = CombatAudio(sounds)
+        self.audio.bind(self)
+        self.particles = CombatParticles(self.fork_tip, self.weapon.impact_color, lambda: Vector2(self.center))
+        self.particles.bind(self)
+        self.controller.charge.fork = self.spear
+        self.controller.charge.tip = self.fork_tip
         self._update_weapon_visibility()
+        self.health.subscribe(self._on_health)
 
     @property
     def parry(self) -> Parry:
@@ -115,42 +148,23 @@ class Player(Entity):
     def weapon(self) -> TuningFork:
         return self.controller.weapon
 
-    @property
-    def resonance_step(self) -> int:
-        return self.controller.resonance_step
-
-    @property
-    def tuned(self) -> bool:
-        return self.controller.tuned
-
-    @property
-    def harmony_fraction(self) -> float:
-        return self.controller.harmony_fraction
-
-    @property
-    def hurt_flash(self) -> float:
-        return self.hurt_feedback.intensity
-
-    @property
-    def dodge_ready(self) -> bool:
-        return self.controller.dodge_ready
-
-    @property
-    def wave_charge_fraction(self) -> float:
-        return self.controller.wave_charge_fraction
-
     @override
     def update(self, dt : float, world : World) -> None:
-        self.hurt_feedback.bind(world)
-        self.hurt_feedback.update(dt)
         super().update(dt, world)
         self._update_weapon_visibility()
+        self.parry_feedback.update(world)
+        self.hurt_feedback.update(dt, world)
+        self.particles.update(world)
         self._update_blink(dt)
         self.mist_yield.update(dt, self, world)
 
     @override
     def deflects(self, attack : Attack) -> bool:
-        return self.parry.try_deflect(attack, self)
+        '''Rebate con el parry; si lo logra, el impacto lo empuja un poco lejos de donde vino el golpe.'''
+        if not self.parry.try_deflect(attack, self):
+            return False
+        self.controller.recoil(attack.origin, self.center, self.facing)
+        return True
 
     @override
     def knock_back(self, velocity : Vector2, duration : float) -> None:
@@ -165,12 +179,13 @@ class Player(Entity):
         self.body.velocity = Vector2(0, 0)
         self.health.reset()
         self.controller.reset()
-        self.mist_yield.reset()
+        self.parry_feedback.reset()
         self.hurt_feedback.reset()
+        self.particles.reset()
+        self.mist_yield.reset()
         self.alive = True
         if self.visual is not None:
             self.visual.alpha = 255
-        self._update_weapon_visibility()
 
     def _on_health(self, event : HealthEvent, amount : float) -> None:
         '''Al morir: sin control (el cuerpo sigue cayendo y frenando) y empieza a ceder a la niebla.'''
@@ -178,18 +193,39 @@ class Player(Entity):
             self.controller.enabled = False
             self.mist_yield.start()
 
+    def spear(self) -> tuple[Vector2, Vector2] | None:
+        '''Pomo y púas del diapasón en la mano, en el mundo (para los efectos del parry). Sin esqueleto,
+        una diagonal aproximada delante del pecho.'''
+        if self.guard_part is not None and self.guard_ends is not None and isinstance(self.visual, SkeletonVisual):
+            pommel = self.visual.locate(self, self.guard_part, self.guard_ends[0])
+            tines = self.visual.locate(self, self.guard_part, self.guard_ends[1])
+            if pommel is not None and tines is not None:
+                return pommel[0], tines[0]
+        center = Vector2(self.center)
+        return center + Vector2(-12 * self.facing, 18), center + Vector2(16 * self.facing, -24)
+
+    def fork_tip(self) -> Vector2:
+        '''Las púas del diapasón que se ve: en la mano si lo tiene ahí, si no a la espalda.'''
+        if self.controller.holds_fork:
+            ends = self.spear()
+            if ends is not None:
+                return ends[1]
+        if self.weapon_part is not None and self.guard_ends is not None and isinstance(self.visual, SkeletonVisual):
+            found = self.visual.locate(self, self.weapon_part, self.guard_ends[1])
+            if found is not None:
+                return found[0]
+        return Vector2(self.center) + Vector2(-8 * self.facing, -30)
+
     def _update_weapon_visibility(self) -> None:
-        '''Muestra el arma en mano durante ataque, carga o parry, a la espalda en reposo, y brillo solo si está afinada.'''
+        '''El arma de la espalda se esconde mientras ataca (el golpe se ve como una estela), rebate o carga
+        la onda (la toma en la mano: ``guard_part``) y vuelve al terminar.'''
         if self.visual is None:
             return
-        in_hand = self.weapon.busy or self.parry.busy or self.controller.charging_wave
+        guarding = self.controller.holds_fork
         if self.weapon_part is not None:
-            self.visual.set_part_hidden(self.weapon_part, in_hand)
-        if self.weapon_hand_part is not None:
-            self.visual.set_part_hidden(self.weapon_hand_part, not in_hand)
-        if self.weapon_glow_part is not None:
-            tuned = bool(getattr(self.weapon, "tuned", False)) or self.controller.tuned
-            self.visual.set_part_hidden(self.weapon_glow_part, not (in_hand and tuned))
+            self.visual.set_part_hidden(self.weapon_part, self.weapon.busy or guarding)
+        if self.guard_part is not None:
+            self.visual.set_part_hidden(self.guard_part, not guarding)
 
     def _update_blink(self, dt : float) -> None:
         '''Mientras es invulnerable tras un golpe, el profesor parpadea.'''

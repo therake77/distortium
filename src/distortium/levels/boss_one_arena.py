@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 import pygame
 from pygame import Rect, Surface, Vector2
 
@@ -19,9 +17,9 @@ from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
-from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.gradient_layer import GradientLayer
 from distortium.world.background.image_layer import ImageLayer
+from distortium.world.background.gloom_layer import GloomLayer
 from distortium.world.background.presence_layer import PresenceLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
@@ -71,10 +69,11 @@ class BossOneArenaLevel:
     WALL_SINK : int = 12
     NEAR_HEIGHT : int = 150
     NEAR_TOP : int = -40
-    TIGER_PLACEMENTS : ClassVar[list[tuple[int, int, bool]]] = [(2, 180, False), (5, 760, True), (3, 1130, False)]
+    TIGER_PLACEMENTS : list[tuple[int, int, bool]] = [(2, 180, False), (5, 760, True), (3, 1130, False)]
 
     world : World
     player : Player
+    hud : Hud                       # vida, resonancia, Armonía, dash y, en la pelea, la barra del jefe
     bounds : Rect
     events : LevelEvents
     vfx : VfxLibrary
@@ -94,19 +93,17 @@ class BossOneArenaLevel:
         layers.append(self._ground_strip(assets, floor_y))
         self.world = World(Background(self._background(assets, floor_y)), Ground(layers),
                            foreground=Background(self._foreground(assets)), vfx=self.vfx)
-        self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 1))
+        self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 1))   # copos y niebla del piso 1
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else self.arena.player_spawn
         self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
         self.events.watch_player(self.player)
-        assert self.player.health is not None
-        self.world.hud.layers.append(
-            Hud(self.player.health, self.arena.hud_sprites, resonance=self.player.controller.resonance, combat=self.player)
-        )
+        self.hud = Hud.for_player(self.player, assets)
+        self.world.hud.layers.append(self.hud)
 
-        self.encounter = self.arena.encounter(self.player, self.events)
+        self.encounter = self.arena.encounter(self.player, self.events, self.hud)
         self.world.add_system(self.encounter)
 
     @property

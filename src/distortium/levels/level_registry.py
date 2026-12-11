@@ -1,11 +1,12 @@
-from typing import ClassVar, Protocol
+from typing import Protocol
 
 from distortium.input.input_state import InputState
 from distortium.levels.boss_one_arena import BossOneArenaLevel
+from distortium.levels.boss_three_arena import BossThreeArenaLevel
+from distortium.levels.boss_two_arena import BossTwoArenaLevel
 from distortium.levels.floor_one import FloorOneLevel
 from distortium.levels.floor_three import FloorThreeLevel
 from distortium.levels.floor_two import FloorTwoLevel
-from distortium.levels.hallway import HallwayLevel
 from distortium.levels.level import Level
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
@@ -21,16 +22,17 @@ class LevelFactory(Protocol):
 class LevelRegistry:
     '''Catálogo de escenas por nombre (patrón Registry + Factory).
 
-    El juego pide una escena por su nombre (``Config.START_LEVEL``, ``Config.LEVEL_ORDER``) sin
+    El juego pide una escena por su nombre (``Config.START_SCENE``, ``Config.LEVEL_ORDER``, ``ChallengeCatalog``) sin
     conocer las clases. Para sumar una escena nueva basta con registrarla aquí.
     '''
 
-    LEVELS : ClassVar[dict[str, LevelFactory]] = {
-        "pasillo": HallwayLevel,        # el pasillo real, antes de la niebla
+    LEVELS : dict[str, LevelFactory] = {
         "piso1": FloorOneLevel,         # piso 1 del mundo distorsionado, con la arena del tigre al final
-        "piso2": FloorTwoLevel,
-        "piso3": FloorThreeLevel,
         "jefe1": BossOneArenaLevel,     # arena del jefe 1 sola (pruebas): el tigre y los tres que susurran
+        "piso2": FloorTwoLevel,         # piso 2: el pasillo de jade y oro, con la arena del cofre al final
+        "jefe2": BossTwoArenaLevel,     # arena del jefe 2 sola (desafío): el cofre y su espejo
+        "piso3": FloorThreeLevel,       # piso 3, el pozo: el descenso y, al fondo, la arena de la rana
+        "jefe3": BossThreeArenaLevel,   # arena del jefe 3 sola (desafío): la rana en el pozo
     }
 
     @classmethod

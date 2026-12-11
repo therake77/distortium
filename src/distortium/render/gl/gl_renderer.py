@@ -69,7 +69,6 @@ class GLRenderer(Renderer):
     _closed : bool
 
     def __init__(self, width : int, height : int, caption : str = "") -> None:
-        super().__init__()
         GLRenderer._request_context(self.GL_VERSION)
         pygame.display.set_mode((width, height), self.WINDOW_FLAGS)
         pygame.display.set_caption(caption)
@@ -180,7 +179,6 @@ class GLRenderer(Renderer):
         if self._closed:
             return
         self._closed = True
-        self.clear_text_cache()
         self._batch.release()
         self._sprite_program.release()
         self._present.release()

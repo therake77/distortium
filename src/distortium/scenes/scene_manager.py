@@ -88,8 +88,6 @@ class SceneManager:
             scene.update(dt)
         if transition is not None and transition.finished:
             self.transition = None
-            if scene is not None:
-                scene.input_enabled = True
 
     def draw(self, renderer : Renderer) -> None:
         for scene in self._visible():

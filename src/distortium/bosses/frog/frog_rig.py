@@ -1,19 +1,22 @@
-from __future__ import annotations
-
-from pathlib import Path
-
 from distortium.animation.bone import Point
 from distortium.animation.pose_library import PoseLibrary
 from distortium.animation.rig import RigSpec
-from distortium.animation.rig_pack import RigOverlay, RigPack, RigPackAdapter
-from distortium.shared.config import Config
+from distortium.animation.rig_pack import RigOverlay
+from distortium.animation.rig_pack_adapter import RigPackAdapter
 
 
 class FrogRig:
-    '''Esqueleto de la rana del pozo adaptado desde ``Distortium_Jefe3_Rana/rig_rana.json``.'''
+    '''Esqueleto de la rana del pozo, leído del pack ``assets/sprites/rana/`` (``rig_rana.json``).
 
-    PACK_PATH : Path = Config.ASSETS_DIR / "sprites/new/Distortium_Jefe3_Rana/rig_rana.json"
-    ASSET_PREFIX : str = "sprites/new/Distortium_Jefe3_Rana/partes/"
+    A diferencia del tigre, que escribe su ``RigSpec`` a mano, la rana sale del pipeline de arte: el pack
+    trae piezas, jerarquía y poses de referencia, y ``RigPackAdapter`` lo traduce (patrón Adapter). Aquí
+    solo van los ajustes del juego (``RigOverlay``: los puntos de apoyo de los pies) y los nombres de los
+    huesos que usan los clips y la pelea.
+
+    El arte mira a la derecha (+X), como el resto de las criaturas.
+    '''
+
+    PACK : str = "sprites/rana"
 
     BODY : str = "cuerpo"
     HEAD : str = "cabeza"
@@ -31,24 +34,25 @@ class FrogRig:
     SHIN_FAR : str = "espinilla_far"
     FOOT_FAR : str = "pie_far"
 
+    TONGUE_PART : str = "04_lengua.png"     # pieza del pack que se usa como tramo de la lengua estirada
     MOUTH_BONE : str = HEAD
-    MOUTH_LOCAL : Point = (367.0, 257.0)
-    FOOT_CONTACTS : tuple[Point, ...] = ((200.0, 303.0), (450.0, 437.0), (660.0, 349.0))
+    MOUTH_LOCAL : Point = (367.0, 257.0)    # la comisura, medida en el PNG de la cabeza
+    FOOT_CONTACTS : tuple[Point, ...] = ((200.0, 303.0), (450.0, 437.0), (660.0, 349.0))   # apoyo en el PNG del pie
 
     @classmethod
-    def pack(cls) -> RigPack:
-        return RigPack.load(cls.PACK_PATH)
-
-    @classmethod
-    def poses(cls) -> PoseLibrary:
-        return PoseLibrary(cls.pack())
+    def adapter(cls) -> RigPackAdapter:
+        return RigPackAdapter.load(cls.PACK)
 
     @classmethod
     def spec(cls) -> RigSpec:
-        overlay = RigOverlay(
-            contacts={
-                cls.FOOT_NEAR: cls.FOOT_CONTACTS,
-                cls.FOOT_FAR: cls.FOOT_CONTACTS,
-            },
-        )
-        return RigPackAdapter.to_rig_spec(cls.pack(), cls.ASSET_PREFIX, overlay)
+        overlay = RigOverlay(contacts={cls.FOOT_NEAR: cls.FOOT_CONTACTS, cls.FOOT_FAR: cls.FOOT_CONTACTS})
+        return cls.adapter().spec(overlay)
+
+    @classmethod
+    def poses(cls) -> PoseLibrary:
+        return cls.adapter().poses()
+
+    @classmethod
+    def tongue_image(cls) -> str:
+        '''Ruta (relativa a ``assets/``) de la pieza de la lengua del pack.'''
+        return cls.adapter().image(cls.TONGUE_PART)

@@ -1,4 +1,4 @@
-from distortium.tools.rig_pack.validate import main
+from distortium.tools.rig_pack.cli import RigPackCli
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(RigPackCli.main())

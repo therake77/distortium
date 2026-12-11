@@ -10,5 +10,7 @@ class Action(Enum):
     JUMP = auto()
     PARRY = auto()
     ATTACK = auto()
-    DODGE = auto()
-    CHORD = auto()
+    DASH = auto()
+    CHORD = auto()        # acorde perfecto (con la Armonía llena)
+    CONFIRM = auto()      # menús: elegir la opción con foco
+    BACK = auto()         # menús: volver; en el juego, pausa
