@@ -11,6 +11,7 @@ from distortium.bosses.boss_info import BossInfo
 from distortium.bosses.chest.chest import Chest, MirrorChest
 from distortium.bosses.chest.chest_audio import ChestAudio
 from distortium.bosses.chest.chest_events import ChestEvent
+from distortium.bosses.chest.chest_feedback import ChestFeedback
 from distortium.bosses.chest.chest_sprites import ChestSprites
 from distortium.bosses.chest.chest_tuning import ChestTuning as T
 from distortium.bosses.chest.coin import CoinProjectile
@@ -166,6 +167,7 @@ class ChestFight(BossFight):
         chest = Chest(position, self.skeleton, self.sprites, self.player, self.arena, self.rng)
         chest.subscribe(self.events.add)
         ChestAudio().bind(chest)
+        ChestFeedback().bind(chest)
         self.world.add(chest)
         return chest
 

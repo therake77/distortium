@@ -85,6 +85,7 @@ class RecordingRenderer:
 
     def __init__(self) -> None:
         self.size = Vector2(1280, 720)
+        self.logical_size = self.size
         self.images = []
         self.rects = []
 
@@ -340,7 +341,7 @@ def test_warnings_sound_through_frog_audio(assets, sounds):
     frog.emit(FrogEvent.WARNED_PARRY)
     frog.emit(FrogEvent.WARNED_DANGER)
     frog.emit(FrogEvent.CROAKED)
-    assert sounds.played == [SoundCue.GOLDEN_CHIME, SoundCue.RED_DISSONANCE]
+    assert sounds.played == [SoundCue.GOLDEN_CHIME, SoundCue.RED_DISSONANCE, SoundCue.FROG_CROAK]
 
 
 # ---------------------------------------------------------------------- la pelea

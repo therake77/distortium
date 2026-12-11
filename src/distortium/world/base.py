@@ -7,6 +7,7 @@ from pygame import Vector2
 
 from distortium.entities.base import Entity
 from distortium.render.renderer import Renderer
+from distortium.vfx.impact import ImpactPreset
 from distortium.vfx.particles.burst_layer import BurstLayer
 from distortium.world.background.base import Background
 from distortium.world.ground.ground import Ground
@@ -37,6 +38,9 @@ class World:
     ``systems``: lógica de escena (``WorldSystem``) que corre después de las entidades.
     ``trauma``: temblor de pantalla pedido por lo que pasa en el mundo (un rugido, un aterrizaje); el
     juego lo pasa a la cámara con ``take_trauma``.
+    ``zoom_punch`` y ``quake``: pedidos a la cámara (un golpe de zoom, un temblor vertical sostenido), que
+    el juego recoge con ``take_zoom_punch`` y ``take_quake``. ``impact`` los pide junto con el resto del
+    feedback de un golpe (``ImpactPreset``).
     ``freeze``: congela la simulación un instante (*hit stop* al acertar un golpe); el dibujo sigue.
     ``vfx``: las imágenes de los efectos visuales (``VfxLibrary``), cargadas una vez por el nivel que
     arma el mundo. Quien crea un efecto desde ``update`` las toma de aquí (``world.vfx``).
@@ -52,6 +56,8 @@ class World:
     hud : Background
     systems : list[WorldSystem]
     trauma : float
+    zoom_kick : float
+    quaking : float
     frozen : float          # s que quedan de congelamiento
     slowed : float          # s que quedan de cámara lenta
     slow_factor : float     # a qué fracción corre el tiempo mientras ``slowed`` > 0
@@ -77,6 +83,8 @@ class World:
         self.entities = list(entities) if entities is not None else []
         self.systems = []
         self.trauma = 0.0
+        self.zoom_kick = 0.0
+        self.quaking = 0.0
         self.frozen = 0.0
         self.slowed = 0.0
         self.slow_factor = 1.0
@@ -113,6 +121,42 @@ class World:
         '''El temblor pedido desde la última vez (y lo deja en 0).'''
         amount, self.trauma = self.trauma, 0.0
         return amount
+
+    def zoom_punch(self, amount : float) -> None:
+        '''Pide un golpe de zoom a la cámara (se acumula): positivo acerca un instante, negativo aleja.'''
+        self.zoom_kick += amount
+
+    def take_zoom_punch(self) -> float:
+        '''El golpe de zoom pedido desde la última vez (y lo deja en 0).'''
+        amount, self.zoom_kick = self.zoom_kick, 0.0
+        return amount
+
+    def quake(self, duration : float) -> None:
+        '''Pide un temblor vertical sostenido de ``duration`` s (no se acumula: manda el más largo).'''
+        self.quaking = max(self.quaking, duration)
+
+    def take_quake(self) -> float:
+        '''Los segundos de temblor pedidos desde la última vez (y los deja en 0).'''
+        duration, self.quaking = self.quaking, 0.0
+        return duration
+
+    def impact(self, preset : ImpactPreset, point : Vector2, facing : int = 1) -> None:
+        '''Aplica el feedback visual y de cámara de un golpe en ``point``: temblor, quake, hit-stop, golpe de
+        zoom, ráfaga de partículas y la entidad de efecto (el sonido lo ponen los observadores, no el mundo).'''
+        if preset.shake:
+            self.shake(preset.shake)
+        if preset.quake:
+            self.quake(preset.quake)
+        if preset.freeze:
+            self.freeze(preset.freeze)
+        if preset.zoom_punch:
+            self.zoom_punch(preset.zoom_punch)
+        if preset.burst is not None:
+            self.particles.burst(preset.burst, point, preset.tint)
+        if preset.effect is not None:
+            effect = preset.effect(self.vfx, Vector2(point), facing)
+            if effect is not None:
+                self.add(effect)
 
     def update(self, dt : float) -> None:
         if self.frozen > 0:

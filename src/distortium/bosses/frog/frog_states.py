@@ -118,6 +118,7 @@ class TongueAttack(FrogState):
         if not self.struck and machine.time >= T.TONGUE_WINDUP:
             self.struck = True
             owner.play(C.TONGUE_STRIKE)
+            owner.emit(FrogEvent.TONGUE_LASHED)
         if self.tongue is not None and self.tongue.pinned:
             return IdleWait(T.TONGUE_RECOVER)
         if machine.time >= T.TONGUE_WINDUP + T.TONGUE_STRIKE_TIME + T.TONGUE_RETRACT_TIME + T.TONGUE_RECOVER:
@@ -185,6 +186,7 @@ class SlamJump(FrogState):
         if machine.time > 0.1 and owner.body.contacts.down:
             owner.body.velocity.x = 0.0
             self._land(owner)
+            owner.emit(FrogEvent.SLAMMED)
             return IdleWait(T.SLAM_RECOVER)
         return None
 
@@ -196,14 +198,13 @@ class SlamJump(FrogState):
 
     @staticmethod
     def _land(owner : Frog) -> None:
-        '''Polvo de niebla a los lados y temblor de pantalla.'''
+        '''Polvo de niebla a los lados (el temblor y el sonido los ponen ``FrogFeedback`` y ``FrogAudio``).'''
         if owner.world is None:
             return
         box = owner.rect
         for side in (-1, 1):
             owner.world.add(MistEffect(owner.world.vfx, Vector2(box.centerx + side * box.width * 0.35, box.bottom - 6),
                                        14, 46, 0.55, T.FOG, velocity=Vector2(side * 80, -14), squash=0.45))
-        owner.world.shake(T.SLAM_SHAKE)
 
 
 # ---------------------------------------------------------------------- croar y renacuajos
@@ -263,6 +264,7 @@ class SpawnTadpoles(FrogState):
         if not self.spawned and machine.time >= T.TADPOLE_WINDUP:
             self.spawned = True
             owner.spawn_tadpoles()
+            owner.emit(FrogEvent.TADPOLES_SPAWNED)
         if machine.time >= T.TADPOLE_WINDUP + self.AFTER:
             return IdleWait()
         return None

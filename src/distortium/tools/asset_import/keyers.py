@@ -112,6 +112,28 @@ class MaskKeyer(Keyer):
         return RgbaImage(white, white, white, alpha).to_surface()
 
 
+class LumaKeyer(Keyer):
+    '''Efectos y UI en blanco sobre negro: el alfa sale de la luminancia y el color queda blanco.
+
+    El alfa es el canal más claro de cada píxel, con una rampa de ``levels`` que recorta el ruido del JPEG
+    del fondo negro (y, subiendo el nivel alto, vuelve casi opaco un gris). El juego tiñe el resultado
+    al dibujarlo, como el resto de los PNG blancos de ``assets/vfx/``.
+    '''
+
+    BACKGROUND : ClassVar[Color | None] = (0, 0, 0)
+    LEVELS : ClassVar[tuple[int, int]] = (12, 243)
+
+    _alpha_table : bytes
+
+    def __init__(self, levels : tuple[int, int] | None = None) -> None:
+        self._alpha_table = LookupTable.ramp(*(levels or self.LEVELS))
+
+    @override
+    def _extract(self, image : RgbaImage) -> KeyedImage:
+        alpha = image.r.maximum(image.g).maximum(image.b).lookup(self._alpha_table)
+        return KeyedImage(MaskKeyer._white(alpha))
+
+
 class ChromaKeyer(Keyer):
     '''Ilustraciones a color sobre un croma plano (verde ``#00FF00`` o magenta ``#FF00FF``).
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from distortium.shared.config import Config
 from distortium.tools.asset_import.framing import ContentCropper, Resizer
 from distortium.tools.asset_import.importer import AssetImporter
-from distortium.tools.asset_import.keyers import BackdropKeyer, ChromaKeyer, Keyer, MaskKeyer, PassthroughKeyer
+from distortium.tools.asset_import.keyers import BackdropKeyer, ChromaKeyer, Keyer, LumaKeyer, MaskKeyer, PassthroughKeyer
 from distortium.tools.asset_import.sheet_splitter import SheetSplitter
 
 Levels = tuple[int, int] | None
@@ -23,6 +23,7 @@ class AssetImportCli:
 
     KEYERS : dict[str, Callable[[Levels], Keyer]] = {
         "mask": lambda levels: MaskKeyer(levels),
+        "luma": lambda levels: LumaKeyer(levels),
         "chroma-green": lambda levels: ChromaKeyer(ChromaKeyer.GREEN, levels),
         "chroma-magenta": lambda levels: ChromaKeyer(ChromaKeyer.MAGENTA, levels),
         "alpha": lambda levels: PassthroughKeyer(levels),
@@ -32,6 +33,8 @@ class AssetImportCli:
     EPILOG : str = '''tipos de original (--keyer):
   mask            máscara: silueta blanca (y acentos cian) sobre magenta, o sobre transparencia
                   (PNG de Inkscape). Guarda NOMBRE.png y, si hay cian, NOMBRE_accent.png
+  luma            efecto o icono blanco sobre negro: el alfa sale de la luminancia y el color queda blanco
+                  (el juego lo tiñe). Con --levels se sube o baja el umbral (p. ej. 20 200 vuelve opaco un gris)
   chroma-green    ilustración a color sobre croma verde #00FF00 (niveles 1 y 3, personajes)
   chroma-magenta  ilustración a color sobre croma magenta #FF00FF (nivel 2)
   alpha           PNG que ya trae transparencia y se deja tal cual (a color). Con --levels

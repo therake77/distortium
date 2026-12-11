@@ -63,9 +63,10 @@ class AmbientParticleLayer(BackgroundLayer):
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
         margin = ParticleTuning.VIEW_MARGIN
         first = self._view is None
+        logical = renderer.logical_size
         self._view = self._bounds if self._bounds is not None else Rect(
             int(camera_offset.x) - margin, int(camera_offset.y) - margin,
-            int(renderer.size.x) + 2 * margin, int(renderer.size.y) + 2 * margin)
+            int(logical.x) + 2 * margin, int(logical.y) + 2 * margin)
         if first:
             self._prefill()
         self.pool.draw(renderer, camera_offset)

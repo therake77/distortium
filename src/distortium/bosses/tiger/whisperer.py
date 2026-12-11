@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import TYPE_CHECKING, override
 
 from pygame import Rect, Surface, Vector2
@@ -39,6 +40,7 @@ class Whisperer(RiggedCreature):
 
     pillar : Pillar
     target : Entity
+    on_whisper : Callable[[], None] | None
     wave_timer : Timer
     hurt_timer : Timer
     dying : bool
@@ -51,13 +53,15 @@ class Whisperer(RiggedCreature):
             pillar : Pillar,
             target : Entity,
             facing : int,
-            first_wave_delay : float
+            first_wave_delay : float,
+            on_whisper : Callable[[], None] | None = None
         ) -> None:
         body = Body(size=Vector2(T.FIGURE_BODY), gravity_scale=0.0)
         super().__init__(Vector2(0, 0), skeleton, C.all(), C.WHISPER, body,
                          health=Health(T.FIGURE_HEALTH, invulnerability=0.25), facing=facing)
         self.pillar = pillar
         self.target = target
+        self.on_whisper = on_whisper
         self.wave_timer = Timer(T.WAVE_INTERVAL)
         self.wave_timer.start(first_wave_delay)
         self.hurt_timer = Timer(C.HURT_TIME)
@@ -129,6 +133,8 @@ class Whisperer(RiggedCreature):
         if not self.wave_timer.active and (self.target.center - self.mouth).length() <= T.WAVE_RANGE:
             self.wave_timer.start()
             world.add(WhisperWave(world.vfx, self.mouth, self.target))
+            if self.on_whisper is not None:
+                self.on_whisper()
 
     @property
     def mouth(self) -> Vector2:

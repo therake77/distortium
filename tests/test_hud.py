@@ -114,4 +114,4 @@ def test_tiger_warning_sounds(sounds):
     audio._on_event(TigerEvent.WARNED_PARRY)
     audio._on_event(TigerEvent.WARNED_DANGER)
     audio._on_event(TigerEvent.ROARED)
-    assert sounds.played == [SoundCue.GOLDEN_CHIME, SoundCue.RED_DISSONANCE]
+    assert sounds.played == [SoundCue.GOLDEN_CHIME, SoundCue.TIGER_GROWL, SoundCue.RED_DISSONANCE, SoundCue.TIGER_ROAR]

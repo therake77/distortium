@@ -23,6 +23,7 @@ from distortium.world.background.background_layer import BackgroundLayer
 
 class RecordingRenderer:
     size = Vector2(800, 600)
+    logical_size = size
 
     def __init__(self) -> None:
         self.calls = []
