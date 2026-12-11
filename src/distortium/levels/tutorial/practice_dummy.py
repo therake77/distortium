@@ -11,6 +11,7 @@ from distortium.bosses.tiger.whisperer import WhisperWave
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import HitResult, Team
+from distortium.entities.effects import RingEffect
 from distortium.physics.body import Body
 from distortium.render.renderer import Renderer
 from distortium.shared.asset_manager import AssetManager
@@ -41,11 +42,14 @@ class PracticeDummy(Entity):
     WOBBLE_ANGLE : float = 9.0
     WOBBLE_FREQUENCY : float = 22.0
     MOUTH : float = 0.25
+    HIGHLIGHT_PERIOD : float = 0.8
 
     target : Entity
     image : Surface
     pulsing : bool
+    highlighted : bool
     pulse_timer : Timer
+    highlight_timer : Timer
     wobble : float
     listeners : list[Callable[[Attack], None]]
 
@@ -57,7 +61,9 @@ class PracticeDummy(Entity):
         self.image = pygame.transform.smoothscale(source, (round(source.get_width() * scale), round(size.y)))
         self.target = target
         self.pulsing = False
+        self.highlighted = False
         self.pulse_timer = Timer(Config.TUTORIAL_PULSE_PERIOD)
+        self.highlight_timer = Timer(self.HIGHLIGHT_PERIOD)
         self.wobble = 0.0
         self.listeners = []
 
@@ -95,6 +101,10 @@ class PracticeDummy(Entity):
         super().update(dt, world)
         self.wobble = max(0.0, self.wobble - dt / self.WOBBLE_TIME)
         self.pulse_timer.update(dt)
+        self.highlight_timer.update(dt)
+        if self.highlighted and not self.highlight_timer.active:
+            self.highlight_timer.start()
+            world.add(RingEffect(world.vfx, self.center, 18, 46, 0.75, Config.UI_HIGHLIGHT, width=2, frames=8))
         if self.pulsing and not self.pulse_timer.active and self._in_range():
             self.pulse_timer.start()
             world.add(WhisperWave(world.vfx, self.mouth, self.target))

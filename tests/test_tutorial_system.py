@@ -134,6 +134,16 @@ class TestPracticeDummy:
         assert 0 < spot.x < Config.TUTORIAL_LENGTH
         assert spot.x > FloorOneLevel.SPAWN[0] + Config.TUTORIAL_MOVE_DISTANCE
 
+    def test_highlighted_dummy_emits_ring_effect(self, level):
+        from distortium.entities.effects import RingEffect
+        dummy = make_dummy(level)
+        assert not dummy.highlighted
+        run(level.world, 0.2)
+        assert not [e for e in level.world.entities if isinstance(e, RingEffect)]
+        dummy.highlighted = True
+        run(level.world, DT * 2)
+        assert [e for e in level.world.entities if isinstance(e, RingEffect)]
+
 
 class TestTutorialSteps:
     def test_chain_follows_the_planned_order(self):
@@ -160,6 +170,9 @@ class TestTutorialSteps:
         assert [step.signal for step in timed] == [TutorialSignal.CHORDED]
         assert timed[0].timeout == Config.TUTORIAL_NOTICE_TIME
 
+    def test_every_default_step_has_detail(self):
+        assert all(step.detail for step in TutorialSteps.default())
+
 
 class TestTutorialPrompt:
     @pytest.fixture
@@ -178,19 +191,19 @@ class TestTutorialPrompt:
     def test_actions_with_a_mouse_button_also_show_its_icon(self, prompt):
         assert prompt.hint_for(Action.ATTACK).caps == (KeyCap("X"), MouseCap(MouseButton.LEFT))
         assert prompt.hint_for(Action.PARRY).caps == (KeyCap("C"), MouseCap(MouseButton.RIGHT))
-        assert prompt.hint_for(Action.CHORD).caps == (KeyCap("E"), MouseCap(MouseButton.MIDDLE))
+        assert prompt.hint_for(Action.CHORD).caps == (KeyCap("E"), KeyCap("B"), MouseCap(MouseButton.MIDDLE))
 
     def test_remapping_the_mouse_changes_the_icon(self, prompt, bindings):
         bindings.rebind_mouse(Action.ATTACK, (Config.MOUSE_RIGHT,))
         assert prompt.hint_for(Action.ATTACK).caps[-1] == MouseCap(MouseButton.RIGHT)
 
     def test_long_key_names_are_shortened(self, prompt):
-        assert prompt.hint_for(Action.DASH).caps == (KeyCap("Shift"),)
-        assert prompt.hint_for(Action.JUMP).caps == (KeyCap("Espacio"),)
+        assert prompt.hint_for(Action.DASH).caps == (KeyCap("Shift"), KeyCap("V"))
+        assert prompt.hint_for(Action.JUMP).caps == (KeyCap("Espacio"), KeyCap("Z"))
 
     def test_a_step_shows_one_hint_per_action(self, prompt):
         move = prompt.row_for(TutorialSteps.default()[0])
-        assert [hint.caps for hint in move.hints] == [(KeyCap("←"),), (KeyCap("→"),)]
+        assert [hint.caps for hint in move.hints] == [(KeyCap("←"), KeyCap("A")), (KeyCap("→"), KeyCap("D"))]
 
     def test_skip_hint_names_the_back_key(self, prompt, bindings):
         assert prompt.skip_hint.caps == (KeyCap("Esc"),)
@@ -241,7 +254,7 @@ class TestTutorialPrompt:
                 renderer.begin_frame((0, 0, 0))
                 prompt.draw(renderer, Vector2(0, 0))
                 shot = renderer.screenshot()
-                return sum(1 for x in range(0, shot.get_width(), 2) for y in range(0, 160, 2) if painted(shot.get_at((x, y))))
+                return sum(1 for x in range(0, shot.get_width(), 2) for y in range(0, 260, 2) if painted(shot.get_at((x, y))))
             light_pixels = lambda: pixels(lambda c: min(c[:3]) > 150)
             gold_pixels = lambda: pixels(lambda c: c[0] > 200 and c[2] < 150)
             prompt.show(TutorialSteps.default()[2])             # Golpea el atril: X y el botón izquierdo
@@ -253,6 +266,33 @@ class TestTutorialPrompt:
             assert gold_pixels() > plain                        # la barra de saltar se suma al cartel
         finally:
             renderer.close()
+
+    def test_show_records_step_index_detail_and_done_confirmation(self, prompt):
+        step = TutorialSteps.default()[4]
+        prompt.show(step, 5, 8)
+        assert prompt.index == 5
+        assert prompt.total == 8
+        assert prompt.step.detail
+        renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "test")
+        try:
+            for _ in range(60):
+                prompt.update(DT)
+            renderer.begin_frame((0, 0, 0))
+            prompt.draw(renderer, Vector2(0, 0))
+            active_shot = renderer.screenshot().copy()
+            prompt.complete()
+            renderer.begin_frame((0, 0, 0))
+            prompt.draw(renderer, Vector2(0, 0))
+            done_shot = renderer.screenshot().copy()
+            gold = lambda shot: sum(
+                1 for x in range(0, shot.get_width(), 2) for y in range(0, 260, 2)
+                if shot.get_at((x, y))[0] > 200 and shot.get_at((x, y))[2] < 150
+            )
+            assert gold(done_shot) > gold(active_shot)
+        finally:
+            renderer.close()
+        prompt.show(step)
+        assert prompt.index == 0 and prompt.total == 0
 
 
 class FakeFlow:
@@ -319,7 +359,22 @@ def emit(level, tutorial, signal : TutorialSignal) -> None:
 class TestTutorialSystem:
     def test_starts_on_the_first_step(self, tutorial):
         assert tutorial.prompt.step == TutorialSteps.default()[0]
+        assert tutorial.prompt.index == 1
+        assert tutorial.prompt.total == len(TutorialSteps.default())
         assert tutorial.session.tutorial is tutorial
+
+    def test_dummy_highlighted_only_for_strike_and_parry(self, tutorial, level, flow):
+        steps = TutorialSteps.default()
+        expected = [step.signal in (TutorialSignal.STRUCK, TutorialSignal.PARRIED) for step in steps]
+        actual = []
+        for step in steps:
+            actual.append(tutorial.dummy.highlighted)
+            emit(level, tutorial, step.signal)
+            tick(level, flow, DT * 2)
+            assert not tutorial.dummy.highlighted
+            settle(tutorial, level, flow)
+        assert actual == expected
+        assert not tutorial.dummy.highlighted
 
     def test_prompt_and_dummy_live_in_the_world(self, tutorial, level):
         assert tutorial.dummy in level.world.entities

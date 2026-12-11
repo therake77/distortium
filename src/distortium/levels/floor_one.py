@@ -152,6 +152,7 @@ class FloorOneLevel:
     player : Player
     hud : Hud                       # vida, resonancia, Armonía, dash y, en la pelea, la barra del jefe
     tutorial : TutorialLayer        # los carteles del pasillo (``TeachesControls``)
+    gate_tutorial : TutorialLayer
     bounds : Rect
     events : LevelEvents
     vfx : VfxLibrary
@@ -195,6 +196,8 @@ class FloorOneLevel:
         self.world.hud.layers.append(self.hud)
         # Los carteles del pasillo: se arman siempre, pero solo los muestra el modo historia (StoryMode.prepare)
         self.tutorial = TutorialLayer(TutorialScript.floor_one(), self.player, UiSkin.shared(assets), TextCache.from_config())
+        self.gate_tutorial = TutorialLayer(TutorialScript.floor_one_gate(), self.player, UiSkin.shared(assets),
+                                           TextCache.from_config())
 
         self.encounter = self.arena.encounter(self.player, self.events, self.hud)
         self.world.add_system(self.encounter)

@@ -135,6 +135,7 @@ class TutorialSystem(WorldSystem):
         self.session.tutorial_done = True
         self.session.tutorial = None
         self.prompt.clear()
+        self.dummy.highlighted = False
         self.dummy.stop_pulsing()
         self.dummy.kill()
 
@@ -179,7 +180,8 @@ class TutorialSystem(WorldSystem):
         step = self.current
         self.elapsed = 0.0
         self._origin_x = self.player.position.x
-        self.prompt.show(step)
+        self.prompt.show(step, self.index + 1, len(self.steps))
+        self.dummy.highlighted = step.signal in (TutorialSignal.STRUCK, TutorialSignal.PARRIED)
         if step.provoke:
             self.dummy.start_pulsing()
 
@@ -193,6 +195,7 @@ class TutorialSystem(WorldSystem):
     def _complete(self) -> None:
         self.sounds.play(SoundCue.TUTORIAL_OK)
         self.prompt.complete()
+        self.dummy.highlighted = False
         self.dummy.stop_pulsing()
         self.wait.start()
 

@@ -56,6 +56,17 @@ class TutorialScript:
         )
 
     @classmethod
+    def floor_one_gate(cls) -> tuple[TutorialSign, ...]:
+        text = KeyHint.text
+        return (
+            cls._sign(2200, "Antes de entrar", [
+                (text("Destello DORADO → Parry (C / Clic der., cura +1)"), cls.GOLD),
+                (text("Destello ROJO → Esquiva con Dash (Shift) o Salta (Espacio)"), cls.RED),
+                (text("Armonía llena → Acorde Perfecto (E) · Boomerang (F)"), None),
+            ]),
+        )
+
+    @classmethod
     def _sign(cls, x : float, title : str, lines : list[tuple[KeyHint, tuple[int, int, int] | None]]) -> TutorialSign:
         return TutorialSign(x, cls.SIGN_BOTTOM, title,
                             tuple(SignLine(hint, color if color is not None else Config.UI_TEXT) for hint, color in lines))

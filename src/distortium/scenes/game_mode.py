@@ -13,6 +13,7 @@ from distortium.scenes.progression import Progression
 from distortium.scenes.vignette_scene import VignetteScene
 from distortium.shared.config import Config
 from distortium.tutorial.tutorial_layer import TeachesControls
+from distortium.ui.combat_hint import StoryCombatHints
 
 if TYPE_CHECKING:
     from distortium.levels.level import Level
@@ -92,8 +93,11 @@ class StoryMode(GameMode):
     def prepare(self, level : Level, flow : GameFlow) -> None:
         if Config.TUTORIAL_ENABLED and not flow.session.tutorial_done and isinstance(level, TutorialHost):
             TutorialSystem.attach(level, flow)
+        if not Config.TUTORIAL_SIGNS and hasattr(level, "gate_tutorial"):
+            level.world.foreground.layers.append(level.gate_tutorial)
         if Config.TUTORIAL_SIGNS and isinstance(level, TeachesControls):
             level.world.foreground.layers.append(level.tutorial)
+        StoryCombatHints.attach(level, flow)
         if key_id := self.FLOOR_KEYS.get(flow.session.level):
             level.encounter.require_key(key_id)
 
