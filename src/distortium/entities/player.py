@@ -156,6 +156,7 @@ class Player(Entity):
         self.parry_feedback.update(world)
         self.hurt_feedback.update(dt, world)
         self.particles.update(world)
+        self.audio.update()
         self._update_blink(dt)
         self.mist_yield.update(dt, self, world)
 
@@ -183,6 +184,7 @@ class Player(Entity):
         self.parry_feedback.reset()
         self.hurt_feedback.reset()
         self.particles.reset()
+        self.audio.reset()
         self.mist_yield.reset()
         self.alive = True
         if self.visual is not None:
