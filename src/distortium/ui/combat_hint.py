@@ -118,7 +118,6 @@ class StoryCombatHints(WorldSystem):
             return None
         if not hasattr(level, "events") or not hasattr(level, "encounter"):
             return None
-        _ = getattr(flow, "assets", None) or level.world.vfx.assets
         text = getattr(flow, "text", None) or TextCache.from_config()
         banner = CombatHintBanner(text)
         level.world.hud.layers.append(banner)
