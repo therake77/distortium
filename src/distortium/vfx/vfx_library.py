@@ -164,7 +164,6 @@ class VfxLibrary:
             result.append(self._scaled[key][0])
         return result
 
-    # ------------------------------------------------------------------ ataques de los jefes (opcionales)
 
     def claw(self, width : float) -> list[Surface] | None:
         '''Los 4 cuadros del zarpazo (hoja 2x2), de ``width`` px de lado, o ``None`` si falta la textura.'''

@@ -92,7 +92,7 @@ class CombatAudio:
 
     def _stop_spin(self) -> None:
         if self.spin is not None:
-            self.spin.stop()
+            self.sounds.release(self.spin)
             self.spin = None
 
     def _on_parry(self, event : ParryEvent) -> None:

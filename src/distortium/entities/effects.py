@@ -256,7 +256,7 @@ class FrameEffect(Entity):
 
     DRAW_LAYER : int = 38
     ALPHA_STEP : int = 15
-    FADE_FROM : float = 0.5         # fracción de la vida desde la que se desvanece
+    FADE_FROM : float = 0.5
     ANCHOR : float = 0.5
 
     frames : list[Surface]

@@ -34,10 +34,10 @@ class SoundLibrary:
     _shared : ClassVar[SoundLibrary | None] = None
 
     assets : AssetManager
-    volume : float              # volumen general de los efectos (cada uno puede tener el suyo en ``SoundTuning.VOLUMES``)
-    _ready : set[str]           # archivos a los que ya se les puso el volumen
+    volume : float
+    _ready : set[str]
     _variants : dict[SoundCue, tuple[str, ...]]
-    _loops : list[Channel]      # canales de los bucles en curso (``stop_loops`` los corta todos)
+    _loops : list[Channel]
 
     def __init__(self, assets : AssetManager, volume : float = Config.SFX_VOLUME) -> None:
         self.assets = assets
@@ -108,6 +108,12 @@ class SoundLibrary:
         if channel is not None:
             self._loops.append(channel)
         return channel
+
+    def release(self, channel : Channel) -> None:
+        '''Corta un bucle y lo olvida (el canal vuelve al mezclador y puede reutilizarse).'''
+        channel.stop()
+        if channel in self._loops:
+            self._loops.remove(channel)
 
     def stop_loops(self) -> None:
         '''Corta todos los bucles en curso (al dejar un nivel: ningún bucle sigue sonando en un menú).'''

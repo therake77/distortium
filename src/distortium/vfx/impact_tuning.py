@@ -39,7 +39,7 @@ class ImpactTuning:
     FORK_HIT : ClassVar[ImpactPreset] = ImpactPreset(freeze=0.04, burst=ParticleTuning.HIT)
     FORK_CATCH : ClassVar[ImpactPreset] = ImpactPreset(burst=ParticleTuning.PARRY)
     PARRY_PUNCH : ClassVar[ImpactPreset] = ImpactPreset(zoom_punch=0.06)
-    PLAYER_HURT : ClassVar[ImpactPreset] = ImpactPreset(shake=0.3, tint=RED, burst=ParticleTuning.HIT)
+    PLAYER_HURT : ClassVar[ImpactPreset] = ImpactPreset(tint=RED, burst=ParticleTuning.HIT)
     PLAYER_DEATH : ClassVar[ImpactPreset] = ImpactPreset(zoom_punch=0.12, freeze=0.12)
     LANDING_DUST : ClassVar[ImpactPreset] = ImpactPreset(burst=DUST_PUFF)
 

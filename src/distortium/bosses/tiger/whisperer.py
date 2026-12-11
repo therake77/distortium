@@ -40,7 +40,7 @@ class Whisperer(RiggedCreature):
 
     pillar : Pillar
     target : Entity
-    on_whisper : Callable[[], None] | None      # avisa cada vez que suelta un susurro (``TigerEvent.WHISPERED``)
+    on_whisper : Callable[[], None] | None
     wave_timer : Timer
     hurt_timer : Timer
     dying : bool

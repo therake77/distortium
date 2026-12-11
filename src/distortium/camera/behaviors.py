@@ -149,7 +149,7 @@ class CameraZoom:
     '''
 
     PUNCH_LIMIT = 0.3
-    SETTLE = 3.0                # el tween exponencial cubre ``1 - e^-SETTLE`` (95 %) del trayecto en ``tween`` s
+    SETTLE = 3.0
     EPSILON = 1e-4
 
     base: float
@@ -284,7 +284,7 @@ class Quake:
     '''Temblor vertical sostenido (una lluvia de gemas, un aplastamiento): oscila con una frecuencia fija y se
     apaga con un último tramo suave. ``start`` pide segundos: manda el pedido más largo, no se suman.'''
 
-    FADE_OUT = 0.2          # s finales en que la amplitud baja a cero
+    FADE_OUT = 0.2
 
     amplitude: float
     frequency: float

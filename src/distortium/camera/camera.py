@@ -31,7 +31,7 @@ class Camera:
     '''
 
     position: Vector2          # esquina superior izquierda de la vista, en coordenadas del mundo
-    viewport: Vector2          # tamaño de la pantalla en píxeles (con zoom 1)
+    viewport: Vector2
     target: CameraTarget | None
     smoothing: float           # 0 = sin suavizado; mayor = alcanza el destino más rápido
     dead_zone: DeadZone
@@ -40,7 +40,7 @@ class Camera:
     shake: ScreenShake
     zoom: CameraZoom
     quake: Quake
-    frame: FramePair | None    # encuadre de dos rectángulos en curso (``frame_pair``)
+    frame: FramePair | None
     pan: CameraPan | None      # paneo en curso tras cambiar los límites (``change_bounds``)
 
     def __init__(
@@ -111,10 +111,10 @@ class Camera:
     def update(self, dt: float) -> None:
         previous = self.view_size
         self._update_zoom(dt)
-        self.position += (previous - self.view_size) / 2     # el zoom se hace sobre el centro de la vista
+        self.position += (previous - self.view_size) / 2
         if self.target is not None:
             self.look_ahead.update(dt, self.target.facing)
-            desired = self._clamp(self._desired_position())   # antes de suavizar: los cambios de sala se ven graduales
+            desired = self._clamp(self._desired_position())
             if self.pan is not None:
                 self.position = self.pan.step(dt, desired)
                 if not self.pan.active:

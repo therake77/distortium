@@ -72,5 +72,5 @@ class ChestAudio:
 
     def _stop_tremor(self) -> None:
         if self.tremor is not None:
-            self.tremor.stop()
+            self.sounds.release(self.tremor)
             self.tremor = None

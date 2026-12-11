@@ -12,6 +12,6 @@ class Action(Enum):
     ATTACK = auto()
     DASH = auto()
     CHORD = auto()        # acorde perfecto (con la Armonía llena)
-    THROW = auto()        # lanzar el diapasón (boomerang)
+    THROW = auto()
     CONFIRM = auto()      # menús: elegir la opción con foco
     BACK = auto()         # menús: volver; en el juego, pausa

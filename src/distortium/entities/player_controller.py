@@ -106,7 +106,7 @@ class PlayerController(Brain):
     harmony : Harmony          # se llena golpeando, rebatiendo y recibiendo daño; llena, habilita el acorde
     parry_bonus : ParryBonus   # el daño extra del golpe que sigue a un parry (modificador del arma)
     buffers : ActionBuffer     # acciones apretadas que esperan a poder salir
-    fork_out : bool            # el diapasón anda lanzado (``ThrownFork``): no está en la mano
+    fork_out : bool
     fork : ThrownFork | None
     throw_cooldown : Timer
     throw_pose : Timer
