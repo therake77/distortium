@@ -99,6 +99,7 @@ class Config:
     # Buffers de entrada (``ActionBuffer``): cuánto se recuerda cada acción apretada que todavía no pudo salir.
     # Atacar usa ``WEAPON_BUFFER``, rebatir ``PARRY_BUFFER`` y el dash ``PLAYER_DASH_BUFFER``.
     CHORD_BUFFER = 0.15                  # s que se recuerda el acorde apretado mientras no puede salir
+    THROW_BUFFER = 0.15                  # s que se recuerda el lanzamiento del diapasón apretado mientras no puede salir
 
     # Armonía y acorde perfecto: la Armonía sube al golpear, rebatir y recibir daño; llena, el acorde
     # (``Action.CHORD``) suelta una onda en círculo que golpea todo alrededor
@@ -185,12 +186,43 @@ class Config:
     HIT_STOP = 0.05                      # s que se congela el mundo al acertar
     HIT_SHAKE = 0.12                     # temblor de cámara al acertar (trauma 0..1)
 
+    # Cámara dinámica (camera/behaviors.py): el zoom base acerca todo el juego y las arenas lo varían al encuadrar
+    # al jugador y al jefe. Un zoom de 1.5 muestra 1/1.5 del mundo: el profesor se ve 1.5 veces más grande.
+    CAMERA_ZOOM_EXPLORE = 1.5            # zoom base fuera de las arenas
+    CAMERA_ZOOM_ARENA_MIN = 1.15         # lo más lejos que se aleja para encuadrar al jugador y al jefe
+    CAMERA_ZOOM_ARENA_MAX = 1.4          # lo más cerca que se acerca en una arena
+    CAMERA_ZOOM_TWEEN = 0.6              # s en pasar de un zoom a otro (por ejemplo, al sellarse la arena)
+    CAMERA_ZOOM_PUNCH_DECAY = 7.0        # 1/s: qué tan rápido se disipa el golpe de zoom (decaimiento exponencial)
+    CAMERA_ZOOM_FRAME_MARGIN = 160.0     # px de aire que deja el encuadre de la arena alrededor de los dos
+    CAMERA_QUAKE_AMPLITUDE = 7.0         # px (a zoom 1) de amplitud del temblor sostenido
+    CAMERA_QUAKE_FREQUENCY = 38.0        # Hz del temblor sostenido
+
+    # Diapasón lanzado (entities/thrown_fork.py): boomerang con ``Action.THROW``
+    THROW_RANGE = 380.0                  # px que recorre hacia adelante antes de volver
+    THROW_OUT_TIME = 0.35                # s de ida
+    THROW_RETURN_SPEED = 900.0           # px/s de la vuelta guiada hacia la mano
+    THROW_MAX_FLIGHT = 1.0               # s máximos desde que sale hasta que vuelve (si no, se atrapa igual)
+    THROW_DAMAGE = 1
+    THROW_COOLDOWN = 0.3                 # s sin poder lanzar tras atraparlo
+    THROW_CATCH_RADIUS = 36.0            # px a la mano a los que se atrapa
+
+    # Pasos: cada ``STEP_DISTANCE`` px recorridos en el suelo suena un paso (``MovementEvent.STEPPED``)
+    STEP_DISTANCE = 96.0
+
+    # Tutorial del piso 1 (levels/tutorial/): solo en el modo historia, no se repite al reintentar
+    TUTORIAL_ENABLED = True
+    TUTORIAL_LENGTH = 1400               # px del inicio de piso1 que ocupa
+    TUTORIAL_SKIP_HOLD = 0.8             # s manteniendo Esc para saltarlo
+    TUTORIAL_STEP_PAUSE = 0.6            # s entre un paso completado y el siguiente
+    TUTORIAL_PULSE_PERIOD = 2.4          # s entre pulsos del atril de práctica (rebatibles)
+
     # Sonido. Las notas de la resonancia se generan por código (audio/tone_synth.py); los efectos son
     # archivos de assets/sounds/ (audio/sound_library.py, uno por SoundCue)
     AUDIO_ENABLED = True
     TONE_BASE = 440.0                    # La: la nota del primer golpe
     TONE_VOLUME = 0.25
     SFX_VOLUME = 1.0                     # volumen de los efectos (los WAV ya vienen nivelados entre sí)
+    SFX_CHANNELS = 24                    # canales del mezclador (audio/sound_library.py): el valor por defecto de pygame son 8
 
     # Música de fondo (audio/music_player.py): un tema en bucle de 0:00 a MUSIC_LOOP_END, con un fundido
     # al volver al principio; la pausa y las viñetas la bajan (ducking)
@@ -214,6 +246,7 @@ class Config:
     KEYS_ATTACK = (pygame.K_x,)
     KEYS_DASH = (pygame.K_LSHIFT, pygame.K_v)
     KEYS_CHORD = (pygame.K_e, pygame.K_b)
+    KEYS_THROW = (pygame.K_f,)
     # Menús: confirmar con Enter, Espacio o Z (o clic izquierdo sobre un botón); Esc vuelve (en el juego, pausa)
     KEYS_CONFIRM = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_z)
     KEYS_BACK = (pygame.K_ESCAPE,)

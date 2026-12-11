@@ -72,7 +72,7 @@ class PlayerController(Brain):
     carga ``ParryRewards`` al rebatir) y un ``TunedMultiplier`` (con el diapasón afinado, x2).
 
     Eventos (patrón Observer): ``subscribe`` recibe un ``MovementEvent`` al saltar, aterrizar y arrancar
-    un dash. El sonido y los efectos se enganchan ahí; el controlador no sabe de ellos.
+    un dash, apoyar un pie, lanzar el diapasón y atraparlo. El sonido y los efectos se enganchan ahí; el controlador no sabe de ellos.
     '''
 
     RIPOSTE_POSE : float = 0.22     # s que se ve el contragolpe del parry (si no hace otra cosa)
@@ -93,6 +93,7 @@ class PlayerController(Brain):
     harmony : Harmony          # se llena golpeando, rebatiendo y recibiendo daño; llena, habilita el acorde
     parry_bonus : ParryBonus   # el daño extra del golpe que sigue a un parry (modificador del arma)
     buffers : ActionBuffer     # acciones apretadas que esperan a poder salir
+    fork_out : bool            # el diapasón anda lanzado (``ThrownFork``): no está en la mano
     push_timer : Timer         # mientras está activo, ``push_velocity.x`` manda sobre el input horizontal
     recoil_timer : Timer       # retroceso del parry: mientras está activo, el cuerpo se aleja del golpe frenando
     recoil_direction : int     # -1 o 1: hacia dónde empuja el retroceso en curso
@@ -152,6 +153,7 @@ class PlayerController(Brain):
         self.normal_max_fall = None
         self.state = MovementState.IDLE
         self.airborne = False
+        self.fork_out = False
         self.listeners = []
 
     def subscribe(self, listener : Callable[[MovementEvent], None]) -> None:
@@ -578,6 +580,7 @@ class PlayerController(Brain):
         self.jumping = False
         self.wall_sliding = False
         self.airborne = False
+        self.fork_out = False
         self.enabled = True
         self.state = MovementState.IDLE
 

@@ -12,3 +12,6 @@ class FrogEvent(StrEnum):
     DISSOLVED = "dissolved"             # terminó de deshacerse en niebla
     WARNED_PARRY = "warned_parry"       # anillo dorado: la lengua que viene se puede rebatir
     WARNED_DANGER = "warned_danger"     # anillo rojo: el salto que viene hay que esquivarlo
+    TONGUE_LASHED = "tongue_lashed"     # sacó la lengua
+    SLAMMED = "slammed"                 # cayó aplastando el suelo
+    TADPOLES_SPAWNED = "tadpoles_spawned"       # soltó los renacuajos
