@@ -38,7 +38,7 @@ class StoryShots:
         return cls._illustration("v1_oficina.png", camera, (
             GlowLayer(GlowSpec(230, cls.LIGHT_COLD, 40, 12.0, 1.3), at=(0.71, 0.50), motion=camera.track((0.71, 0.50))),
             GlowLayer(GlowSpec(150, cls.LIGHT_WARM, 30), at=(0.78, 0.45), motion=camera.track((0.78, 0.45))),
-        ), duration=7.0)
+        ), duration=11.5)
 
     @classmethod
     def notice(cls) -> LayeredShot:
@@ -46,7 +46,7 @@ class StoryShots:
         camera = CameraMove.push((0.72, 0.52), 1.08)
         return cls._illustration("v2_pantalla.png", camera, (
             GlowLayer(GlowSpec(300, cls.LIGHT_COLD, 38, 24.0, 2.2), at=(0.75, 0.53), motion=camera.track((0.75, 0.53))),
-        ), duration=7.0)
+        ), duration=15.0)
 
     @classmethod
     def leaving(cls) -> LayeredShot:
@@ -54,7 +54,7 @@ class StoryShots:
         camera = CameraMove.pan(60.0, 1.06)
         return cls._illustration("v3_puerta.png", camera, (
             GlowLayer(GlowSpec(260, cls.LIGHT_COLD, 36), at=(0.91, 0.42), motion=camera.track((0.91, 0.42))),
-        ), duration=7.0)
+        ), duration=13.5)
 
     @classmethod
     def wandering(cls) -> LayeredShot:
@@ -62,7 +62,7 @@ class StoryShots:
         camera = CameraMove.pan(70.0, 1.06, eased=False)
         return cls._illustration("v4_pasillo.png", camera, (
             GlowLayer(GlowSpec(170, cls.LIGHT_COLD, 8, 70.0, 19.0), at=(0.55, 0.21), motion=camera.track((0.55, 0.21))),
-        ), duration=8.0)
+        ), duration=20.5)
 
     @classmethod
     def mist_walk(cls) -> LayeredShot:
@@ -71,7 +71,7 @@ class StoryShots:
         return cls._illustration("v5_niebla.png", camera, (
             GlowLayer(GlowSpec(170, cls.LIGHT_SICK, 26, 18.0, 2.4), at=(0.50, 0.21), motion=camera.track((0.50, 0.21))),
             MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 40.0), alpha=110, speed=22.0),
-        ), duration=8.0, particle_area=(0, 420, 1280, 220))
+        ), duration=17.7, particle_area=(0, 420, 1280, 220))
 
     @classmethod
     def object_found(cls) -> LayeredShot:
@@ -79,7 +79,7 @@ class StoryShots:
         camera = CameraMove.push((0.62, 0.72), 1.08)
         return cls._illustration("v6_objeto.png", camera, (
             GlowLayer(GlowSpec(150, cls.LIGHT_PALE, 100, 90.0, 2.6), at=(0.643, 0.846), motion=camera.track((0.643, 0.846))),
-        ), duration=7.0, particle_area=(760, 560, 170, 90))
+        ), duration=13.8, particle_area=(760, 560, 170, 90))
 
     @classmethod
     def weapon(cls) -> LayeredShot:
@@ -88,7 +88,7 @@ class StoryShots:
         return cls._illustration("v7_arma.png", camera, (
             GlowLayer(GlowSpec(260, cls.LIGHT_PALE, 80, 80.0, 3.0), at=(0.64, 0.53), motion=camera.track((0.64, 0.53))),
             FlashLayer(cls.LIGHT_PALE, 235, 1.1),
-        ), duration=7.0, particle_area=(760, 300, 170, 160))
+        ), duration=13.5, particle_area=(760, 300, 170, 160))
 
     @classmethod
     def _illustration(
