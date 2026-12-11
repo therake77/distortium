@@ -212,11 +212,13 @@ class FramePair:
     zoom deseado deja ``margin`` px de aire alrededor de los dos y se mantiene entre ``zoom_min`` y
     ``zoom_max``. El tope duro (``ceiling``) manda sobre ese rango: es el zoom con el que los dos caben con
     ``HARD_PADDING`` px de holgura, así que si están tan lejos que el rango no alcanza, el zoom baja de
-    ``zoom_min`` antes que dejar a uno fuera. ``contain`` corrige la posición de la cámara por si el
-    suavizado todavía la tiene atrasada.
+    ``zoom_min`` antes que dejar a uno fuera, hasta ``ZOOM_FLOOR`` (lo más que alejan los backends: el lienzo
+    del backend pygame, ``ViewCanvas.OVERSCAN``, mide 1 / ``ZOOM_FLOOR`` veces la pantalla; con ese suelo cabe
+    cualquier arena). ``contain`` corrige la posición de la cámara por si el suavizado todavía la tiene atrasada.
     '''
 
     HARD_PADDING = 32.0
+    ZOOM_FLOOR = 0.8
 
     rects: Callable[[], Sequence[Rect]]
     margin: float
@@ -252,7 +254,9 @@ class FramePair:
 
     def ceiling(self, viewport: Vector2) -> float | None:
         union = self.union()
-        return FramePair._fit(union, viewport, self.HARD_PADDING) if union is not None else None
+        if union is None:
+            return None
+        return max(self.ZOOM_FLOOR, FramePair._fit(union, viewport, self.HARD_PADDING))
 
     def contain(self, position: Vector2, view: Vector2) -> Vector2:
         '''``position`` corrida lo mínimo para que los dos rectángulos (con ``HARD_PADDING``) queden en la vista.'''
