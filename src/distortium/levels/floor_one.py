@@ -1,6 +1,7 @@
 import pygame
 from pygame import Rect, Surface, Vector2
 
+from distortium.camera.camera import Camera
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
 from distortium.levels.boss_encounter import BossEncounter
@@ -108,8 +109,8 @@ class FloorOneLevel:
     WALL_HEIGHT : int = 240                 # alto en pantalla de la tira del muro cercano (L2)
     WALL_SINK : int = 12                    # cuánto se hunde la base del muro detrás del suelo
     WALL_PARALLAX : float = 0.7
-    NEAR_HEIGHT : int = 240                 # alto en pantalla de la tira del primer plano (L0)
-    NEAR_PARALLAX : Vector2 = Vector2(1.3, 1.0)     # > 1 en x: pasa más rápido que el jugador
+    NEAR_HEIGHT : int = 170                 # alto en pantalla de la tira del primer plano (L0)
+    NEAR_PARALLAX : Vector2 = Vector2(1.3, 0.0)     # > 1 en x: pasa más rápido que el jugador; 0 en y: cuelga del borde de arriba de la vista
     CEILING_LIFT : int = 200                # px que sube L0 al encerrarse en la arena: no tapa la cima de los pilares
 
     # Arte
@@ -245,12 +246,12 @@ class FloorOneLevel:
         return next(y for y, row in enumerate(self.GRID) if set(row) == {"#"})
 
     def _build_ground_strip(self, assets : AssetManager) -> StripLayer | None:
-        '''La tira que dibuja el suelo, desde el borde superior de los tiles sólidos hasta el pie de la pantalla.'''
+        '''La tira que dibuja el suelo, desde el borde superior de los tiles sólidos hasta el pie de lo que la cámara puede mostrar.'''
         if self.GROUND_STRIP is None:
             return None
         top = self._floor_row() * self.TILE_SIZE
         image = self._scaled(assets.load_image(self.GROUND_STRIP), Config.W_HEIGHT - top)
-        return StripLayer(image, top, tint=self.GROUND_TINT)
+        return StripLayer(image, top, tint=self.GROUND_TINT, bottom=self.bounds.bottom + Camera.reach_below(self.bounds))
 
     def _build_tileset(self, assets : AssetManager) -> dict[str, Material]:
         ts = self.TILE_SIZE

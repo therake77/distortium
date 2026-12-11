@@ -2,6 +2,7 @@ import pygame
 from pygame import Rect, Surface, Vector2
 
 from distortium.bosses.tiger.tiger_fight import TigerFight
+from distortium.camera.camera import Camera
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
 from distortium.levels.boss_encounter import BossEncounter
@@ -136,7 +137,7 @@ class BossOneArenaLevel:
     def _ground_strip(self, assets : AssetManager, floor_y : int) -> StripLayer:
         assert F.GROUND_STRIP is not None
         image = self._scaled(assets.load_image(F.GROUND_STRIP), self.bounds.height - floor_y)
-        return StripLayer(image, floor_y, tint=F.GROUND_TINT)
+        return StripLayer(image, floor_y, tint=F.GROUND_TINT, bottom=self.bounds.bottom + Camera.reach_below(self.bounds))
 
     # ------------------------------------------------------------------ fondo
 
