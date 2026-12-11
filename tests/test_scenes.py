@@ -492,6 +492,7 @@ def test_encounter_reports_boss_defeated_before_completion():
     class Fight:
         info = INFO
         cleared = True
+        clear_pause = None
 
     events = LevelEvents()
     seen = []

@@ -4,7 +4,6 @@ import inspect
 import random
 from pathlib import Path
 
-import pygame
 import pytest
 from pygame import Rect, Vector2
 
@@ -46,8 +45,6 @@ from distortium.scenes.game_session import GameSession
 from distortium.shared.config import Config
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.base import Background
-from distortium.world.background.image_layer import ImageLayer
-from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
@@ -97,6 +94,9 @@ class RecordingRenderer:
 
     def fill_rect(self, rect, color) -> None:
         self.rects.append((Rect(rect), color))
+
+    def reset_view(self) -> None:
+        pass
 
 
 def moon_world(assets) -> tuple[World, MoonField, ArenaBounds]:
@@ -330,36 +330,80 @@ def test_frog_sits_on_the_throne(assets):
     assert throne.covers(fight.frog.center.x)
 
 
-def test_hits_crack_the_moon_and_death_clears_hazards(assets):
-    ceiling = SlidingLayer(ImageLayer(pygame.Surface((64, 64), pygame.SRCALPHA), repeat_y=False))
+def _hit(fight, player, damage : int) -> None:
+    fight.frog.health.invulnerability.stop()
+    fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=damage))
+
+
+def _cracked(field) -> list:
+    return [shard for shard in field if shard.state is not ShardState.FIRM]
+
+
+def test_death_clears_hazards_and_the_fight_ends_when_the_frog_is_gone(assets):
     world, field, player, fight = _fight(assets)
-    fight.ceiling = ceiling
-    fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=2))
+    _hit(fight, player, 2)
     world.update(DT)
     assert fight.hits == 1
-    cracked = [shard for shard in field if shard.state is ShardState.CRACKED]
-    assert len(cracked) == 1 and not cracked[0].is_throne and cracked[0] is not field.shard_under(player)
     fight.frog.spawn_tadpoles(world)
-    fight.frog.health.invulnerability.stop()
-    fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=T.MAX_HEALTH))
+    _hit(fight, player, T.MAX_HEALTH)
     assert fight.finished and not fight.cleared
     assert fight.boss_fraction == 0.0 and fight.phase == "victoria"
     world.update(DT)
     assert not any(isinstance(entity, Tadpole) and entity.alive for entity in world.entities)
     _steps(world, int(T.DISSOLVE_TIME / DT) + 30)
-    for _ in range(int(T.CEILING_LIFT_TIME / DT) + 10):
-        ceiling.update(DT)
-    assert fight.cleared and ceiling.shift.y == pytest.approx(-T.CEILING_LIFT, abs=1.0)
+    assert fight.cleared and fight.clear_pause is None          # sin fondo de luna: la pausa de siempre
 
 
-def test_every_hit_cracks_until_only_the_minimum_remains(assets):
+def test_cracks_follow_the_frogs_health_not_the_hits(assets):
     world, field, player, fight = _fight(assets)
-    for _ in range(12):
-        fight.frog.health.invulnerability.stop()
-        fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=1))
-    outer = [shard for shard in field if not shard.is_throne]
-    assert sum(1 for shard in outer if shard.state is ShardState.FIRM) == T.MOON_MIN_OUTER
+    first, middle, last = fight.schedule
+    assert (first, last) == (T.MOON_CRACK_FIRST, T.MOON_CRACK_LAST) and first > middle > last
+    assert first - middle == pytest.approx(middle - last)               # parejas
+    assert len(fight.schedule) == len(field.shards) - 1 - T.MOON_MIN_OUTER
+    for _ in range(3):                                                  # golpes que no bajan de la primera marca
+        _hit(fight, player, 1)
+        _steps(world, 5)
+    assert fight.frog.health.fraction > first and not _cracked(field)
+    for threshold, expected in zip(fight.schedule, (1, 2, 3)):
+        _hit(fight, player, 1)
+        while fight.frog.health.fraction > threshold:
+            _hit(fight, player, 1)
+        _steps(world, 5)
+        assert len(_cracked(field)) == expected                         # una pieza por cada marca cruzada
+        assert fight.frog.health.fraction > 0.0
+    assert sum(1 for shard in field if shard.state is ShardState.FIRM and not shard.is_throne) == T.MOON_MIN_OUTER
     assert field.throne.state is ShardState.FIRM
+    _steps(world, 10)
+    assert len(_cracked(field)) == 3                                    # sin marcas pendientes: no agrieta más
+
+
+def test_cracks_are_spread_over_the_whole_fight(assets):
+    world, field, player, fight = _fight(assets)
+    marks = []
+    while fight.frog.health.fraction > 0.1:
+        _hit(fight, player, 1)
+        before = len(_cracked(field))
+        world.update(DT)
+        if len(_cracked(field)) > before:
+            marks.append(fight.hits)
+    assert len(marks) == 3 and marks[0] > 4 and marks[-1] > T.MAX_HEALTH * 0.6      # no en los primeros golpes
+
+
+def test_a_pending_crack_is_retried_until_a_piece_is_free(assets):
+    world, field, player, fight = _fight(assets)
+    calls = []
+    real = field.crack_next
+
+    def busy(rng, frog=None, who=None):
+        calls.append(fight.elapsed)
+        return None if len(calls) < 4 else real(rng, frog, who)
+
+    field.crack_next = busy
+    _hit(fight, player, 8)
+    _steps(world, int(2.0 / DT))
+    assert len(calls) >= 4 and len(_cracked(field)) == 1                # lo reintentó hasta lograrlo
+    assert calls[1] - calls[0] == pytest.approx(T.MOON_CRACK_RETRY, abs=2 * DT)    # y con pausa entre intentos
+    assert fight.cracks == 1
 
 
 def test_frog_that_falls_into_the_void_goes_back_to_the_throne(assets):
@@ -430,8 +474,8 @@ def test_floor_three_arena_win_and_death(assets):
     _steps(level.world, int((T.DISSOLVE_TIME + 2.0) / DT))
     defeated = [event for event in events if isinstance(event, BossDefeated)]
     assert defeated and defeated[0].info is FrogFight.INFO
-    assert any(isinstance(event, LevelCompleted) for event in events)
-    assert level.ceiling.shift.y == pytest.approx(-T.CEILING_LIFT, abs=1.0)
+    assert [type(event) for event in events if isinstance(event, LevelCompleted)] == [LevelCompleted]
+    assert level.arena.backdrop.covered
 
     death = FloorThreeLevel(assets, RecordingInput(), session)
     died = []
