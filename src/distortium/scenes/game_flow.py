@@ -177,10 +177,14 @@ class GameFlow:
         self.scenes.change(lambda: VignetteScene.intro(self, on_complete), FadeTransition())
 
     def play_ending(self) -> None:
-        '''El final de la historia: un fundido de luz cálida (la luna rota que resplandece y se traga el mapa)
-        a las viñetas de la mañana, y de vuelta al menú.'''
+        '''El final de la historia: las viñetas de la mañana, y de vuelta al menú.
+
+        Se llega desde el resplandor de la luna rota (``BrokenMoonBackdrop.flare``), que ya cubrió la pantalla
+        con ``Config.ENDING_FADE_COLOR``: el fundido arranca cubierto (sin tiempo de salida, el cambio de escena
+        es en el acto) y es la luz la que se retira (``ENDING_FADE_IN_TIME``) y deja ver la primera viñeta.'''
         self.scenes.change(lambda: VignetteScene.ending(self, self.main_menu),
-                           FadeTransition(Config.ENDING_FADE_COLOR, out_time=Config.ENDING_FADE_OUT_TIME))
+                           FadeTransition(Config.ENDING_FADE_COLOR, out_time=Config.ENDING_FADE_OUT_TIME,
+                                          hold_time=Config.ENDING_FADE_HOLD_TIME, in_time=Config.ENDING_FADE_IN_TIME))
 
     def advance_to(self, level : str) -> None:
         '''Pasa a ``level`` (desde su inicio) con un fundido a negro.'''

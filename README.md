@@ -70,7 +70,7 @@ narrador en tercera persona. Cada viñeta es una ilustración con un movimiento 
 efectos encima: brillos que siguen a la cámara, niebla, partículas y un destello. Cada plano es un objeto
 (`CinematicShot`, en `src/distortium/scenes/cinematics/`) armado con capas reutilizables. Las ilustraciones están en
 `assets/vignettes/intro/` y `assets/vignettes/final/`; si falta algo de un plano, la viñeta se ve con su imagen quieta.
-Al vencer a la rana, un fundido de luz lleva de la pelea a las viñetas de la mañana.
+Al vencer a la rana, la luna rota del fondo resplandece y su luz se traga el mapa: ese resplandor lleva de la pelea a las viñetas de la mañana.
 
 ## Arquitectura
 

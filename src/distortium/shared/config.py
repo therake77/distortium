@@ -23,7 +23,9 @@ class Config:
     FADE_COLOR = (0, 0, 0)               # fundido normal (pasar de piso)
     DEATH_FADE_COLOR = (232, 226, 214)   # al morir: el profesor "cede a la niebla" (pálida, como la niebla del piso 1)
     ENDING_FADE_COLOR = (255, 240, 208)  # al vencer a la rana: la luz que se traga el mapa y da paso a la mañana
-    ENDING_FADE_OUT_TIME = 1.6           # s en que la luz cubre la pantalla (más lento que un fundido normal)
+    ENDING_FADE_OUT_TIME = 0.0           # la pantalla ya llega cubierta: el resplandor de la luna (``BrokenMoonBackdrop``) la cubrió
+    ENDING_FADE_HOLD_TIME = 0.35         # s de luz plena con la primera viñeta ya detrás
+    ENDING_FADE_IN_TIME = 1.5            # s en que la luz se retira y deja ver la mañana (despacio, como un amanecer)
     FADE_OUT_TIME = 0.6                  # s cubriéndose
     FADE_HOLD_TIME = 0.25                # s con la pantalla cubierta (la escena nueva ya corre detrás)
     FADE_IN_TIME = 0.7                   # s descubriéndose
