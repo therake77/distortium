@@ -122,35 +122,13 @@ def test_menu_sounds(display, sounds):
 
 # ---------------------------------------------------------------------- capas físicas y diapasón lanzado
 
-class FakeChannel:
-    def __init__(self) -> None:
-        self.stopped = False
-
-    def stop(self) -> None:
-        self.stopped = True
-
-
-class LoopSounds(RecordingSounds):
-    '''``RecordingSounds`` que además anota los bucles y deja frenar su canal.'''
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.channels : list[FakeChannel] = []
-        self.looped : list[SoundCue] = []
-
-    def loop(self, cue : SoundCue) -> FakeChannel:
-        self.looped.append(cue)
-        self.channels.append(FakeChannel())
-        return self.channels[-1]
-
-
 def emit_move(player, event : MovementEvent) -> None:
     for listener in list(player.controller.listeners):
         listener(event)
 
 
 def test_movement_events_add_their_physical_layer_under_the_tone(assets):
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     _inp, player = make_player(assets, sounds)
     expected = {
         MovementEvent.JUMPED: [SoundCue.JUMP_FOLEY, SoundCue.JUMP],
@@ -165,7 +143,7 @@ def test_movement_events_add_their_physical_layer_under_the_tone(assets):
 
 
 def test_pain_death_and_metal_parry_layers(assets):
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     _inp, player = make_player(assets, sounds)
     player.health.invulnerability.stop()
     player.receive_hit(Attack(origin=Vector2(player.center.x + 60, player.center.y), damage=1))
@@ -181,7 +159,7 @@ def test_pain_death_and_metal_parry_layers(assets):
 
 
 def test_melee_hit_sounds_like_flesh_and_swing_starts_with_the_move(assets):
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     _inp, player = make_player(assets, sounds)
     weapon = player.weapon
     hit = WeaponHit(weapon.moves["sweep"], player, player, HitResult.DAMAGED, Vector2(0, 0), FakeWorld())
@@ -204,7 +182,7 @@ def test_melee_hit_sounds_like_flesh_and_swing_starts_with_the_move(assets):
 
 
 def test_throw_starts_the_spin_loop_and_catching_stops_it(assets):
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     _inp, player = make_player(assets, sounds)
     emit_move(player, MovementEvent.THROWN)
     assert sounds.played == [SoundCue.FORK_THROW]
@@ -216,7 +194,7 @@ def test_throw_starts_the_spin_loop_and_catching_stops_it(assets):
 
 
 def test_spin_loop_stops_if_the_fork_disappears_without_being_caught(assets):
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     _inp, player = make_player(assets, sounds)
     player.controller.fork_out = True
     emit_move(player, MovementEvent.THROWN)
@@ -230,7 +208,7 @@ def test_spin_loop_stops_if_the_fork_disappears_without_being_caught(assets):
 
 
 def test_reset_stops_a_dangling_spin_loop(assets):
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     _inp, player = make_player(assets, sounds)
     emit_move(player, MovementEvent.THROWN)
     player.audio.reset()
@@ -238,7 +216,7 @@ def test_reset_stops_a_dangling_spin_loop(assets):
 
 
 def test_fork_hit_sounds_as_fork_impact_not_flesh(assets):
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     _inp, player = make_player(assets, sounds)
     hit = WeaponHit(ThrownFork.MOVE, player, player, HitResult.DAMAGED, Vector2(0, 0), FakeWorld())
     for listener in list(player.weapon.listeners):

@@ -39,7 +39,7 @@ from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
 from distortium.world.ground.material import Material
-from tests.feedback_support import LoopSounds
+from tests.conftest import RecordingSounds
 
 DT = Config.FIXED_DT
 
@@ -202,7 +202,7 @@ def test_parrying_the_bite_stuns_and_opens_the_chest(assets, sounds):
 def test_gem_rain_warns_red_marks_the_floor_and_hurts(assets):
     arena = Arena(assets, 420, 960)
     chest, player = arena.chest, arena.player
-    sounds = LoopSounds()
+    sounds = RecordingSounds()
     ChestAudio(sounds).bind(chest)
     chest.start_gem_rain()
     arena.steps()

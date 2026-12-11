@@ -30,11 +30,40 @@ def assets(display) -> AssetManager:
     return AssetManager(Config.ASSETS_DIR)
 
 
+class FakeChannel:
+    '''Un canal de bucle falso: ``stop`` lo apaga.'''
+
+    def __init__(self) -> None:
+        self.busy = True
+
+    @property
+    def stopped(self) -> bool:
+        return not self.busy
+
+    def stop(self) -> None:
+        self.busy = False
+
+    def get_busy(self) -> bool:
+        return self.busy
+
+
 class RecordingSounds:
-    '''Una ``SoundLibrary`` falsa: anota qué efectos se pidieron, en orden.'''
+    '''Una ``SoundLibrary`` falsa: anota qué efectos y bucles se pidieron, en orden, y deja ver sus canales.'''
 
     def __init__(self) -> None:
         self.played : list[SoundCue] = []
+        self.looped : list[SoundCue] = []
+        self.channels : list[FakeChannel] = []
+
+    def loop(self, cue : SoundCue) -> FakeChannel:
+        self.looped.append(cue)
+        channel = FakeChannel()
+        self.channels.append(channel)
+        return channel
+
+    @property
+    def open_loops(self) -> int:
+        return sum(1 for channel in self.channels if channel.busy)
 
     def play(self, cue : SoundCue) -> bool:
         self.played.append(cue)

@@ -10,8 +10,8 @@ from distortium.entities.wave_charge import WaveFired
 from distortium.entities.weapon import WeaponHit
 from distortium.vfx.impact_tuning import ImpactTuning
 from distortium.vfx.particles.particle_tuning import ParticleTuning
+from tests.conftest import RecordingSounds
 from tests.support import FakeWorld, make_player
-from tests.test_audio import LoopSounds
 
 
 def test_bursts_on_hit_parry_and_tuned_wave(assets, sounds):
@@ -60,7 +60,7 @@ def emit_move(player, event : MovementEvent) -> None:
 
 
 def test_throw_and_catch_ask_for_their_presets_at_the_player(assets):
-    _inp, player = make_player(assets, LoopSounds())
+    _inp, player = make_player(assets, RecordingSounds())
     emit_move(player, MovementEvent.THROWN)
     emit_move(player, MovementEvent.CAUGHT)
     impacts = run_impacts(player)
@@ -108,7 +108,7 @@ def test_landing_raises_dust_at_the_feet(assets, sounds):
 
 
 def test_reset_drops_pending_impacts(assets):
-    _inp, player = make_player(assets, LoopSounds())
+    _inp, player = make_player(assets, RecordingSounds())
     emit_move(player, MovementEvent.THROWN)
     player.particles.reset()
     assert run_impacts(player) == []

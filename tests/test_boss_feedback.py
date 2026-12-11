@@ -58,7 +58,7 @@ from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
 from distortium.world.ground.material import Material
-from tests.feedback_support import LoopSounds
+from tests.conftest import RecordingSounds
 from tests.support import FakeWorld, make_player
 from tests.test_boss_chest import Arena
 from tests.test_boss_frog import RecordingInput, _frog, _player, _world
@@ -242,7 +242,7 @@ class ChestRig_:
 
     def __init__(self, assets, player_x : float = 420.0, chest_x : float = 960.0) -> None:
         self.arena = Arena(assets, player_x, chest_x)
-        self.sounds = LoopSounds()
+        self.sounds = RecordingSounds()
         self.events : list[ChestEvent] = []
         self.arena.chest.subscribe(self.events.append)
         ChestAudio(self.sounds).bind(self.arena.chest)
@@ -366,7 +366,7 @@ class FrogRig_:
         self.player = _player(assets, RecordingInput(), player_x, self.arena.floor_y)
         self.world.add(self.player)
         self.frog = _frog(assets, self.world, self.arena, self.player, 700.0)
-        self.sounds = LoopSounds()
+        self.sounds = RecordingSounds()
         self.events : list[FrogEvent] = []
         self.frog.subscribe(self.events.append)
         FrogAudio(self.sounds).bind(self.frog)
