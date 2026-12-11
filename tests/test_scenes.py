@@ -5,6 +5,8 @@ Las escenas reciben un ``GameFlow`` falso (``FakeFlow``) que anota qué se le pi
 teclas simuladas. Basado en las pruebas de escenas de feat/combate-rapido, adaptadas a nuestras clases.
 '''
 import math
+import shutil
+from pathlib import Path
 
 import pygame
 import pytest
@@ -12,11 +14,19 @@ from pygame import Vector2
 
 from distortium.bosses.boss_info import BossInfo
 from distortium.challenges.challenge import Challenge
+from distortium.entities.movement_state import MovementState
 from distortium.input.input_state import InputState
 from distortium.levels.level_events import BossDefeated, LevelCompleted, LevelEvents
 from distortium.levels.professor_rig import ProfessorRig
 from distortium.render.renderer_factory import RendererFactory
 from distortium.render.text import TextCache
+from distortium.scenes.cinematics.cinematic_layer import CinematicLayer, LayerMotion, ShotView
+from distortium.scenes.cinematics.cinematic_shot import CinematicShot
+from distortium.scenes.cinematics.cinematic_stage import CinematicStage
+from distortium.scenes.cinematics.effect_layers import GlowLayer, ProfessorLayer, ShadeLayer
+from distortium.scenes.cinematics.image_layers import BackgroundLayer, CharacterLayer, ForegroundLayer, MistLayer, PropLayer
+from distortium.scenes.cinematics.professor_silhouette import ProfessorSilhouette
+from distortium.scenes.cinematics.story_shots import StoryShots
 from distortium.scenes.death_policy import GameOverPolicy
 from distortium.scenes.ending_scene import EndingScene
 from distortium.scenes.game_mode import ChallengeMode, StoryMode
@@ -26,6 +36,7 @@ from distortium.scenes.menu_backdrop import AmbientBackdrop, MistBands, PlainBac
 from distortium.scenes.pause_scene import PauseScene
 from distortium.scenes.progression import Progression
 from distortium.scenes.vignette_scene import VignetteScene
+from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
 from distortium.ui.victory_banner import VictoryBanner
 from distortium.audio.sound_cue import SoundCue
@@ -211,11 +222,182 @@ def test_particles_stay_inside_their_area(flow, renderer):
         scene.update(DT)
     layer = scene._particles
     assert layer is not None
-    area = VignetteScene.INTRO[5].particle_area
+    shot = scene.active_shot
+    assert shot is not None                       # con el arte nuevo el plano dice por dónde van (el diapasón está en otro lado)
+    area = shot.particle_area
     assert layer._view.topleft == (scene.frame_rect.left + area[0], scene.frame_rect.top + area[1])
 
 
+def test_particles_use_the_frame_area_without_new_art(renderer, tmp_path):
+    scene = VignetteScene.intro(FakeFlow(assets_without_story(tmp_path)), lambda: None)
+    scene.index = 5
+    render(renderer, scene)
+    area = VignetteScene.INTRO[5].particle_area
+    assert scene.active_shot is None
+    assert scene._particles._view.topleft == (scene.frame_rect.left + area[0], scene.frame_rect.top + area[1])
+
+
+# ---------------------------------------------------------------------- cinemáticas 2.5D
+
+BOX = pygame.Rect(80, 56, 1120, 510)       # el cuadro de las viñetas
+
+
+def assets_without_story(tmp_path : Path) -> AssetManager:
+    '''Una carpeta de assets sin el arte nuevo (``vignettes/story``): solo las imágenes fijas de siempre.'''
+    root = Config.ASSETS_DIR
+    shutil.copytree(root / "vignettes", tmp_path / "vignettes", ignore=shutil.ignore_patterns("story"))
+    shutil.copytree(root / "sprites" / "profesor", tmp_path / "sprites" / "profesor")
+    shutil.copy(root / "sprites" / "diapason.png", tmp_path / "sprites" / "diapason.png")
+    shutil.copytree(root / "vfx", tmp_path / "vfx")
+    shutil.copytree(root / "ending", tmp_path / "ending")
+    return AssetManager(tmp_path)
+
+
+class RecordingRenderer:
+    '''Un ``Renderer`` falso que anota cada imagen dibujada: (imagen, posición, argumentos).'''
+
+    def __init__(self) -> None:
+        self.draws = []
+
+    def draw(self, image, position, **kwargs) -> None:
+        self.draws.append((image, Vector2(position), kwargs))
+
+    def fill_rect(self, rect, color) -> None:
+        pass
+
+
+def all_shots() -> list[tuple[str, CinematicShot]]:
+    shots = [(f"intro {i + 1}", frame.shot) for i, frame in enumerate(VignetteScene.INTRO)]
+    shots += [(f"final {i + 1}", frame.shot) for i, frame in enumerate(VignetteScene.ENDING)]
+    return shots + [("cielo", StoryShots.ending_sky(EndingScene.AUTO_ADVANCE_TIME))]
+
+
+def test_every_vignette_has_a_shot_made_of_shared_layer_classes(assets):
+    stage = CinematicStage(assets)
+    for name, shot in all_shots():
+        assert isinstance(shot, CinematicShot), name
+        assert shot.available(stage), f"{name}: faltan {[file for file in shot.required if not stage.has(file)]}"
+        assert all(isinstance(layer, CinematicLayer) for layer in shot.layers), name
+    # las capas comunes son clases reutilizables: el fondo, los personajes y el piso no se repiten en cada plano
+    used = {type(layer) for _, shot in all_shots() for layer in shot.layers}
+    assert {BackgroundLayer, CharacterLayer, PropLayer, ForegroundLayer, MistLayer, ShadeLayer, GlowLayer, ProfessorLayer} <= used
+
+
+def test_each_shot_draws_and_moves(renderer, assets):
+    stage = CinematicStage(assets)
+    for name, shot in all_shots():
+        frames = []
+        for elapsed in (0.2, 2.5):
+            renderer.begin_frame((0, 0, 0))
+            shot.draw(renderer, stage, BOX, elapsed)
+            frames.append(renderer.screenshot().copy())
+        points = [(x, y) for x in range(BOX.left, BOX.right, 10) for y in range(BOX.top, BOX.bottom, 10)]
+        assert any(frames[0].get_at(point)[:3] != (0, 0, 0) for point in points), f"{name}: no dibuja nada"
+        assert any(frames[0].get_at(point) != frames[1].get_at(point) for point in points), f"{name}: la cámara no se mueve"
+
+
+def test_vignette_scene_draws_the_shots_and_the_matte_covers_what_overflows(flow, renderer):
+    scene = VignetteScene.intro(flow, lambda: None)
+    for index in range(len(scene.frames)):
+        scene.index = index
+        scene.time = 3.0
+        assert scene.active_shot is scene.frame.shot
+        shot = render(renderer, scene)
+        assert shot.get_at((20, 300))[:3] == VignetteScene.BACKGROUND      # fuera del cuadro
+
+
+def test_hallway_walks_with_our_rig_and_clips_as_a_silhouette(assets):
+    shot = StoryShots.hallway()
+    layer = next(layer for layer in shot.layers if isinstance(layer, ProfessorLayer))
+    stage = CinematicStage(assets)
+    assert layer.clip in stage.clips and layer.clip in (MovementState.RUN, MovementState.IDLE)
+    skeleton = stage.skeleton(layer.height)
+    assert all(bone.spec.tint == ProfessorSilhouette.TINT for bone in skeleton.bones)
+    recorder = RecordingRenderer()
+    shot.draw(recorder, stage, BOX, 1.0)
+    drawn = [image for image, _, _ in recorder.draws]
+    shown = [bone for bone in skeleton.bones if bone.image is not None and bone.spec.name not in ProfessorSilhouette.HIDDEN_PARTS]
+    assert shown and all(any(image is bone.image for image in drawn) for bone in shown)
+    hidden = [bone for bone in skeleton.bones if bone.spec.name in ProfessorSilhouette.HIDDEN_PARTS]
+    assert hidden and not any(image is bone.image for bone in hidden for image in drawn)     # sin el diapasón
+
+
+def test_tiled_layer_covers_the_frame_and_mirrors_alternate_copies(assets):
+    stage = CinematicStage(assets)
+    layer = next(layer for layer in StoryShots.mist().layers if isinstance(layer, MistLayer))
+    for elapsed in (0.0, 2.3, 7.9):
+        recorder = RecordingRenderer()
+        layer.draw(recorder, ShotView(BOX, elapsed, 0.5, stage))
+        copies = sorted(recorder.draws, key=lambda draw: draw[1].x)
+        width = copies[0][0].get_width()
+        assert copies[0][1].x <= BOX.left and copies[-1][1].x + width >= BOX.right
+        assert all(b[1].x - a[1].x == width for a, b in zip(copies, copies[1:]))
+        flips = [kwargs["flip_x"] for _, _, kwargs in copies]
+        assert all(a != b for a, b in zip(flips, flips[1:]))
+
+
+def test_layer_motion_goes_from_start_to_end_with_eased_progress(assets):
+    stage = CinematicStage(assets)
+    motion = LayerMotion(start=(0.0, 10.0), end=(20.0, 0.0), scale_to=1.06)
+    first, last = ShotView(BOX, 0.0, 0.0, stage), ShotView(BOX, 9.0, 1.0, stage)
+    assert motion.offset(first) == Vector2(0, 10) and motion.offset(last) == Vector2(20, 0)
+    assert motion.scale(first) == 1.0 and motion.scale(last) == 1.06
+    assert ShotView(BOX, 1.0, 0.25, stage).ease > 0.25        # arranca rápido y frena
+    assert motion.scale(ShotView(BOX, 1.0, 0.31, stage)) == round(motion.scale(ShotView(BOX, 1.0, 0.31, stage)), 2)
+
+
+def test_vignettes_without_the_new_art_keep_their_flat_image(renderer, tmp_path):
+    flow = FakeFlow(assets_without_story(tmp_path))
+    scene = VignetteScene.intro(flow, lambda: None)
+    for index in range(len(scene.frames)):
+        scene.index = index
+        scene.time = 3.0
+        assert scene.active_shot is None
+        render(renderer, scene)
+    assert scene._skeleton is not None            # el profesor en silueta de siempre (puerta, pasillo...)
+    done = []
+    scene = VignetteScene.ending(flow, lambda: done.append(True))
+    for _ in scene.frames:
+        assert scene.active_shot is None
+        render(renderer, scene)
+        tap(flow, scene, pygame.K_SPACE)
+    assert done == [True]
+
+
+def test_scenes_never_draw_with_pygame_draw():
+    '''Nada de arte dibujado con código: en ``scenes/`` solo hay franjas de encuadre y rectángulos de interfaz.'''
+    root = Path(__file__).resolve().parent.parent / "src" / "distortium" / "scenes"
+    files = list(root.rglob("*.py"))
+    assert any(file.name == "story_shots.py" for file in files)
+    for file in files:
+        code = file.read_text(encoding="utf-8")
+        assert "pygame.draw" not in code, file.name
+        assert "renderer.draw_text" not in code, file.name       # el texto va por ``TextCache``
+
+
 # ---------------------------------------------------------------------- final
+
+def test_ending_uses_the_story_sky_and_its_text(flow, renderer):
+    scene = EndingScene(flow, lambda: None)
+    assert scene.has_story_art
+    first = render(renderer, scene).copy()
+    for _ in range(int(2.0 / DT)):
+        scene.update(DT)
+    second = render(renderer, scene)
+    assert any(first.get_at((x, y)) != second.get_at((x, y)) for x in range(0, 1280, 20) for y in range(0, 720, 20))    # el zoom lento
+    assert (EndingScene.LINE, EndingScene.STORY_LINE_SIZE) in flow.text._images
+    assert (EndingScene.STORY_HINT, EndingScene.STORY_HINT_SIZE) in flow.text._images
+    assert EndingScene.LINE == "El cielo entero. La, 440 hercios."
+
+
+def test_ending_without_the_new_art_keeps_the_old_sky(renderer, tmp_path):
+    flow = FakeFlow(assets_without_story(tmp_path))
+    scene = EndingScene(flow, lambda: None)
+    assert not scene.has_story_art
+    render(renderer, scene)
+    assert (EndingScene.LINE, EndingScene.LINE_SIZE) in flow.text._images
+    assert (EndingScene.HINT, EndingScene.HINT_SIZE) in flow.text._images
+
 
 def test_ending_is_deterministic_and_continues_once(flow, renderer):
     done = []

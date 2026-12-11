@@ -3,22 +3,23 @@ from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 import pygame
 from pygame import Rect, Surface, Vector2
 
-from distortium.animation.clip import AnimationClip
 from distortium.animation.rig import RigSpec
 from distortium.animation.skeleton import Skeleton
 from distortium.audio.sound_cue import SoundCue
 from distortium.audio.sound_library import SoundLibrary
 from distortium.entities.movement_state import MovementState
 from distortium.input.action import Action
-from distortium.levels.professor_clips import ProfessorClips
-from distortium.levels.professor_rig import ProfessorRig
 from distortium.render.renderer import Renderer
+from distortium.scenes.cinematics.cinematic_shot import CinematicShot, FrameMatte
+from distortium.scenes.cinematics.cinematic_stage import CinematicStage
+from distortium.scenes.cinematics.professor_silhouette import ProfessorSilhouette
+from distortium.scenes.cinematics.story_shots import StoryShots
 from distortium.scenes.scene import Scene
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
@@ -101,6 +102,10 @@ class VignetteFrame:
 
     ``particles``: partículas que flotan sobre la viñeta (``ParticleTuning.VIGNETTE_*``); ``particle_area``
     las limita a un rectángulo relativo a la viñeta (``None``: la viñeta entera).
+
+    ``shot``: el plano 2.5D con el arte nuevo (``CinematicShot``). Mientras estén sus archivos reemplaza a
+    ``image``, ``professor`` y ``overlay``; si falta alguno, la viñeta se ve como siempre, con la imagen
+    fija. Las partículas se dibujan en los dos casos.
     '''
 
     image : str
@@ -109,6 +114,7 @@ class VignetteFrame:
     overlay : VignetteOverlay | None = None
     particles : AmbientSpec | None = None
     particle_area : tuple[int, int, int, int] | None = None
+    shot : CinematicShot | None = None
 
 
 # ---------------------------------------------------------------------- escena
@@ -126,38 +132,50 @@ class VignetteScene(Scene):
     entrada, para que el toque no se cuele en el juego. Mientras está a la vista la música baja
     (``GameFlow.music``).
 
+    Con el arte nuevo (``assets/vignettes/story/``) cada viñeta se dibuja con su plano 2.5D
+    (``CinematicShot``, ver ``scenes/cinematics/``): capas con parallax y zoom, luces y el profesor
+    caminando en el pasillo. El plano ocupa el cuadro y lo que se sale de él lo tapa el marco
+    (``FrameMatte``). Sin ese arte la viñeta se ve como siempre, con su imagen fija. Al aparecer cada viñeta
+    entra desde el negro (``CUT_FADE_TIME``), como un corte de cámara.
+
     ``intro`` y ``ending`` arman las dos secuencias del juego.
     '''
 
     BACKGROUND : tuple[int, int, int] = (8, 8, 12)
     FRAME_COLOR : tuple[int, int, int] = (16, 15, 22)
-    SILHOUETTE : tuple[int, int, int] = (0, 0, 0)
+    SILHOUETTE : tuple[int, int, int] = ProfessorSilhouette.TINT
     FRAME_MARGIN : tuple[int, int, int] = (80, 56, 154)     # (lados, arriba, abajo): el cuadro de 1120x510 en 1280x720
     FADE_IN_TIME : float = 0.35     # s en que aparece la línea de texto
+    CUT_FADE_TIME : float = 0.2     # s en que la viñeta entra desde el negro (corte de cámara)
+    CUT_FADE_ALPHA : int = 190      # opacidad del negro al empezar el corte (0-255)
     LINE_SIZE : int = 28
     SMALL_SIZE : int = 18
     SKIP_SIZE : tuple[int, int] = (140, 36)
-    HIDDEN_PARTS : frozenset[str] = frozenset({ProfessorRig.WEAPON, ProfessorRig.WEAPON_HAND})
+    HIDDEN_PARTS : frozenset[str] = ProfessorSilhouette.HIDDEN_PARTS
 
     INTRO : tuple[VignetteFrame, ...] = (
-        VignetteFrame("vignettes/intro_01_oficina.png", "23:40. Otra vez el último en irse."),
-        VignetteFrame("vignettes/intro_02_pantalla.png", "Ganó el proyecto de siempre, con los contactos de siempre."),
+        VignetteFrame("vignettes/intro_01_oficina.png", "23:40. Otra vez el último en irse.",
+                      shot=StoryShots.office(awake=False)),
+        VignetteFrame("vignettes/intro_02_pantalla.png", "Ganó el proyecto de siempre, con los contactos de siempre.",
+                      shot=StoryShots.monitor()),
         VignetteFrame("vignettes/intro_03_puerta.png", "Necesito caminar.",
-                      professor=VignetteProfessor(MovementState.IDLE, (0.36, 0.9), 150.0)),
+                      professor=VignetteProfessor(MovementState.IDLE, (0.36, 0.9), 150.0), shot=StoryShots.door()),
         VignetteFrame("vignettes/intro_04_pasillo.png", "Los mismos rumores. Las mismas cifras. Cada uno encerrado en lo suyo.",
                       professor=VignetteProfessor(MovementState.RUN, (0.5, 0.9), 150.0, time=0.1),
-                      overlay=FlickerOverlay("vignettes/intro_04_pasillo_tubo.png", (468, 36), 60, 14.0)),
+                      overlay=FlickerOverlay("vignettes/intro_04_pasillo_tubo.png", (468, 36), 60, 14.0),
+                      shot=StoryShots.hallway()),
         VignetteFrame("vignettes/intro_05_niebla.png", "¿Para qué sigo haciendo esto?",
                       professor=VignetteProfessor(MovementState.IDLE, (0.5, 0.9), 150.0),
                       overlay=RisingMistOverlay("vignettes/intro_05_niebla_banda.png", 458, 60.0, 45.0, 180.0, 52),
-                      particles=ParticleTuning.VIGNETTE_MIST),
+                      particles=ParticleTuning.VIGNETTE_MIST, shot=StoryShots.mist()),
         VignetteFrame("vignettes/intro_06_otro_lado.png", "Un diapasón. La, 440 hercios.",
                       professor=VignetteProfessor(MovementState.IDLE, (0.4, 0.9), 150.0),
-                      particles=ParticleTuning.VIGNETTE_FORK, particle_area=(470, 320, 260, 170)),
+                      particles=ParticleTuning.VIGNETTE_FORK, particle_area=(470, 320, 260, 170), shot=StoryShots.other_side()),
     )
     ENDING : tuple[VignetteFrame, ...] = (
-        VignetteFrame("vignettes/final_01_oficina.png", "23:41."),
-        VignetteFrame("vignettes/final_02_escritorio.png", ""),
+        VignetteFrame("vignettes/final_01_oficina.png", "23:41.", shot=StoryShots.office(awake=True)),
+        VignetteFrame("vignettes/final_02_escritorio.png", "",
+                      particles=ParticleTuning.VIGNETTE_FORK, particle_area=(540, 210, 220, 130), shot=StoryShots.desk_fork()),
     )
 
     flow : GameFlow
@@ -167,7 +185,8 @@ class VignetteScene(Scene):
     time : float                    # s que lleva a la vista la viñeta actual
     completed : bool
     sounds : SoundLibrary
-    _clips : dict[str, AnimationClip]
+    _stage : CinematicStage
+    _shots : dict[int, CinematicShot | None]     # el plano que se usa en cada viñeta (``None``: la imagen fija)
     _skeleton : Skeleton | None
     _particles : AmbientParticleLayer | None
     _vfx : VfxLibrary | None
@@ -190,7 +209,8 @@ class VignetteScene(Scene):
         self.index = 0
         self.time = 0.0
         self.completed = False
-        self._clips = ProfessorClips.all()
+        self._stage = CinematicStage(flow.assets)
+        self._shots = {}
         self._skeleton = None
         self._particles = None
         self._vfx = None
@@ -209,6 +229,14 @@ class VignetteScene(Scene):
     @property
     def frame(self) -> VignetteFrame:
         return self.frames[self.index]
+
+    @property
+    def active_shot(self) -> CinematicShot | None:
+        '''El plano 2.5D de la viñeta actual, si lo tiene y están todos sus archivos; ``None``: se usa la imagen fija.'''
+        if self.index not in self._shots:
+            shot = self.frame.shot
+            self._shots[self.index] = shot if shot is not None and shot.available(self._stage) else None
+        return self._shots[self.index]
 
     @property
     def frame_rect(self) -> Rect:
@@ -283,14 +311,22 @@ class VignetteScene(Scene):
         renderer.fill_rect(Rect(0, 0, width, height), self.BACKGROUND)
         box = self.frame_rect
         frame = self.frame
+        shot = self.active_shot
         renderer.fill_rect(box, self.FRAME_COLOR)
-        renderer.draw(self._image(frame.image, box), Vector2(box.topleft))
-        if frame.overlay is not None:
-            frame.overlay.draw(renderer, self.flow.assets, box, self.time)
-        if frame.professor is not None:
-            self._draw_professor(renderer, box, frame.professor)
+        if shot is not None:
+            shot.draw(renderer, self._stage, box, self.time)
+            FrameMatte.draw(renderer, box, width, height, self.BACKGROUND)
+        else:
+            renderer.draw(self._image(frame.image, box), Vector2(box.topleft))
+            if frame.overlay is not None:
+                frame.overlay.draw(renderer, self.flow.assets, box, self.time)
+            if frame.professor is not None:
+                self._draw_professor(renderer, box, frame.professor)
         if frame.particles is not None:
-            self._draw_particles(renderer, box, frame)
+            self._draw_particles(renderer, box, frame, shot)
+        if self.time < self.CUT_FADE_TIME:
+            alpha = round(self.CUT_FADE_ALPHA * (1.0 - self.time / self.CUT_FADE_TIME))
+            renderer.fill_rect(box, (0, 0, 0, alpha))
         self._draw_text(renderer, width, height)
 
     def _draw_text(self, renderer : Renderer, width : int, height : int) -> None:
@@ -321,16 +357,16 @@ class VignetteScene(Scene):
     def _draw_professor(self, renderer : Renderer, box : Rect, professor : VignetteProfessor) -> None:
         if self._skeleton is None:
             self._skeleton = Skeleton.load(self.silhouette_rig(), self.flow.assets, professor.height)
-        pose = self._clips[professor.clip].sample(professor.time)
+        pose = self._stage.pose(professor.clip, professor.time)
         ground = Vector2(box.left + professor.position[0] * box.width, box.top + professor.position[1] * box.height)
         self._skeleton.draw(renderer, ground, pose, flip_x=professor.flip, hidden=self.HIDDEN_PARTS)
 
-    def _draw_particles(self, renderer : Renderer, box : Rect, frame : VignetteFrame) -> None:
+    def _draw_particles(self, renderer : Renderer, box : Rect, frame : VignetteFrame, shot : CinematicShot | None) -> None:
         if self._particles is None:
             assert frame.particles is not None
             if self._vfx is None:
                 self._vfx = VfxLibrary(self.flow.assets)
-            area = frame.particle_area
+            area = shot.particle_area if shot is not None and shot.particle_area is not None else frame.particle_area
             bounds = box if area is None else Rect(box.left + area[0], box.top + area[1], area[2], area[3])
             self._particles = AmbientParticleLayer(self._vfx, frame.particles, bounds=bounds)
         self._particles.draw(renderer, Vector2(0, 0))
@@ -338,5 +374,4 @@ class VignetteScene(Scene):
     @classmethod
     def silhouette_rig(cls) -> RigSpec:
         '''El rig del profesor con todas las piezas teñidas de negro: su silueta.'''
-        rig = ProfessorRig.spec()
-        return RigSpec(rig.name, tuple(replace(bone, tint=cls.SILHOUETTE) for bone in rig.bones))
+        return ProfessorSilhouette.rig()
