@@ -10,6 +10,7 @@ from pygame import Surface, Vector2
 from distortium.input.input_state import InputState
 from distortium.render.renderer_factory import RendererFactory
 from distortium.scenes.death_policy import RetryLevel
+from distortium.scenes.ending_scene import EndingScene
 from distortium.scenes.game_flow import GameFlow
 from distortium.scenes.game_session import GameSession
 from distortium.scenes.progression import Progression
@@ -78,26 +79,55 @@ def test_missing_image_falls_back_to_procedural_scene(dummy_pygame: None, tmp_pa
     assert all(image is None for image in scene._images.values())
 
 
-def test_intro_cinematic_renders_all_story_layers(dummy_pygame: None) -> None:
-    scene = VignetteScene.intro(_flow(Config.ASSETS_DIR))
-    for idx, frame in enumerate(scene.frames):
-        assert scene._cinematic.supports_story_art(frame.kind)
-        scene.index = idx
-        scene._elapsed = 0.0
-        shot_a = _render(scene)
-        scene.update(1.5)
-        shot_b = _render(scene)
-        diff = [
-            (x, y)
-            for x in range(120, 1160, 16)
-            for y in range(80, 540, 16)
-            if shot_a.get_at((x, y)) != shot_b.get_at((x, y))
-        ]
-        assert diff
-    assert scene._cinematic._skeleton is not None
+def test_story_cinematic_renders_intro_and_ending_layers(dummy_pygame: None) -> None:
+    flow = _flow(Config.ASSETS_DIR)
+    for factory in (VignetteScene.intro, VignetteScene.ending):
+        scene = factory(flow)
+        for idx, frame in enumerate(scene.frames):
+            assert scene._cinematic.supports_story_art(frame.kind)
+            scene.index = idx
+            scene._elapsed = 0.0
+            shot_a = _render(scene)
+            scene.update(1.5)
+            shot_b = _render(scene)
+            diff = [
+                (x, y)
+                for x in range(120, 1160, 16)
+                for y in range(80, 540, 16)
+                if shot_a.get_at((x, y)) != shot_b.get_at((x, y))
+            ]
+            assert diff
+    intro_scene = VignetteScene.intro(flow)
+    intro_scene.index = 3
+    _render(intro_scene)
+    assert intro_scene._cinematic._skeleton is not None
     assert all(
         bone.name not in ("weapon_back", "weapon_hand", "weapon_glow")
-        for bone in scene._cinematic._skeleton.rig.bones
+        for bone in intro_scene._cinematic._skeleton.rig.bones
+    )
+
+
+def test_ending_scene_renders_story_well_and_professor(dummy_pygame: None) -> None:
+    sky = EndingScene(_flow(Config.ASSETS_DIR))
+    assert sky._supports_story_art()
+    renderer = RendererFactory.create("pygame", Config.W_WIDTH, Config.W_HEIGHT, "ending-sky-test")
+    try:
+        sky.update(0.6)
+        renderer.begin_frame((0, 0, 0))
+        sky.draw(renderer)
+        renderer.end_frame()
+        shot_a = renderer.screenshot().copy()
+        sky.update(1.5)
+        renderer.begin_frame((0, 0, 0))
+        sky.draw(renderer)
+        renderer.end_frame()
+        shot_b = renderer.screenshot().copy()
+    finally:
+        renderer.close()
+    assert any(
+        shot_a.get_at((x, y)) != shot_b.get_at((x, y))
+        for x in range(420, 860, 24)
+        for y in range(120, 620, 24)
     )
 
 
