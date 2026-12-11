@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, override
 import pygame
 from pygame import Rect, Surface, Vector2
 
+from distortium.audio.voice_player import VoicePlayer
 from distortium.input.action import Action
 from distortium.render.renderer import Renderer
 from distortium.scenes.cinematics.cinematic_shot import CinematicShot
@@ -54,6 +55,7 @@ class EndingScene(Scene):
     SKY : str = "ending/cielo.png"
     STAR : str = "ending/estrella.png"
     SILHOUETTE : str = "ending/silueta.png"
+    VOICE : str | None = None
     LINE : str = ("Sobre el pozo abierto, el cielo entero. Así lo miraba, hace muchos años, cuando decidió dedicar "
                   "su vida a entenderlo.")
     LINE_WIDTH : int = 900          # px: la línea del narrador se parte en líneas de este ancho
@@ -83,6 +85,7 @@ class EndingScene(Scene):
     _scaled : Surface | None        # la silueta escalada, si la vista no es de 1280x720
     _stage : CinematicStage
     _story : CinematicShot | None   # el cielo 2.5D, si está el arte nuevo
+    _voice : VoicePlayer
 
     def __init__(self, flow : GameFlow, on_complete : Callable[[], None]) -> None:
         super().__init__()
@@ -93,6 +96,7 @@ class EndingScene(Scene):
         self._sky = GradientLayer(flow.assets.load_image(self.SKY))
         self._scaled = None
         self._stage = CinematicStage(flow.assets)
+        self._voice = VoicePlayer(flow.assets)
         self._story = StoryShots.ending_sky(self.AUTO_ADVANCE_TIME)
         if not self._story.available(self._stage):
             self._story = None
@@ -101,6 +105,16 @@ class EndingScene(Scene):
             Star(rng.random(), rng.uniform(0.04, 0.74), rng.choice(self.STAR_SIZES), rng.uniform(1.2, 3.4), rng.uniform(0.0, math.tau))
             for _ in range(self.STAR_COUNT)
         )
+
+    @override
+    def enter(self) -> None:
+        self.flow.music.duck()
+        self._voice.play(self.VOICE)
+
+    @override
+    def exit(self) -> None:
+        self._voice.stop()
+        self.flow.music.restore()
 
     @override
     def update(self, dt : float) -> None:
@@ -113,6 +127,7 @@ class EndingScene(Scene):
         pressed = any(inp.was_pressed(action) for action in (Action.CONFIRM, Action.ATTACK, Action.BACK))
         if pressed or self.time >= self.AUTO_ADVANCE_TIME:
             self.completed = True
+            self._voice.stop()
             inp.latch()
             self.on_complete()
 
