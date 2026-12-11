@@ -1,11 +1,12 @@
 import math
 from typing import Protocol
 
-from pygame import Vector2
+from pygame import Rect, Vector2
 
 from distortium.camera.behaviors import (
     CameraBounds, CameraPan, CameraZoom, DeadZone, FramePair, LookAhead, Quake, ScreenShake,
 )
+from distortium.shared.config import Config
 
 
 class CameraTarget(Protocol):
@@ -66,6 +67,16 @@ class Camera:
         self.quake = quake if quake is not None else Quake()
         self.frame = None
         self.pan = None
+
+    @staticmethod
+    def reach_below(bounds: Rect, viewport_height: float = Config.W_HEIGHT) -> int:
+        '''Cuántos píxeles del mundo puede mostrar la cámara por debajo de ``bounds`` en el peor caso: con el
+        zoom más alejado (``FramePair.ZOOM_FLOOR``) la vista es más alta que un nivel bajo y se centra, y los
+        temblores la corren un poco más. Sirve para que el suelo dibujado llegue siempre al pie de la vista.'''
+        tallest = viewport_height / FramePair.ZOOM_FLOOR
+        centered = max(0.0, (tallest - bounds.height) / 2)
+        shaking = ScreenShake().max_offset.y + Config.CAMERA_QUAKE_AMPLITUDE
+        return math.ceil(centered + shaking)
 
     @property
     def view_size(self) -> Vector2:

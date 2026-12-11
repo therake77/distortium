@@ -57,8 +57,8 @@ class BossTwoArenaLevel:
                       .with_seed(self.RANDOM_SEED).with_gloom().with_ceiling(ceiling, F.CEILING_LIFT).build())
 
         ground = Ground([TileLayer(grid, F.tileset(assets), ts), *self._barriers(len(grid[0])), *self.arena.ground_layers,
-                         F.ground_strip(assets, self.FLOOR_ROW * ts)])
-        background = F.background_layers(assets)
+                         F.ground_strip(assets, self.FLOOR_ROW * ts, self.bounds)])
+        background = F.background_layers(assets, self.bounds)
         if self.arena.gloom is not None:
             background.append(self.arena.gloom)
         self.world = World(Background(background), ground, foreground=Background([ceiling]), vfx=self.vfx)

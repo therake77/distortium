@@ -1,6 +1,7 @@
 import pygame
 from pygame import Rect, Surface, Vector2
 
+from distortium.camera.camera import Camera
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
 from distortium.levels.boss_encounter import BossEncounter
@@ -10,7 +11,6 @@ from distortium.levels.professor_appearance import ProfessorAppearance
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
-from distortium.shared.config import Config
 from distortium.ui.hud import Hud
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
@@ -43,7 +43,12 @@ class FloorTwoLevel:
       -> L2 la pared con columnas y puertas -> oscuridad que sube desde el suelo -> suelo (tira de baldosas)
       -> jugador -> L0 tuberías del techo (cuelgan, suben al encerrar).
 
-    Las composiciones (alturas, parallax) están pensadas para la ventana de 1280x720.
+    Composición para la cámara con zoom: la vista de exploración mide 853x480 px del mundo
+    (``Config.CAMERA_ZOOM_EXPLORE``) y la de la arena 1113x626 o más. Por eso las capas del fondo se apoyan
+    en el suelo (parallax vertical 1, alturas ``*_RISE`` sobre el borde de arriba del suelo) y no dependen de
+    dónde esté la cámara ni de cuánto zoom tenga; el techo (L0) cuelga del borde de arriba de la vista
+    (parallax vertical 0); y el suelo se apila hacia abajo hasta donde la cámara puede mostrar
+    (``Camera.reach_below``).
     '''
 
     TILE_SIZE : int = 32
@@ -100,21 +105,23 @@ class FloorTwoLevel:
     L3 : Color = (0x7E, 0x76, 0x4C)
     L4 : Color = (0xB3, 0xA0, 0x61)
 
-    # Composición, en pantalla con la cámara arriba
+    # Composición. Alturas en px del mundo; ``*_RISE`` es cuánto sube sobre el borde de arriba del suelo
     FAR_PARALLAX : float = 0.15
-    FAR_HEIGHT : int = 230
-    FAR_BOTTOM : int = 470          # la niebla del horizonte se come la base de las cajas
-    FOG_TOP : int = 348
+    FAR_HEIGHT : int = 160
+    FAR_RISE : int = 115            # la base de las cajas (la niebla del horizonte se la come)
+    FOG_HEIGHT : int = 98
+    FOG_RISE : int = 181            # dónde empieza, arriba, la niebla del horizonte
     MID_PARALLAX : float = 0.40
-    MID_HEIGHT : int = 320
-    MID_TOP : int = 230
+    MID_HEIGHT : int = 200
+    MID_RISE : int = 55             # la base del pasillo y su reflejo
     WALL_PARALLAX : float = 0.70
-    WALL_HEIGHT : int = 240
-    WALL_BOTTOM : int = 652         # se hunde un poco detrás del suelo (que empieza en y = 640)
-    DARKNESS_PARALLAX : float = 0.60
-    DARKNESS_TOP : int = 424
-    NEAR_PARALLAX : Vector2 = Vector2(1.3, 1.0)     # > 1 en x: pasa más rápido que el jugador
-    NEAR_HEIGHT : int = 170
+    WALL_HEIGHT : int = 150
+    WALL_SINK : int = 8             # la base de la pared se hunde un poco detrás del suelo
+    DARKNESS_HEIGHT : int = 187
+    DARKNESS_RISE : int = 140       # dónde empieza, arriba, la oscuridad que sube desde el suelo
+    NEAR_PARALLAX : Vector2 = Vector2(1.3, 0.0)     # > 1 en x: pasa más rápido; 0 en y: fijo al techo de la vista
+    NEAR_HEIGHT : int = 100         # menor que CEILING_LIFT: al subir en la arena sale de la vista
+    GROUND_HEIGHT : int = 80        # alto de una tanda de baldosas; la tira se apila hacia abajo con ellas
 
     world : World
     player : Player
@@ -143,9 +150,9 @@ class FloorTwoLevel:
             TileLayer(grid, self.tileset(assets), ts),
             *self._barriers(grid),
             *self.arena.ground_layers,
-            self.ground_strip(assets, floor_row * ts),
+            self.ground_strip(assets, floor_row * ts, self.bounds),
         ])
-        background = self.background_layers(assets)
+        background = self.background_layers(assets, self.bounds)
         if self.arena.gloom is not None:
             background.append(self.arena.gloom)     # al final del fondo: oscurece todo menos suelo y entidades
         self.world = World(Background(background), ground, foreground=Background([self.ceiling]), vfx=self.vfx)
@@ -169,36 +176,49 @@ class FloorTwoLevel:
     # ------------------------------------------------------------------ piezas compartidas (la arena sola las usa)
 
     @classmethod
-    def background_layers(cls, assets : AssetManager) -> list[BackgroundLayer]:
-        '''El fondo del piso 2, de atrás hacia adelante: degradados y tiras de silueta teñidas, en espejo.'''
-        def strip(path : str, height : int, parallax : float, top : int, tint : Color) -> ImageLayer:
+    def background_layers(cls, assets : AssetManager, bounds : Rect) -> list[BackgroundLayer]:
+        '''El fondo del piso 2, de atrás hacia adelante: degradados y tiras de silueta teñidas, en espejo. Cada
+        capa se apoya en el borde de arriba del suelo y solo avanza con su parallax en x. ``bounds`` son los
+        límites del nivel: la oscuridad llega hasta donde la cámara puede mostrar por debajo de ellos.'''
+        floor_top = cls._floor_row() * cls.TILE_SIZE
+        depth = bounds.bottom + Camera.reach_below(bounds) - floor_top      # del suelo al pie de la vista
+
+        def strip(path : str, height : int, parallax : float, base : int, tint : Color) -> ImageLayer:
+            '''Tira de silueta de ``height`` px cuya base queda ``base`` px sobre el suelo.'''
             image = cls._scaled(assets.load_image(path), height)
-            return ImageLayer(image, parallax=Vector2(parallax, parallax), offset=Vector2(0, top),
+            return ImageLayer(image, parallax=Vector2(parallax, 1.0), offset=Vector2(0, floor_top - base - height),
                               repeat_x=True, repeat_y=False, tint=tint, mirror_x=True)
+
+        def band(path : str, height : int, rise : int, to_bottom : bool = False) -> GradientLayer:
+            '''Banda de degradado de ``height`` px que empieza ``rise`` px sobre el suelo; con ``to_bottom`` sigue
+            con su último color hasta el pie de la vista.'''
+            below = max(0, depth - (height - rise)) if to_bottom else 0
+            return GradientLayer(cls._stretched(assets.load_image(path), height, below), top=floor_top - rise, parallax_y=1.0)
 
         return [
             GradientLayer(assets.load_image(cls.SKY)),
-            strip(cls.FAR, cls.FAR_HEIGHT, cls.FAR_PARALLAX, cls.FAR_BOTTOM - cls.FAR_HEIGHT, cls.L4),
-            GradientLayer(assets.load_image(cls.HORIZON_FOG), top=cls.FOG_TOP, parallax_y=cls.FAR_PARALLAX),
-            strip(cls.MID, cls.MID_HEIGHT, cls.MID_PARALLAX, cls.MID_TOP, cls.L3),
-            strip(cls.WALL, cls.WALL_HEIGHT, cls.WALL_PARALLAX, cls.WALL_BOTTOM - cls.WALL_HEIGHT, cls.L2),
-            GradientLayer(assets.load_image(cls.DARKNESS), top=cls.DARKNESS_TOP, parallax_y=cls.DARKNESS_PARALLAX),
+            strip(cls.FAR, cls.FAR_HEIGHT, cls.FAR_PARALLAX, cls.FAR_RISE, cls.L4),
+            band(cls.HORIZON_FOG, cls.FOG_HEIGHT, cls.FOG_RISE),
+            strip(cls.MID, cls.MID_HEIGHT, cls.MID_PARALLAX, cls.MID_RISE, cls.L3),
+            strip(cls.WALL, cls.WALL_HEIGHT, cls.WALL_PARALLAX, -cls.WALL_SINK, cls.L2),
+            band(cls.DARKNESS, cls.DARKNESS_HEIGHT, cls.DARKNESS_RISE, to_bottom=True),
         ]
 
     @classmethod
     def build_ceiling(cls, assets : AssetManager) -> SlidingLayer:
-        '''L0: las tuberías y bandejas que cuelgan del techo, negras, delante del jugador. Suben al encerrarse
-        en la arena.'''
+        '''L0: las tuberías y bandejas que cuelgan del techo, negras, delante del jugador. Van pegadas al borde
+        de arriba de la vista (parallax vertical 0) y suben al encerrarse en la arena.'''
         near = cls._scaled(assets.load_image(cls.NEAR), cls.NEAR_HEIGHT)
         return SlidingLayer(ImageLayer(near, parallax=cls.NEAR_PARALLAX, offset=Vector2(0, 0),
                                        repeat_x=True, repeat_y=False, tint=cls.L0, mirror_x=True))
 
     @classmethod
-    def ground_strip(cls, assets : AssetManager, top : int) -> StripLayer:
-        '''El suelo de baldosas: una tira negra desde ``top`` (el borde de arriba del suelo) hasta el pie de
-        la pantalla. Los tiles del suelo colisionan pero no se dibujan (``hide_floor``).'''
-        image = cls._scaled(assets.load_image(cls.GROUND_STRIP), max(1, Config.W_HEIGHT - top))
-        return StripLayer(image, top, tint=cls.L0)
+    def ground_strip(cls, assets : AssetManager, top : int, bounds : Rect) -> StripLayer:
+        '''El suelo de baldosas: una tira negra desde ``top`` (el borde de arriba del suelo) hasta el pie de lo
+        que la cámara puede mostrar de ``bounds``. Los tiles del suelo colisionan pero no se dibujan
+        (``hide_floor``).'''
+        image = cls._scaled(assets.load_image(cls.GROUND_STRIP), cls.GROUND_HEIGHT)
+        return StripLayer(image, top, tint=cls.L0, bottom=bounds.bottom + Camera.reach_below(bounds))
 
     @classmethod
     def tileset(cls, assets : AssetManager) -> dict[str, Material]:
@@ -220,14 +240,28 @@ class FloorTwoLevel:
         return pygame.transform.smoothscale(image, (width, height))
 
     @staticmethod
+    def _stretched(column : Surface, height : int, below : int = 0) -> Surface:
+        '''Un degradado (columna de 1 px de ancho) estirado a ``height`` px de alto, para que la banda mida lo
+        que pide la composición. Con ``below`` suma esas filas debajo repitiendo la última: la banda sigue con su
+        color final hasta el pie de lo que la cámara puede mostrar.'''
+        stretched = pygame.transform.smoothscale(column, (1, height))
+        if below <= 0:
+            return stretched
+        extended = Surface((1, height + below), pygame.SRCALPHA)
+        extended.blit(stretched, (0, 0))
+        extended.blit(pygame.transform.scale(stretched.subsurface(Rect(0, height - 1, 1, 1)), (1, below)), (0, height))
+        return extended
+
+    @staticmethod
     def hide_floor(grid : list[str], floor_row : int) -> list[str]:
         '''El suelo corrido (desde ``floor_row``) pasa a ``F``: colisiona pero no se dibuja, lo dibuja la
         tira. Los bloques y tablones de arriba siguen siendo tiles.'''
         return [row.replace("#", "F") if y >= floor_row else row for y, row in enumerate(grid)]
 
-    def _floor_row(self) -> int:
+    @classmethod
+    def _floor_row(cls) -> int:
         '''Primera fila de ``GRID`` que es suelo de lado a lado.'''
-        return next(y for y, row in enumerate(self.GRID) if set(row) == {"#"})
+        return next(y for y, row in enumerate(cls.GRID) if set(row) == {"#"})
 
     def _barriers(self, grid : list[str]) -> list[TileLayer]:
         '''Barrera invisible a cada lado del mapa, justo fuera de lo que la cámara puede mostrar.'''
