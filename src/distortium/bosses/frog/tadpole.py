@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING, override
 
-import pygame
 from pygame import Surface, Vector2
 
 from distortium.bosses.frog.frog_tuning import FrogTuning as T
@@ -13,65 +12,44 @@ from distortium.entities.effects import MistEffect
 from distortium.entities.health import Health, HealthEvent
 from distortium.physics.body import Body
 from distortium.render.renderer import Renderer
-from distortium.world.backdrops import FLOOR_3
 
 if TYPE_CHECKING:
     from distortium.world.base import World
 
 
 class Tadpole(Entity):
-    '''Renacuajo invocado por la rana: sprite procedural cacheado con la paleta ``FLOOR_3``.'''
+    '''Renacuajo que invoca la rana: corre saltando hacia el jugador y lo daña al tocarlo.
+
+    Tiene una sola vida: lo deshace cualquier golpe, la onda o el acorde (no reacciona de forma especial
+    a las ondas: la onda lo golpea como a cualquiera). Si se lo rebate, también se deshace.
+
+    Se dibuja con la hoja ``frames`` (``FrogSprites.tadpole``, mirando a la derecha), centrado en x
+    sobre la hitbox y apoyado en su borde inferior.
+    '''
 
     DRAW_LAYER : int = 12
-    _FRAMES_CACHE : ClassVar[list[Surface] | None] = None
+    MAX_FALL : float = 1000.0
+    TURN_DEADZONE : float = 4.0             # px: más cerca que esto del jugador no se da vuelta
 
     target : Entity
+    frames : tuple[Surface, ...]
     strike : Strike
     hop_timer : float
     anim_time : float
     world : World | None
 
-    def __init__(self, position : Vector2, target : Entity, facing : int = -1) -> None:
-        body = Body(size=Vector2(T.TADPOLE_SIZE), max_fall=1000.0)
-        super().__init__(
-            position,
-            body=body,
-            health=Health(T.TADPOLE_HEALTH),
-            facing=facing,
-            team=Team.ENEMY,
-        )
+    def __init__(self, position : Vector2, target : Entity, frames : tuple[Surface, ...], facing : int = -1,
+                 hop_delay : float = 0.2) -> None:
+        super().__init__(position, body=Body(size=Vector2(T.TADPOLE_SIZE), max_fall=self.MAX_FALL),
+                         health=Health(T.TADPOLE_HEALTH), facing=facing, team=Team.ENEMY)
         self.target = target
+        self.frames = frames
         self.strike = Strike(Team.ENEMY, self._build_attack)
-        self.hop_timer = 0.2
+        self.hop_timer = hop_delay
         self.anim_time = 0.0
         self.world = None
         assert self.health is not None
         self.health.subscribe(self._on_health)
-
-    @classmethod
-    def cached_frames(cls) -> list[Surface]:
-        if cls._FRAMES_CACHE is None:
-            cls._FRAMES_CACHE = [cls._build_frame(0), cls._build_frame(1)]
-        return cls._FRAMES_CACHE
-
-    @staticmethod
-    def _build_frame(phase : int) -> Surface:
-        w, h = 40, 24
-        surf = Surface((w, h), pygame.SRCALPHA)
-        head_cx, head_cy = 28, h // 2
-        tail_offset = -3 if phase == 0 else 3
-        tail_pts = [
-            (22, head_cy - 4),
-            (10, head_cy + tail_offset - 3),
-            (2, head_cy + tail_offset),
-            (10, head_cy + tail_offset + 3),
-            (22, head_cy + 4),
-        ]
-        pygame.draw.polygon(surf, (*FLOOR_3.l2, 255), tail_pts)
-        pygame.draw.ellipse(surf, (*FLOOR_3.l1, 255), (head_cx - 10, head_cy - 8, 20, 16))
-        pygame.draw.ellipse(surf, (*FLOOR_3.l3, 255), (head_cx - 8, head_cy - 6, 15, 11))
-        pygame.draw.circle(surf, (*FLOOR_3.accent, 255), (head_cx + 4, head_cy - 2), 2)
-        return surf
 
     @override
     def update(self, dt : float, world : World) -> None:
@@ -79,7 +57,7 @@ class Tadpole(Entity):
         self.anim_time += dt
         assert self.body is not None
         dx = self.target.center.x - self.center.x
-        if abs(dx) > 4.0:
+        if abs(dx) > self.TURN_DEADZONE:
             self.facing = 1 if dx > 0 else -1
         self.body.velocity.x = self.facing * T.TADPOLE_SPEED
         self.hop_timer -= dt
@@ -88,30 +66,20 @@ class Tadpole(Entity):
             self.body.velocity.y = -T.TADPOLE_HOP_SPEED
         super().update(dt, world)
         if self.alive:
-            self.strike.reset()
+            self.strike.reset()                 # daña cada vez que toca (el jugador queda invulnerable un rato)
             self.strike.sweep(self.rect, world)
 
     @override
     def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
-        frames = self.cached_frames()
-        frame = frames[int(self.anim_time * 8.0) % len(frames)]
+        frame = self.frames[int(self.anim_time * T.TADPOLE_FPS) % len(self.frames)]
         box = self.rect
-        pos = Vector2(
-            round(box.centerx - frame.get_width() / 2 - camera_offset.x),
-            round(box.bottom - frame.get_height() - camera_offset.y),
-        )
-        renderer.draw(frame, pos, flip_x=self.facing < 0)
+        position = Vector2(round(box.centerx - frame.get_width() / 2 - camera_offset.x),
+                           round(box.bottom - frame.get_height() - camera_offset.y))
+        renderer.draw(frame, position, flip_x=self.facing < 0)
 
     def _build_attack(self) -> Attack:
-        return Attack(
-            origin=self.center,
-            parryable=True,
-            source=self,
-            damage=T.TADPOLE_DAMAGE,
-            knockback=Vector2(T.TADPOLE_KNOCKBACK),
-            knockback_time=0.16,
-            on_parried=self._on_parried,
-        )
+        return Attack(origin=self.center, source=self, damage=T.TADPOLE_DAMAGE,
+                      knockback=Vector2(T.TADPOLE_KNOCKBACK), knockback_time=0.16, on_parried=self._on_parried)
 
     def _on_parried(self, defender : Entity) -> None:
         if self.health is not None and self.health.alive:
@@ -120,15 +88,5 @@ class Tadpole(Entity):
     def _on_health(self, event : HealthEvent, amount : float) -> None:
         if event == HealthEvent.DIED:
             if self.world is not None:
-                self.world.add(
-                    MistEffect(
-                        self.world.vfx,
-                        self.center,
-                        6,
-                        22,
-                        0.4,
-                        (*FLOOR_3.fog, 200),
-                        velocity=Vector2(0, -25),
-                    )
-                )
+                self.world.add(MistEffect(self.world.vfx, self.center, 6, 22, 0.4, T.FOG, velocity=Vector2(0, -25)))
             self.kill()

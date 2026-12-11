@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, override
 
 from pygame import Surface, Vector2
 
 from distortium.entities.base import Entity
+from distortium.render.blend_mode import BlendMode
 from distortium.render.renderer import Color, Renderer
 
 if TYPE_CHECKING:
@@ -177,3 +179,65 @@ class ShockwaveEffect(Entity):
             center = self.origin + Vector2(side * (self.reach - radius), 0) - camera_offset
             corner = center - size / 2
             renderer.draw(self.front, Vector2(round(corner.x), round(corner.y)), flip_x=side < 0, alpha=alpha, tint=self.color)
+
+
+class FlareEffect(Entity):
+    '''Un destello en estrella (``assets/vfx/destello.png``) que crece de golpe, se sostiene y se apaga.
+
+    ``anchor`` se pide a cada paso: el destello sigue lo que lo emite (los ojos del tigre, la punta del
+    diapasón). Se dibuja con el color ``color``, por defecto sumando luz (``BlendMode.ADD``, para fondos
+    oscuros); sobre algo claro conviene ``BlendMode.NORMAL``. ``spin`` lo gira apenas mientras dura.
+    '''
+
+    DRAW_LAYER : int = 45
+    ALPHA_STEP : int = 15
+    GROW : float = 0.12             # fracción de la vida en que llega al tamaño máximo
+
+    vfx : VfxLibrary
+    anchor : Callable[[], Vector2]
+    size : float
+    lifetime : float
+    color : Color
+    spin : float
+    blend : BlendMode
+    time : float
+
+    def __init__(
+            self,
+            vfx : VfxLibrary,
+            anchor : Callable[[], Vector2],
+            size : float,
+            lifetime : float,
+            color : Color,
+            spin : float = 20.0,
+            blend : BlendMode = BlendMode.ADD
+        ) -> None:
+        super().__init__(Vector2(anchor()))
+        self.vfx = vfx
+        self.anchor = anchor
+        self.size = size
+        self.lifetime = lifetime
+        self.color = color
+        self.spin = spin
+        self.blend = blend
+        self.time = 0.0
+
+    @override
+    def update(self, dt : float, world : World) -> None:
+        self.time += dt
+        self.position = Vector2(self.anchor())
+        if self.time >= self.lifetime:
+            self.kill()
+
+    @override
+    def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
+        k = min(self.time / self.lifetime, 1.0)
+        grow = min(1.0, k / self.GROW)
+        scale = grow * (1.0 - 0.5 * max(0.0, k - self.GROW) / (1.0 - self.GROW))
+        if scale <= 0.05:
+            return
+        image = self.vfx.flare(self.size * scale)
+        alpha = round(255 * (1.0 - max(0.0, k - 0.5) * 2) / self.ALPHA_STEP) * self.ALPHA_STEP
+        corner = self.position - camera_offset - Vector2(image.get_size()) / 2
+        renderer.draw(image, Vector2(round(corner.x), round(corner.y)), angle=round(self.spin * k / 2) * 2,
+                      alpha=alpha, blend=self.blend, tint=self.color)

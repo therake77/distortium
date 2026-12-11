@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 import pygame
 from pygame import Rect, Surface, Vector2
 
@@ -12,8 +10,8 @@ from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
-from distortium.shared.config import Config
 from distortium.ui.hud import Hud
+from distortium.shared.config import Config
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.background_layer import BackgroundLayer
@@ -59,7 +57,7 @@ class FloorOneLevel:
 
     # Mapa del pasillo (la arena se pega a su derecha). # = piso (sólido), C = muro (sólido), = = tablón
     # one-way, . = vacío. Los muros C solo van a la izquierda: con EDGE_WALLS se repiten al final de la arena
-    GRID : ClassVar[list[str]] = [
+    GRID : list[str] = [
         "................................................................................",  # 0
         "................................................................................",  # 1
         "................................................................................",  # 2
@@ -124,7 +122,7 @@ class FloorOneLevel:
     TIGER_TINT : Color = (0x80, 0x7A, 0x7B, 190)
     # (número de tigre, x en el espacio de su capa, espejado). El rango visible de esa capa es
     # 0 .. ancho de pantalla + (ancho del nivel - ancho de pantalla) * PRESENCE_PARALLAX
-    TIGER_PLACEMENTS : ClassVar[list[tuple[int, int, bool]]] = [
+    TIGER_PLACEMENTS : list[tuple[int, int, bool]] = [
         (1, 120, False),
         (4, 430, False),
         (2, 690, True),
@@ -147,6 +145,7 @@ class FloorOneLevel:
 
     world : World
     player : Player
+    hud : Hud                       # vida, resonancia, Armonía, dash y, en la pelea, la barra del jefe
     bounds : Rect
     events : LevelEvents
     vfx : VfxLibrary
@@ -179,19 +178,17 @@ class FloorOneLevel:
         if self.arena.gloom is not None:
             background.append(self.arena.gloom)     # al final del fondo: oscurece todo menos suelo y entidades
         self.world = World(Background(background), ground, foreground=Background([self.ceiling]), vfx=self.vfx)
-        self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 1))
+        self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 1))   # copos y niebla del piso 1
         self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
         self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
         self.events.watch_player(self.player)
-        assert self.player.health is not None
-        self.world.hud.layers.append(
-            Hud(self.player.health, self.arena.hud_sprites, resonance=self.player.controller.resonance, combat=self.player)
-        )
+        self.hud = Hud.for_player(self.player, assets)
+        self.world.hud.layers.append(self.hud)
 
-        self.encounter = self.arena.encounter(self.player, self.events)
+        self.encounter = self.arena.encounter(self.player, self.events, self.hud)
         self.world.add_system(self.encounter)
 
     # ------------------------------------------------------------------ suelo

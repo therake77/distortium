@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import ClassVar
-
 from OpenGL import GL
 
 from distortium.render.blend_mode import BlendMode
@@ -21,7 +19,7 @@ class GLStateCache:
     - MULTIPLY: dst = dst * src.rgb + dst * (1 - a)       -> multiplica donde src es opaco
     '''
 
-    BLEND_FUNCS : ClassVar[dict[BlendMode, tuple[int, int]]] = {
+    BLEND_FUNCS : dict[BlendMode, tuple[int, int]] = {
         BlendMode.NORMAL: (GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA),
         BlendMode.ADD: (GL.GL_ONE, GL.GL_ONE),
         BlendMode.MULTIPLY: (GL.GL_DST_COLOR, GL.GL_ONE_MINUS_SRC_ALPHA),

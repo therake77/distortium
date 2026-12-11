@@ -3,13 +3,7 @@ from typing import Protocol
 
 from pygame import Vector2
 
-from distortium.camera.behaviors import (
-    CameraBounds,
-    CameraPan,
-    DeadZone,
-    LookAhead,
-    ScreenShake,
-)
+from distortium.camera.behaviors import CameraBounds, CameraPan, DeadZone, LookAhead, ScreenShake
 
 
 class CameraTarget(Protocol):

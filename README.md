@@ -2,6 +2,10 @@
 
 Juego realizado para la **pc5-GameJAM** de Computación Gráfica.
 
+Un profesor de oficina cruza un pasillo hasta un mundo de niebla donde los rumores toman forma. Su arma es un
+diapasón: golpea, rebate los ataques con el parry y, con la Armonía llena, toca un acorde perfecto. Tres pisos,
+cada uno con un jefe (el tigre, el cofre y la rana), y un modo Desafío para repetir cada pelea por separado.
+
 ## Requisitos
 
 - Python `>= 3.13`
@@ -28,58 +32,90 @@ Alternativamente, ejecutando el módulo directamente:
 uv run python -m distortium
 ```
 
-### Controles básicos
+Correr las pruebas:
 
-- **Moverse**: `A` / `D` o flechas izquierda / derecha
-- **Apuntar**: `W` / `S` o flechas arriba / abajo
-- **Saltar**: `Espacio` o `Z` (`Abajo + Saltar` para bajar de plataformas)
-- **Atacar**: Clic izquierdo o `X`
-- **Parry**: Clic derecho o `C`
-- **Salir**: `Esc`
+```bash
+uv run pytest
+```
+
+### Controles
+
+| Acción | Teclado / mouse |
+| --- | --- |
+| Moverse | `A` / `D` o flechas izquierda / derecha |
+| Saltar | `Espacio` o `Z` |
+| Atacar | Clic izquierdo o `X` |
+| Parry | Clic derecho o `C` |
+| Dash | `Shift` izquierdo o `V` |
+| Acorde perfecto | `E`, `B` o botón central del mouse |
+| Pausa / volver | `Esc` |
+
+En los menús y las viñetas, `Enter`, `Espacio`, `Z` o el clic izquierdo aceptan y `Esc` vuelve (en las viñetas,
+salta la secuencia). Las teclas están definidas en `Config` (`KEYS_*` y `MOUSE_*`) y se pueden cambiar sin tocar el
+resto del código.
+
+## Modos de juego
+
+- **Historia**: la introducción en viñetas, los tres pisos (`piso1`, `piso2`, `piso3`; cada uno termina en la arena
+  de su jefe) y el final. Si el profesor muere, la pantalla de derrota deja reintentar desde el último punto de control.
+- **Desafío**: cada jefe suelto en su arena (`jefe1`, `jefe2`, `jefe3`), con tiempo, golpes recibidos y récords guardados.
+
+### Cinemáticas
+
+La introducción y el final se cuentan en viñetas 2.5D: capas (fondo, personaje, objeto, primer plano y niebla) con
+parallax, zoom y movimientos de cámara, luces y partículas, y en el pasillo el profesor camina en silueta con su
+propio esqueleto. Cada plano es un objeto (`CinematicShot`, en `src/distortium/scenes/cinematics/`) armado con
+capas reutilizables. El arte está en `assets/vignettes/story/`; si falta, cada viñeta se ve con su imagen fija de
+`assets/vignettes/`.
 
 ## Arquitectura
 
 El juego sigue una arquitectura modular desacoplada por responsabilidades:
 
 - **Bucle principal (`Game`)**: implementa un *fixed timestep* (`Config.FIXED_DT = 1/120` s) para desacoplar la simulación física de la tasa de refresco (`Config.FPS = 60`), con renderizado una vez por frame.
-- **Gestión de escenas (`SceneManager` + `GameFlow`)**: `GameFlow` actúa como *Mediator* entre escenas (`GameplayScene`), gestionando transiciones (`FadeTransition`), progresión entre niveles (`Progression`), políticas de muerte (`DeathPolicy`) y estado persistente (`GameSession`).
-- **Niveles (`LevelRegistry`)**: catálogo basado en *Registry + Factory* que instancia niveles por nombre (`pasillo`, `piso1`, `jefe1`) y emite eventos de nivel (`ArenaLocked`, `CheckpointReached`, `LevelCompleted`, `PlayerDied`).
-- **Renderizado (`RendererFactory`)**: abstracción sobre el backend gráfico configurable mediante `Config.RENDER_BACKEND`, soportando renderizado por software (`pygame`) y aceleración por GPU (`opengl`, OpenGL 3.3 Core con PyOpenGL).
-- **Entidades, física y animación**: simulación de cuerpos y colisiones (`physics`), controlador y máquina de estados del jugador/enemigos (`entities`), esqueletos y clips de animación por huesos (`animation`), efectos visuales (`vfx`) y síntesis de audio (`audio`).
+- **Gestión de escenas (`SceneManager` + `GameFlow`)**: `GameFlow` actúa como *Mediator* entre las escenas (menú, viñetas, juego, pausa, derrota, final, desafíos), gestionando transiciones (`FadeTransition`), la progresión entre pisos (`Progression`), los modos de juego (`StoryMode` y `ChallengeMode`), las políticas de muerte (`DeathPolicy`) y el estado de la partida (`GameSession`).
+- **Niveles (`LevelRegistry`)**: catálogo basado en *Registry + Factory* que instancia niveles por nombre (`piso1`, `piso2`, `piso3`, `jefe1`, `jefe2`, `jefe3`) y emite eventos de nivel (`ArenaLocked`, `CheckpointReached`, `BossDefeated`, `LevelCompleted`, `PlayerDied`).
+- **Renderizado (`RendererFactory`)**: abstracción sobre el backend gráfico configurable mediante `Config.RENDER_BACKEND`, soportando renderizado por software (`pygame`) y aceleración por GPU (`opengl`, OpenGL 3.3 Core con PyOpenGL). Todo se dibuja con imágenes (PNG en `assets/`); el texto pasa por `TextCache`.
+- **Entidades, física y animación**: simulación de cuerpos y colisiones (`physics`), controlador del jugador y combate (`entities`: ataque, parry, dash, Armonía y acorde perfecto), esqueletos y clips de animación por huesos (`animation`), jefes articulados (`bosses`), efectos y partículas (`vfx`) y audio (`audio`: efectos sintetizados, sonidos y música de fondo).
+- **Cinemáticas (`scenes/cinematics`)**: planos 2.5D como *Strategy* (`CinematicShot`) compuestos por capas (`CinematicLayer`), que `VignetteScene` y `EndingScene` dibujan sobre el cuadro de cada viñeta.
 
 ## Organización de carpetas
 
 ```text
 distortium/
-├── art_source/                 # Recursos gráficos fuente (ilustraciones, partes, SVGs)
+├── art_source/                 # Recursos gráficos fuente (ilustraciones, partes)
 ├── assets/                     # Recursos procesados listos para el juego
-│   ├── backgrounds/            # Fondos base
-│   ├── layers/                 # Capas de parallax y atmósfera por nivel
-│   ├── props/                  # Objetos del entorno
-│   ├── sprites/                # Spritesheets y piezas de personajes/jefes
+│   ├── ending/                 # Cielo y estrellas del final
+│   ├── layers/                 # Capas de parallax y atmósfera por piso
+│   ├── sounds/                 # Efectos de sonido
+│   ├── soundtrack/             # Música de fondo
+│   ├── sprites/                # Piezas de personajes y jefes
 │   ├── tiles/                  # Tilesets de terreno
 │   ├── ui/                     # Elementos de interfaz
-│   └── vfx/                    # Hojas de efectos visuales
+│   ├── vfx/                    # Efectos visuales y partículas
+│   └── vignettes/              # Viñetas de la historia (imágenes fijas y arte 2.5D en story/)
 ├── src/
 │   └── distortium/
 │       ├── __init__.py         # Punto de entrada `main()`
 │       ├── __main__.py         # Ejecución vía `python -m distortium`
 │       ├── game.py             # Ventana y bucle principal
 │       ├── animation/          # Esqueletos, huesos, rigs, poses y clips
-│       ├── audio/              # Síntesis de tonos y efectos de sonido
-│       ├── bosses/             # Lógica de jefes y criaturas articuladas
+│       ├── audio/              # Efectos, sonidos y música de fondo
+│       ├── bosses/             # Jefes: el tigre, el cofre y la rana
 │       ├── camera/             # Cámara y comportamientos de seguimiento/límites
-│       ├── entities/           # Jugador, combate, parry, vida, resonancia y estados
+│       ├── challenges/         # Modo Desafío: catálogo, estadísticas y récords
+│       ├── entities/           # Jugador, combate, parry, dash, Armonía y estados
 │       ├── input/              # Mapeo de teclas y estado de entrada
-│       ├── levels/             # Definición y registro de niveles y arenas
+│       ├── levels/             # Pisos, arenas y registro de niveles
 │       ├── physics/            # Cuerpos físicos y solver de colisiones
 │       ├── render/             # Interfaz de renderizado y backends (Pygame / OpenGL)
-│       ├── scenes/             # Escenas, transiciones y flujo de partida
+│       ├── scenes/             # Escenas, transiciones, flujo de partida y cinemáticas
 │       ├── shared/             # Configuración (`Config`), gestión de assets y utilidades
-│       ├── tools/              # Herramientas auxiliares (importación de assets)
-│       ├── ui/                 # HUD provisional y sprites de interfaz
-│       ├── vfx/                # Librería y atlas de efectos visuales
+│       ├── tools/              # Herramientas auxiliares (importación de assets, paquetes de rig)
+│       ├── ui/                 # HUD, menús y botones
+│       ├── vfx/                # Librería de efectos visuales y partículas
 │       └── world/              # Fondos, suelo y estructura del mundo
+├── tests/                      # Pruebas (`uv run pytest`)
 ├── pyproject.toml              # Metadatos del proyecto y dependencias
 ├── uv.lock                     # Versiones bloqueadas de dependencias
 └── LICENSE                     # Licencia MIT

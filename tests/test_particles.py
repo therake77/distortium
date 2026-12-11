@@ -32,11 +32,8 @@ class RecordingRenderer:
 
 
 @pytest.fixture
-def vfx():
-    pygame.init()
-    pygame.display.set_mode((1, 1))
-    yield VfxLibrary(AssetManager(Config.ASSETS_DIR))
-    pygame.quit()
+def vfx(display):
+    return VfxLibrary(AssetManager(Config.ASSETS_DIR))
 
 
 def spawn(pool, x=100.0, y=100.0, life=1.0, kind=ParticleKind.MOTE):
@@ -153,6 +150,14 @@ def test_world_exposes_burst_layer(vfx):
 
     world = World(Background([]), Ground([]), vfx=vfx)
     assert world.particles in world.foreground.layers
+    assert world.particles is world.particles          # una sola capa por mundo
+    assert world.foreground.layers.count(world.particles) == 1
+
+
+def test_our_vfx_sheets_are_still_there(vfx):
+    # La rama borró estas hojas de VfxLibrary; aquí se quedan junto a las partículas
+    for name in ("SWEEP", "FLARE", "WAVE_DASH", "SHAFT_GLOW", "PARTICLES"):
+        assert hasattr(VfxLibrary, name)
 
 
 def test_pygame_renderer_draws_all_particle_kinds(vfx):

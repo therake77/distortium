@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, override
 
-from pygame import Rect, Vector2
+from pygame import Rect, Surface, Vector2
 
 from distortium.entities.base import Entity
 from distortium.render.renderer import Color, Renderer

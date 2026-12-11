@@ -1,17 +1,6 @@
-from distortium.tools.rig_pack.pack_spec import PackBone, PackPart, PackSpec
-from distortium.tools.rig_pack.pack_writer import PackWriter
-from distortium.tools.rig_pack.reference_sheets import (
-    OffscreenSurfaceRenderer,
-    generate_reference_sheets,
-)
-from distortium.tools.rig_pack.validate import validate_pack
+'''Packs de rig articulados (``rig_<nombre>.json`` + ``partes/`` + ``referencia/``): validarlos,
+escribirlos y generar sus hojas de referencia.
 
-__all__ = [
-    "OffscreenSurfaceRenderer",
-    "PackBone",
-    "PackPart",
-    "PackSpec",
-    "PackWriter",
-    "generate_reference_sheets",
-    "validate_pack",
-]
+Uso: ``python -m distortium.tools.rig_pack --help`` (ver ``RigPackCli``). En el juego los packs se
+leen con ``animation.rig_pack_adapter.RigPackAdapter``.
+'''

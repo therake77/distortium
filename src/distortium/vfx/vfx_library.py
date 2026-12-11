@@ -28,8 +28,15 @@ class VfxLibrary:
     - ``onda_choque.png``: tres arcos concéntricos abiertos hacia la izquierda, de ``SHOCKWAVE_HEIGHT`` px de radio.
     - ``susurro.png``: cuatro cuadros de arcos de la onda de los susurros, de ``WHISPER_RADIUS`` px de radio.
     - ``estocada.png``: cuatro cuadros de la estela de la estocada (dos trazos paralelos), apuntando a la derecha.
-    - ``particulas/``: ``luz``, ``mota``, ``chispa`` y ``copo`` (ver ``ParticleKind``), blancos con alfa, que se escalan por tamaño.
+    - ``barrido.png``: seis cuadros de la estela de un barrido (dos arcos paralelos alrededor del centro
+      de la celda, de arriba a abajo por la derecha): tres en que el arco se dibuja y tres en que se apaga.
+    - ``onda_trazo.png``: el trazo corto con que se dibujan los frentes de la onda sonora del diapasón,
+      en tres variantes (nítido, medio, difuso), horizontal.
+    - ``destello.png``: un destello en estrella de cuatro puntas (aviso en los ojos del tigre, parry exitoso).
+    - ``asta_brillo.png``: el brillo que recorre el asta del diapasón al rebatir, apuntando a la derecha.
     - ``marca_suelo.png`` y ``marca_suelo_brillo.png``: la marca del suelo de los pilares y su resplandor.
+    - ``particulas/``: ``luz``, ``mota``, ``chispa`` y ``copo`` (ver ``ParticleKind``), blancos con alfa, que
+      se escalan una vez a cada tamaño que piden las partículas.
     '''
 
     DIR : str = "vfx/"
@@ -38,6 +45,10 @@ class VfxLibrary:
     SHOCKWAVE : str = DIR + "onda_choque.png"
     WHISPER : str = DIR + "susurro.png"
     STAB : str = DIR + "estocada.png"
+    SWEEP : str = DIR + "barrido.png"
+    FLARE : str = DIR + "destello.png"
+    WAVE_DASH : str = DIR + "onda_trazo.png"
+    SHAFT_GLOW : str = DIR + "asta_brillo.png"
     FLOOR_MARK : str = DIR + "marca_suelo.png"
     FLOOR_GLOW : str = DIR + "marca_suelo_brillo.png"
     PARTICLES : str = DIR + "particulas/"
@@ -48,6 +59,15 @@ class VfxLibrary:
     WHISPER_CELL : tuple[int, int] = (80, 80)
     STAB_FRAMES : int = 4
     STAB_CELL : tuple[int, int] = (128, 32)     # (largo, grueso) de cada cuadro de la estela
+    SWEEP_FRAMES : int = 6
+    SWEEP_GROW_FRAMES : int = 3             # los primeros cuadros dibujan el arco; el resto lo apaga
+    SWEEP_CELL : tuple[int, int] = (128, 128)
+    SWEEP_RADIUS : int = 58                 # radio de la púa exterior tal como está dibujada (centro de la celda)
+    FLARE_SIZE : tuple[int, int] = (64, 64)
+    WAVE_DASH_CELL : tuple[int, int] = (24, 16)
+    WAVE_DASH_VARIANTS : int = 3
+    FLARE_STEP : int = 4                    # los tamaños del destello se redondean a múltiplos de esto
+    SHAFT_GLOW_SIZE : tuple[int, int] = (128, 24)
 
     assets : AssetManager
     rings : RingSheet
@@ -82,6 +102,11 @@ class VfxLibrary:
         sheet = self.assets.load_sheet(self.WHISPER, *self.WHISPER_CELL)[0][:self.WHISPER_FRAMES]
         return self._resized(("whisper", round(radius)), sheet, round(radius) / self.WHISPER_RADIUS)
 
+    def wave_dash(self, variant : int) -> Surface:
+        '''El trazo de los frentes de la onda sonora: 0 nítido, 1 medio, 2 difuso (horizontal).'''
+        cells = self.assets.load_sheet(self.WAVE_DASH, *self.WAVE_DASH_CELL)[0]
+        return cells[max(0, min(variant, self.WAVE_DASH_VARIANTS - 1))]
+
     # ------------------------------------------------------------------ estela de la estocada
 
     def stab(self, length : int, width : int) -> list[Surface]:
@@ -91,6 +116,28 @@ class VfxLibrary:
         if key not in self._scaled:
             self._scaled[key] = [pygame.transform.smoothscale(cell, (max(1, length), max(1, width))) for cell in cells]
         return self._scaled[key]
+
+    def sweep(self, radius : float) -> list[Surface]:
+        '''Los cuadros de la estela de un barrido con la púa exterior a ``radius`` px del centro de la imagen.'''
+        sheet = self.assets.load_sheet(self.SWEEP, *self.SWEEP_CELL)[0][:self.SWEEP_FRAMES]
+        return self._resized(("sweep", round(radius)), sheet, round(radius) / self.SWEEP_RADIUS)
+
+    # ------------------------------------------------------------------ destellos
+
+    def flare(self, size : float) -> Surface:
+        '''El destello en estrella de ``size`` px de lado (redondeado a ``FLARE_STEP``: se escala una vez por tamaño).'''
+        side = max(self.FLARE_STEP, round(size / self.FLARE_STEP) * self.FLARE_STEP)
+        image = self.assets.load_image(self.FLARE)
+        return self._resized(("flare", side), [image], side / self.FLARE_SIZE[0])[0]
+
+    def shaft_glow(self, length : float) -> Surface:
+        '''El brillo del asta de ``length`` px de largo (redondeado a 2 px), apuntando a la derecha.'''
+        long = max(2, round(length / 2) * 2)
+        key = ("shaft", long)
+        if key not in self._scaled:
+            image = self.assets.load_image(self.SHAFT_GLOW)
+            self._scaled[key] = [pygame.transform.smoothscale(image, (long, image.get_height()))]
+        return self._scaled[key][0]
 
     # ------------------------------------------------------------------ partículas
 

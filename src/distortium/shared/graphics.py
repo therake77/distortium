@@ -6,7 +6,6 @@ from typing import override
 
 from pygame import Surface
 
-
 class Graphic(ABC):
     @abstractmethod
     def frame_at(self, time : float) -> Surface: ...

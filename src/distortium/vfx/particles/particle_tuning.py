@@ -11,7 +11,6 @@ from distortium.vfx.particles.particle_emitter import (
     Rising,
 )
 from distortium.vfx.particles.particle_kind import ParticleKind
-from distortium.world.backdrops.palettes import palette_for
 
 
 @dataclass(frozen=True)
@@ -34,7 +33,12 @@ class BurstSpec:
 
 
 class ParticleTuning:
-    '''Cantidades, velocidades, vidas y tintes de las partículas.'''
+    '''Cantidades, velocidades, vidas y tintes de las partículas, todos juntos para ajustarlos.
+
+    ``ambient`` da el ambiente de cada piso (1: copos que caen y motas en la niebla; 2: motas doradas que
+    suben; 3: motas lavanda que derivan); ``TITLE`` y ``VIGNETTE_*`` son los de las pantallas fuera del
+    juego; ``HIT``, ``PARRY`` y ``WAVE`` son las ráfagas de impacto (``BurstLayer``).
+    '''
 
     AMBIENT_CAPACITY : int = 120
     BURST_CAPACITY : int = 128
@@ -48,23 +52,29 @@ class ParticleTuning:
     GOLD : Color = (242, 206, 116)
     FLASH : Color = (255, 250, 224)
     LAVENDER : Color = (196, 176, 255)
+    # Por piso: (polvo oscuro, niebla clara), los tonos de su paleta en temp/arte_y_estetica.md
+    FLOOR_TINTS : dict[int, tuple[Color, Color]] = {
+        1: ((0x2A, 0x24, 0x30), (0xE8, 0xE2, 0xD6)),
+        2: ((22, 30, 26), (214, 206, 168)),
+        3: ((18, 16, 36), (178, 168, 212)),
+    }
 
     @classmethod
     def ambient(cls, floor_id : int) -> AmbientSpec:
-        palette = palette_for(floor_id)
+        dust, fog = cls.FLOOR_TINTS.get(floor_id, cls.FLOOR_TINTS[1])
         if floor_id == 1:
             return AmbientSpec((
-                AmbientLayerSpec(EmitterSpec(ParticleKind.FLAKE, Falling((26.0, 48.0), 14.0), (8.0, 11.0), palette.l1, peak=176), 6.0),
-                AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Drifting((6.0, 16.0), 4.0), (7.0, 10.0), palette.fog, peak=128), 7.0),
+                AmbientLayerSpec(EmitterSpec(ParticleKind.FLAKE, Falling((26.0, 48.0), 14.0), (8.0, 11.0), dust, peak=176), 6.0),
+                AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Drifting((6.0, 16.0), 4.0), (7.0, 10.0), fog, peak=128), 7.0),
             ))
         if floor_id == 2:
             return AmbientSpec((
                 AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Rising((14.0, 30.0), 12.0), (7.0, 10.0), cls.GOLD, peak=192), 9.0),
-                AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Rising((6.0, 12.0), 6.0), (8.0, 12.0), palette.fog, peak=48), 1.2),
+                AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Rising((6.0, 12.0), 6.0), (8.0, 12.0), fog, peak=48), 1.2),
             ))
         return AmbientSpec((
             AmbientLayerSpec(EmitterSpec(ParticleKind.MOTE, Drifting((8.0, 20.0), 6.0), (8.0, 12.0), cls.LAVENDER, peak=160), 8.0),
-            AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Drifting((4.0, 10.0), 4.0), (9.0, 13.0), palette.fog, peak=40), 1.0),
+            AmbientLayerSpec(EmitterSpec(ParticleKind.LIGHT, Drifting((4.0, 10.0), 4.0), (9.0, 13.0), fog, peak=40), 1.0),
         ))
 
     TITLE : AmbientSpec = AmbientSpec((

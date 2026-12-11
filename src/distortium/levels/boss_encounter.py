@@ -5,18 +5,10 @@ from typing import override
 
 from pygame import Rect, Vector2
 
-from distortium.audio.sound_bank import SoundBank, SoundCue
 from distortium.bosses.boss_fight import BossFight
 from distortium.entities.player import Player
 from distortium.entities.state_machine import State, StateMachine
-from distortium.levels.level_events import (
-    ArenaLocked,
-    CheckpointReached,
-    LevelCompleted,
-    LevelEvents,
-)
-from distortium.shared.config import Config
-from distortium.ui.banner import Banner
+from distortium.levels.level_events import ArenaLocked, BossDefeated, CheckpointReached, LevelCompleted, LevelEvents
 from distortium.world.base import World, WorldSystem
 from distortium.world.ground.ground_layer import TileLayer
 
@@ -35,14 +27,15 @@ class BossEncounter(WorldSystem):
       ``ArenaLocked`` y ``CheckpointReached``. ``instant`` es True si el encierro ocurre en el primer
       paso: lo que acompaña al encierro (oscurecer la sala) se aplica sin animación. Cuando la pelea
       queda despejada (``BossFight.cleared``) -> despejado.
-    - ``ArenaCleared``: tras una pausa corta (``CLEAR_PAUSE``) emite ``LevelCompleted``, una vez.
+    - ``ArenaCleared``: al entrar emite ``BossDefeated`` (con el ``BossInfo`` de la pelea: lo muestra el
+      cartel de victoria) y tras una pausa corta (``CLEAR_PAUSE``) emite ``LevelCompleted``, una vez.
 
     El encuentro no sabe qué pasa después de sus eventos. Si el nivel se reconstruye con el jugador en
     el checkpoint (más allá de ``entry_x``), el encierro ocurre en el primer paso: la pelea arranca de
     nuevo sin recorrer el pasillo.
     '''
 
-    CLEAR_PAUSE : float = 1.5
+    CLEAR_PAUSE : float = 1.2
 
     arena : Rect                # zona de la arena en el mundo (los nuevos límites de la cámara)
     entry_x : float             # línea que el borde izquierdo del jugador debe cruzar
@@ -150,15 +143,8 @@ class ArenaCleared(EncounterState):
 
     @override
     def enter(self, owner : BossEncounter, machine : StateMachine[BossEncounter]) -> None:
-        if owner.world is None:
-            return
-        fight = owner.fight
-        proverb = str(getattr(fight, "boss_proverb", ""))
-        translation = str(getattr(fight, "boss_translation", ""))
-        lines = tuple(line for line in (proverb, translation) if line)
-        Banner.of(owner.world).show("RESUELTO", lines, Config.VICTORY_BANNER_TIME)
-        owner.world.freeze(Config.HIT_STOP * 3)
-        SoundBank.shared().play(SoundCue.VICTORY)
+        if owner.fight is not None:
+            owner.events.emit(BossDefeated(owner.fight.info))
 
     @override
     def update(self, owner : BossEncounter, machine : StateMachine[BossEncounter], dt : float) -> State[BossEncounter] | None:

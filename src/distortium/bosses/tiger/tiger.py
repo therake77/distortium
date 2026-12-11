@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 import random
 from collections.abc import Callable
 from typing import TYPE_CHECKING, override
@@ -13,43 +12,50 @@ from distortium.bosses.tiger.tiger_clips import TigerClips
 from distortium.bosses.tiger.tiger_events import TigerEvent
 from distortium.bosses.tiger.tiger_rig import TigerRig
 from distortium.bosses.tiger.tiger_states import (
-    Dissolve,
-    Lying,
-    LyingSwipe,
-    Retreat,
-    Rise,
-    Stalk,
-    Stunned,
-    TigerState,
+    Charge, ChargeWindup, Dissolve, Land, Lying, PounceWindup, Recover, Retreat, Rise, Stalk, Stunned, Swipe,
 )
 from distortium.bosses.tiger.tiger_tuning import TigerTuning as T
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
 from distortium.entities.combat import Strike, Team
+from distortium.entities.effects import FlareEffect
 from distortium.entities.health import Health
 from distortium.entities.state_machine import StateMachine
 from distortium.physics.body import Body
 from distortium.render.blend_mode import BlendMode
-from distortium.render.renderer import Color, Renderer
 
 if TYPE_CHECKING:
     from distortium.world.base import World
 
 
 class Tiger(RiggedCreature):
-    '''El tigre que no es real (jefe 1, fase 1): enorme, pálido, se deshace un poco con cada golpe.'''
+    '''El tigre que no es real (jefe 1, fase 1): enorme, pálido, se deshace un poco con cada golpe.
+
+    El comportamiento es una máquina de estados (patrón State, ver ``tiger_states``): acecha, elige un
+    ataque según la distancia (zarpazo, embestida, salto), cada uno con anticipación y ventana para
+    castigar. Antes de cada ataque le destellan los ojos (``warn``): dorado si se puede rebatir (los
+    zarpazos; rebatido queda aturdido, ``on_parried``), rojo si no (la embestida se salta, del salto
+    hay que alejarse). En la fase 2 queda tendido, rendido e inerte.
+
+    El director de la pelea (``TigerFight``) le ordena las transiciones: ``retreat`` (caer derrotado en
+    el centro y rugir), ``rise`` (regenerado, vuelve a pelear) y ``dissolve`` (fin). Mientras está
+    tendido no se le puede dañar (``health.locked``).
+    '''
 
     DRAW_LAYER : int = 10
-    FORWARD : float = 16.0
-    ALPHA_STEP : int = 15
+    STAGGERABLE : tuple[type, ...] = (Stalk, Swipe, ChargeWindup, Charge, Recover, PounceWindup, Land)
+    EYE : tuple[float, float] = (352, 173)     # el ojo, medido en cabeza.png (de ahí sale el aviso de cada ataque)
+    FORWARD : float = -30.0         # px que el dibujo se corre hacia adelante: negativo, porque la melena y la
+                                    # garra estiran la silueta adelante y el cuerpo queda detrás de su centro
 
     target : Entity
     arena : ArenaBounds
     rng : random.Random
     machine : StateMachine[Tiger]
-    strike : Strike
+    strike : Strike                 # el golpe en curso (zarpazo, embestida, salto): se reinicia en cada ataque
     listeners : list[Callable[[TigerEvent], None]]
-    _attack_spec : tuple[int, tuple[float, float]]
+    _attack_spec : tuple[int, tuple[float, float]]      # daño y empuje del golpe en curso
+    _parryable : bool                                    # el golpe en curso se puede rebatir
 
     def __init__(
             self,
@@ -70,7 +76,10 @@ class Tiger(RiggedCreature):
         self.listeners = []
         self.strike = Strike(Team.ENEMY, self._build_attack)
         self._attack_spec = (0, (0.0, 0.0))
+        self._parryable = True
         self.machine = StateMachine(self, Stalk())
+
+    # ------------------------------------------------------------------ órdenes del director
 
     def retreat(self) -> None:
         '''Llegó a la mitad de su vida: salta al centro, cae derrotado y ruge.'''
@@ -86,13 +95,23 @@ class Tiger(RiggedCreature):
         self._lock()
         self.machine.change(Dissolve())
 
+    @override
     def stun(self, duration : float) -> None:
         self.machine.change(Stunned(duration))
 
+    @override
+    def stagger(self, duration : float) -> None:
+        '''Un golpe fuerte de lejos (la onda afinada) lo aturde un instante, solo si está de pie peleando
+        en el suelo (no en el aire, ni tendido, ni ya aturdido, ni en una transición).'''
+        if any(self.machine.is_in(kind) for kind in self.STAGGERABLE):
+            self.stun(duration)
+
+    # ------------------------------------------------------------------ consultas
+
     @property
     def is_down(self) -> bool:
-        '''Tendido (fase 2): no ataca salvo el zarpazo al ras del suelo.'''
-        return self.machine.is_in(Lying) or self.machine.is_in(LyingSwipe)
+        '''Tendido (fase 2): rendido, no ataca.'''
+        return self.machine.is_in(Lying)
 
     def target_dx(self) -> float:
         '''Distancia horizontal con signo del centro del tigre al del objetivo.'''
@@ -114,20 +133,6 @@ class Tiger(RiggedCreature):
         return Vector2(box.centerx + self.facing * box.width * 0.55, box.bottom - box.height * 0.55)
 
     @property
-    def eye_anchor(self) -> Vector2:
-        '''Posición mundial del ojo rojo en la pose actual.'''
-        pose = self.skeleton_visual.animator.pose
-        local = self.skeleton_visual.skeleton.punto(pose, TigerRig.HEAD, TigerRig.EYE_LOCAL)
-        box = self.rect
-        return Vector2(box.centerx + self.facing * (self.FORWARD + local.x), box.bottom + local.y)
-
-    def eye_glint(self) -> tuple[Color, float] | None:
-        state = self.machine.state
-        if isinstance(state, TigerState):
-            return state.eye_glint(self.machine.time)
-        return None
-
-    @property
     @override
     def hurtbox(self) -> Rect | None:
         if self.health is None or not self.alive:
@@ -137,10 +142,23 @@ class Tiger(RiggedCreature):
             return Rect(box.left, box.bottom - T.LYING_HURTBOX_HEIGHT, box.width, T.LYING_HURTBOX_HEIGHT)
         return self.rect
 
-    def begin_attack(self, damage : int, knockback : tuple[float, float]) -> None:
-        '''Un golpe nuevo: cada objetivo puede recibirlo una sola vez.'''
+    # ------------------------------------------------------------------ ataques
+
+    def begin_attack(self, damage : int, knockback : tuple[float, float], parryable : bool = True) -> None:
+        '''Un golpe nuevo: cada objetivo puede recibirlo una sola vez. ``parryable`` False: no se rebate.'''
         self._attack_spec = (damage, knockback)
+        self._parryable = parryable
         self.strike.reset()
+
+    def warn(self, parryable : bool) -> None:
+        '''El aviso de un ataque: un destello en el ojo, dorado si se puede rebatir y rojo si no. Avisa
+        también con un evento (``WARNED_PARRY`` o ``WARNED_DANGER``): el sonido lo pone ``TigerAudio``.'''
+        self.emit(TigerEvent.WARNED_PARRY if parryable else TigerEvent.WARNED_DANGER)
+        if self.world is None:
+            return
+        color = T.GLINT_PARRY if parryable else T.GLINT_DANGER
+        self.world.add(FlareEffect(self.world.vfx, lambda: self.part_point(TigerRig.HEAD, self.EYE),
+                                   T.GLINT_SIZE, T.GLINT_TIME, color, blend=BlendMode.NORMAL))
 
     def hit_area(self, area : Rect, world : World) -> None:
         self.strike.sweep(area, world)
@@ -158,40 +176,6 @@ class Tiger(RiggedCreature):
         self.machine.update(dt)
         super().update(dt, world)
 
-    @override
-    def draw(self, renderer : Renderer, camera_offset : Vector2) -> None:
-        super().draw(renderer, camera_offset)
-        if not self.alive or self.world is None:
-            return
-        glint = self.eye_glint()
-        if glint is None:
-            return
-        color, progress = glint
-        pulse = math.sin(min(1.0, max(0.0, progress)) * math.pi)
-        alpha = round(255 * (0.45 + 0.55 * pulse) / self.ALPHA_STEP) * self.ALPHA_STEP
-        center = self.eye_anchor - camera_offset
-        vfx = self.world.vfx
-        halo = vfx.blob(T.GLINT_HALO_RADIUS, squash=1.0)
-        renderer.draw(
-            halo,
-            Vector2(round(center.x - halo.get_width() / 2), round(center.y - halo.get_height() / 2)),
-            alpha=alpha,
-            blend=BlendMode.ADD,
-            tint=color,
-        )
-        ray = vfx.blob(T.GLINT_RAY_RADIUS, squash=0.4)
-        ray_pos = Vector2(round(center.x - ray.get_width() / 2), round(center.y - ray.get_height() / 2))
-        for angle in (0.0, 90.0):
-            renderer.draw(ray, ray_pos, angle=angle, alpha=alpha, blend=BlendMode.ADD, tint=color)
-        core = vfx.blob(T.GLINT_CORE_RADIUS, squash=1.0)
-        renderer.draw(
-            core,
-            Vector2(round(center.x - core.get_width() / 2), round(center.y - core.get_height() / 2)),
-            alpha=alpha,
-            blend=BlendMode.ADD,
-            tint=(255, 255, 255),
-        )
-
     def _build_attack(self) -> Attack:
         damage, knockback = self._attack_spec
         return Attack(
@@ -200,6 +184,7 @@ class Tiger(RiggedCreature):
             damage=damage,
             knockback=Vector2(knockback),
             knockback_time=0.22,
+            parryable=self._parryable,
             on_parried=self._on_parried,
         )
 

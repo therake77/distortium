@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from pygame import Rect, Vector2
 
 if TYPE_CHECKING:
+    from distortium.bosses.boss_info import BossInfo
     from distortium.entities.player import Player
 
 
@@ -31,6 +32,14 @@ class CheckpointReached(LevelEvent):
     '''CHECKPOINT: si el jugador muere, el nivel se reconstruye con él en ``position`` (esquina de la hitbox).'''
 
     position : Vector2
+
+
+@dataclass(frozen=True)
+class BossDefeated(LevelEvent):
+    '''BOSS_DEFEATED: el jefe del piso se deshizo (la arena quedó despejada). ``info``: quién era, para el
+    cartel de victoria. Llega antes que ``LevelCompleted``, que espera la pausa de ``BossEncounter``.'''
+
+    info : BossInfo
 
 
 @dataclass(frozen=True)

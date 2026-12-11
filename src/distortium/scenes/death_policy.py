@@ -11,9 +11,9 @@ class DeathPolicy(ABC):
     '''Qué pasa cuando el jugador muere (patrón Strategy).
 
     La escena de juego no decide: le pasa la muerte a ``GameFlow`` y este a la política activa.
-    Punto de extensión para ``LivesPolicy`` (todavía no existe): restaría una vida de
-    ``GameSession`` y, con vidas, reintentaría como ``RetryLevel``; sin vidas, pediría a
-    ``GameFlow`` la escena de game over.
+    La historia usa ``GameOverPolicy``; ``RetryLevel`` queda como alternativa sin pantalla intermedia.
+    Punto de extensión para ``LivesPolicy`` (todavía no existe): restaría una vida de ``GameSession`` y,
+    con vidas, reintentaría como ``RetryLevel``; sin vidas, abriría el game over como ``GameOverPolicy``.
     '''
 
     @abstractmethod
@@ -30,8 +30,9 @@ class RetryLevel(DeathPolicy):
 
 
 class GameOverPolicy(DeathPolicy):
-    '''Abre la pantalla de derrota en niebla para reintentar o volver al menú.'''
+    '''Al morir se abre la pantalla de derrota (``GameOverScene``): reintentar desde el checkpoint o volver
+    al menú principal.'''
 
     @override
     def on_player_died(self, flow : GameFlow) -> None:
-        flow.open_game_over()
+        flow.game_over()

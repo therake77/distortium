@@ -1,130 +1,59 @@
 from __future__ import annotations
 
-import math
-from typing import TYPE_CHECKING, override
+from typing import override
 
-import pygame
 from pygame import Rect, Vector2
-from pygame.event import Event
 
-from distortium.audio.sound_bank import SoundBank, SoundCue
-from distortium.render.renderer import Color, Renderer
-from distortium.scenes.scene import Scene
+from distortium.render.renderer import Renderer
+from distortium.scenes.menu_backdrop import AmbientBackdrop, MenuBackdrop
+from distortium.scenes.menu_scene import MenuScene
+from distortium.shared.config import Config
+from distortium.ui.button import Button
+from distortium.ui.menu import Menu
 
-if TYPE_CHECKING:
-    from distortium.scenes.game_flow import GameFlow
 
+class GameOverScene(MenuScene):
+    '''La derrota en el modo historia: el profesor cedió a la niebla. Reintentar vuelve al checkpoint con
+    un fundido pálido corto (``GameFlow.retry_from_game_over``); Menú (o Esc) vuelve al menú principal.
 
-class GameOverScene(Scene):
-    '''Pantalla de derrota en niebla pálida: reintentar desde el checkpoint o volver al título.'''
+    La abre ``GameOverPolicy`` (la ``DeathPolicy`` de la historia). Fondo pálido con niebla densa
+    (``AmbientBackdrop.game_over``) y la tarjeta con "Derrota" en rojo.
+    '''
 
-    BG_COLOR: Color = (24, 22, 28)
-    MIST_COLOR: Color = (232, 226, 214)
-    CARD_BG: Color = (18, 16, 22, 230)
-    CARD_BORDER: Color = (110, 104, 112, 220)
-    ACCENT: Color = (200, 55, 45)
-    BONE: Color = (232, 226, 214)
-    MUTED: Color = (156, 150, 158)
-    OPTION_BG: Color = (32, 29, 38, 220)
-    OPTION_ACTIVE_BG: Color = (54, 34, 40, 240)
-    OPTIONS: tuple[str, ...] = ("Reintentar (Enter)", "Menú")
-    RETRY_INDEX: int = 0
-
-    flow: GameFlow
-    selected_index: int
-    option_rects: list[Rect]
-    _time: float
-
-    def __init__(self, flow: GameFlow) -> None:
-        super().__init__()
-        self.flow = flow
-        self.selected_index = 0
-        self._time = 0.0
-        self.option_rects = self._build_option_rects()
+    HINT = "Flechas o W/S: elegir  ·  Enter, Espacio o Z: aceptar  ·  Esc: menú"
+    SUBTITLE : str = "El profesor cedió a la niebla"
+    CARD_SIZE : tuple[int, int] = (560, 330)
+    BUTTON_SIZE : tuple[int, int] = (260, 50)
 
     @override
-    def handle_event(self, event: Event) -> None:
-        if not self.input_enabled:
-            return
-        if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_UP, pygame.K_w):
-                self._move(-1)
-            elif event.key in (pygame.K_DOWN, pygame.K_s):
-                self._move(1)
-            elif event.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_z):
-                self._activate(self.selected_index)
-            elif event.key == pygame.K_ESCAPE:
-                self.flow.return_to_title()
-        elif event.type == pygame.MOUSEMOTION:
-            for index, rect in enumerate(self.option_rects):
-                if rect.collidepoint(event.pos):
-                    if self.selected_index != index:
-                        self.selected_index = index
-                        SoundBank.shared().play(SoundCue.UI_MOVE)
-                    break
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            for index, rect in enumerate(self.option_rects):
-                if rect.collidepoint(event.pos):
-                    self.selected_index = index
-                    self._activate(index)
-                    break
+    def build_backdrop(self) -> MenuBackdrop:
+        return AmbientBackdrop.game_over(self.flow.assets)
 
     @override
-    def update(self, dt: float) -> None:
-        self._time += dt
+    def enter(self) -> None:
+        self.flow.music.duck()          # la música baja mientras dura la derrota
 
     @override
-    def draw(self, renderer: Renderer) -> None:
-        renderer.reset_view()
-        size = renderer.size
-        width, height = int(size.x), int(size.y)
-        renderer.fill_rect(Rect(0, 0, width, height), self.BG_COLOR)
-        for band in range(5):
-            y = int(height * (0.15 + band * 0.17) + math.sin(self._time * 0.8 + band * 1.1) * 16)
-            renderer.fill_rect(Rect(0, y, width, 46), (*self.MIST_COLOR, 14 + band * 4))
+    def exit(self) -> None:
+        self.flow.music.restore()
 
-        card_w, card_h = min(560, width - 80), 330
-        card = Rect((width - card_w) // 2, (height - card_h) // 2, card_w, card_h)
-        renderer.fill_rect(Rect(card.x - 2, card.y - 2, card.width + 4, card.height + 4), self.CARD_BORDER)
-        renderer.fill_rect(card, self.CARD_BG)
+    @override
+    def build_menu(self) -> Menu:
+        flow = self.flow
+        card = self.card
+        return Menu.column([
+            Button("Reintentar", flow.retry_from_game_over),
+            Button("Menú", flow.main_menu),
+        ], Vector2(card.centerx, card.top + 222), size=self.BUTTON_SIZE, gap=16, on_back=flow.main_menu)
 
-        cx = width / 2
-        renderer.draw_text("DERROTA", Vector2(cx, card.y + 34), size=48, color=self.ACCENT, align="center")
-        renderer.draw_text(
-            "El profesor cedió a la niebla",
-            Vector2(cx, card.y + 94),
-            size=19,
-            color=self.MUTED,
-            align="center",
-        )
+    @property
+    def card(self) -> Rect:
+        width, height = self.CARD_SIZE
+        return Rect(self.screen.centerx - width // 2, self.screen.centery - height // 2, width, height)
 
-        self.option_rects = self._build_option_rects()
-        for index, label in enumerate(self.OPTIONS):
-            rect = self.option_rects[index]
-            selected = index == self.selected_index
-            border = (*self.ACCENT, 240) if selected else self.CARD_BORDER
-            bg = self.OPTION_ACTIVE_BG if selected else self.OPTION_BG
-            renderer.fill_rect(Rect(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2), border)
-            renderer.fill_rect(rect, bg)
-            color = self.BONE if selected else self.MUTED
-            renderer.draw_text(label, Vector2(rect.centerx, rect.y + 10), size=24, color=color, align="center")
-
-    def _build_option_rects(self) -> list[Rect]:
-        cx = int(self.flow.viewport.x // 2)
-        top = int(self.flow.viewport.y // 2) + 8
-        btn_w, btn_h, gap = 240, 46, 16
-        return [
-            Rect(cx - btn_w // 2, top + index * (btn_h + gap), btn_w, btn_h)
-            for index in range(len(self.OPTIONS))
-        ]
-
-    def _move(self, delta: int) -> None:
-        self.selected_index = (self.selected_index + delta) % len(self.OPTIONS)
-        SoundBank.shared().play(SoundCue.UI_MOVE)
-
-    def _activate(self, index: int) -> None:
-        SoundBank.shared().play(SoundCue.UI_ACCEPT)
-        if index == self.RETRY_INDEX:
-            self.flow.retry_level()
-        else:
-            self.flow.return_to_title()
+    @override
+    def draw_content(self, renderer : Renderer) -> None:
+        card = self.card
+        self.draw_card(renderer, card)
+        self.write(renderer, "DERROTA", Vector2(card.centerx, card.top + 30), self.TITLE_SIZE - 16, Config.UI_ACCENT, "center")
+        self.write(renderer, self.SUBTITLE, Vector2(card.centerx, card.top + 98), self.BODY_SIZE - 4, Config.UI_TEXT_DIM, "center")

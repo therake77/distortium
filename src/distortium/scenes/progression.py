@@ -4,9 +4,9 @@ from distortium.shared.config import Config
 class Progression:
     '''Orden de los pisos: qué nivel sigue al completar uno.
 
-    ``order`` sale de ``Config.LEVEL_ORDER``. Al completar el último se vuelve al primero (por ahora:
-    todavía no hay final). Un nivel que no está en el orden (las escenas de prueba "jefe1" o
-    "pasillo") también lleva al primero.
+    ``order`` sale de ``Config.LEVEL_ORDER``. Después del último no sigue nada (``next_after`` devuelve
+    ``None``): la historia terminó y ``StoryMode`` abre el final. Un nivel que no está en el orden (la
+    arena suelta "jefe1", que se juega directo para desarrollar) lleva al primero.
     '''
 
     order : tuple[str, ...]
@@ -20,11 +20,9 @@ class Progression:
     def first(self) -> str:
         return self.order[0]
 
-    def is_final(self, level : str) -> bool:
-        return level == self.order[-1]
-
-    def next_after(self, level : str) -> str:
+    def next_after(self, level : str) -> str | None:
+        '''El nivel que sigue a ``level``; ``None`` si ``level`` era el último.'''
         if level not in self.order:
             return self.first
         index = self.order.index(level) + 1
-        return self.order[index] if index < len(self.order) else self.first
+        return self.order[index] if index < len(self.order) else None

@@ -2,14 +2,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-import pygame
 from pygame import Rect, Surface, Vector2
-from pygame.font import Font
 
 from distortium.render.blend_mode import BlendMode
 from distortium.render.geometry.matrix3 import Matrix3
 from distortium.render.texture import Texture
-from distortium.shared.config import Config
 
 Color = tuple[int, int, int] | tuple[int, int, int, int]
 
@@ -36,15 +33,6 @@ class Renderer(ABC):
 
     # Matrix3 es inmutable: compartir la identidad como valor por defecto es seguro
     _view : Matrix3 = Matrix3.IDENTITY
-    TEXT_CACHE_LIMIT : int = Config.TEXT_CACHE_LIMIT
-    TEXT_ALIGNS : frozenset[str] = frozenset({"left", "center", "right"})
-
-    _font_cache : dict[tuple[str | None, int], Font]
-    _text_cache : dict[tuple[str, int, tuple[int, int, int], str | None], Surface]
-
-    def __init__(self) -> None:
-        self._font_cache = {}
-        self._text_cache = {}
 
     @property
     @abstractmethod
@@ -120,91 +108,6 @@ class Renderer(ABC):
     @abstractmethod
     def fill_rect(self, rect : Rect, color : Color) -> None:
         '''Rellena un rectángulo. Si ``color`` trae alfa (RGBA) se mezcla por transparencia.'''
-
-    @property
-    def text_cache_size(self) -> int:
-        '''Cantidad de textos renderizados actualmente en la caché.'''
-        _, text_cache = self._ensure_text_caches()
-        return len(text_cache)
-
-    def clear_text_cache(self) -> None:
-        '''Vacía la caché de fuentes y superficies de texto.'''
-        font_cache, text_cache = self._ensure_text_caches()
-        text_cache.clear()
-        font_cache.clear()
-
-    def measure_text(self, text : str, *, size : int = 24, font_name : str | None = None) -> Vector2:
-        '''Devuelve el tamaño en píxeles que ocuparía ``text`` sin dibujarlo.'''
-        if not text:
-            return Vector2(0, 0)
-        return Vector2(self._text_font(font_name, size).size(text))
-
-    def draw_text(
-            self,
-            text : str,
-            position : Vector2,
-            *,
-            size : int = 24,
-            color : Color = (232, 226, 214),
-            align : str = "left",
-            font_name : str | None = None,
-            alpha : int = 255
-        ) -> Vector2:
-        '''Dibuja texto con caché LRU y alineación horizontal ("left", "center", "right").'''
-        if align not in self.TEXT_ALIGNS:
-            raise ValueError(f"[Renderer]: alineación de texto desconocida {align!r}")
-        resolved_alpha = max(0, min(alpha, 255))
-        if len(color) == 4:
-            resolved_alpha = (resolved_alpha * color[3] + 127) // 255
-        if not text or resolved_alpha <= 0:
-            return Vector2(0, 0)
-        rgb = (color[0], color[1], color[2])
-        surface = self._text_surface(text, size, rgb, font_name)
-        x = position.x
-        if align == "center":
-            x -= surface.get_width() / 2
-        elif align == "right":
-            x -= surface.get_width()
-        self.draw(surface, Vector2(x, position.y), alpha=resolved_alpha)
-        return Vector2(surface.get_size())
-
-    def _ensure_text_caches(
-            self
-        ) -> tuple[dict[tuple[str | None, int], Font], dict[tuple[str, int, tuple[int, int, int], str | None], Surface]]:
-        if not hasattr(self, "_font_cache"):
-            self._font_cache = {}
-        if not hasattr(self, "_text_cache"):
-            self._text_cache = {}
-        return self._font_cache, self._text_cache
-
-    def _text_font(self, font_name : str | None, size : int) -> Font:
-        font_cache, _ = self._ensure_text_caches()
-        key = (font_name, max(1, size))
-        font = font_cache.get(key)
-        if font is None:
-            if not pygame.font.get_init():
-                pygame.font.init()
-            font = pygame.font.Font(None, key[1]) if font_name is None else pygame.font.SysFont(font_name, key[1])
-            font_cache[key] = font
-        return font
-
-    def _text_surface(
-            self,
-            text : str,
-            size : int,
-            rgb : tuple[int, int, int],
-            font_name : str | None
-        ) -> Surface:
-        _, text_cache = self._ensure_text_caches()
-        key = (text, max(1, size), rgb, font_name)
-        surface = text_cache.pop(key, None)
-        if surface is None:
-            surface = self._text_font(font_name, key[1]).render(text, True, rgb)
-        text_cache[key] = surface
-        while len(text_cache) > self.TEXT_CACHE_LIMIT:
-            oldest = next(iter(text_cache))
-            text_cache.pop(oldest)
-        return surface
 
     @abstractmethod
     def end_frame(self) -> None:

@@ -1,30 +1,20 @@
-from __future__ import annotations
-
-import random
-
 from pygame import Rect, Vector2
 
-from distortium.animation.skeleton import Skeleton
-from distortium.bosses.chest.chest_fight import ChestFight
-from distortium.bosses.chest.chest_rig import ChestRig
-from distortium.bosses.chest.chest_tuning import ChestTuning
-from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.entities.player import Player
 from distortium.input.input_state import InputState
 from distortium.levels.boss_encounter import BossEncounter
+from distortium.levels.chest_arena_builder import ChestArena, ChestArenaBuilder
 from distortium.levels.level_events import LevelEvents
 from distortium.levels.professor_appearance import ProfessorAppearance
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
-from distortium.shared.config import Config
 from distortium.ui.hud import Hud
-from distortium.ui.hud_sprites import HudSprites
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
-from distortium.world.backdrops.procedural_backdrop import ProceduralBackdrop
-from distortium.world.backdrops.procedural_tiles import ProceduralTiles
+from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
-from distortium.world.background.gloom_layer import GloomLayer
+from distortium.world.background.gradient_layer import GradientLayer
+from distortium.world.background.image_layer import ImageLayer
 from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
@@ -33,174 +23,170 @@ from distortium.world.ground.material import Material
 
 
 class FloorTwoLevel:
-    '''Piso 2 del mundo distorsionado: pasillo de jade y oro hasta la arena simétrica de El Cofre.'''
+    '''Piso 2 del mundo distorsionado: el pasillo de jade y oro y, al final, la arena simétrica del cofre.
+
+    Armado como el piso 1 (``FloorOneLevel``): el jugador aparece a la izquierda y avanza; el extremo
+    derecho del mapa es la arena del jefe 2 (``ChestArenaBuilder``, pegada a la derecha de ``GRID`` con el
+    suelo continuo). Al cruzar su entrada queda encerrado (``BossEncounter``): muro invisible detrás, la
+    cámara limitada a la arena, checkpoint, la sala se oscurece, la bóveda sube y aparecen el cofre y su
+    barra en el HUD. Cuando el cofre se deshace, el nivel emite ``LevelCompleted``.
+
+    El arte es el de la rama de Diego horneado a PNG (temp/manifiesto_arte_combate_rapido.md): las capas
+    ya traen la paleta del piso, así que se dibujan sin tinte. Capas, de atrás hacia adelante:
+      cielo (degradado) -> L4 agujas -> niebla del horizonte -> L3 arcadas -> L2 portales -> oscuridad
+      que sube desde el suelo -> suelo (tiles) -> jugador -> L0 bóveda (cuelga del techo, sube al encerrar).
+
+    Las composiciones (alturas, parallax) están pensadas para la ventana de 1280x720.
+    '''
 
     TILE_SIZE : int = 32
-    ROWS : int = 23
-    FLOOR_ROW : int = 20
-    HALL_COLUMNS : int = 50
-    ARENA_COLUMNS : int = 48
-    SPAWN : tuple[int, int] = (192, 520)
+    SPAWN : tuple[int, int] = (192, 520)    # esquina de la hitbox del jugador: arranca en el aire y cae
 
-    ENTRY_DEPTH : int = 96
-    PLAYER_ARENA_SPAWN_X : int = 220
-    CHEST_SPAWN_OFFSET_X : int = 1140
-    GATE_COLUMNS : int = 2
-    BARRIER_COLUMNS : int = 2
-    BARRIER_EXTRA_ROWS : int = 20
-    CEILING_LIFT : int = 160
-    CEILING_LIFT_TIME : float = 1.5
-    ARENA_SEED : int | None = None
+    # El pasillo (la arena se pega a su derecha). # = piso, C = muro, = = tablón one-way, . = vacío
+    GRID : list[str] = [
+        "..................................................",  # 0
+        "..................................................",  # 1
+        "..................................................",  # 2
+        "..................................................",  # 3
+        "..................................................",  # 4
+        "..................................................",  # 5
+        "..................................................",  # 6
+        "..................................................",  # 7
+        "..................................................",  # 8
+        "..................................................",  # 9
+        "..................................................",  # 10
+        "..................................................",  # 11
+        "..................................................",  # 12
+        "..................................................",  # 13
+        "......................=====.......................",  # 14
+        "..................................................",  # 15
+        "..................................................",  # 16
+        "..............=====...........=====...............",  # 17
+        "......................................###.........",  # 18
+        "......................................###.........",  # 19
+        "##################################################",  # 20
+        "##################################################",  # 21
+        "##################################################",  # 22
+    ]
+
+    BARRIER_COLUMNS : int = 2       # ancho de cada barrera invisible del borde, en tiles
+    BARRIER_EXTRA_ROWS : int = 20   # cuánto sube la barrera por encima del mapa (que no se pueda saltar)
+    CEILING_LIFT : int = 160        # px que sube la bóveda al encerrarse en la arena
+    ARENA_SEED : int | None = None  # azar de la pelea (fijo: se repite igual, para pruebas)
+
+    # Arte (assets/layers/piso2 y assets/tiles): composición del manifiesto, en pantalla con la cámara arriba
+    SKY : str = "layers/piso2/cielo.png"
+    FAR : str = "layers/piso2/n2_l4_agujas.png"
+    HORIZON_FOG : str = "layers/piso2/niebla_horizonte.png"
+    MID : str = "layers/piso2/n2_l3_arcadas.png"
+    WALL : str = "layers/piso2/n2_l2_portales.png"
+    DARKNESS : str = "layers/piso2/oscuridad_suelo.png"
+    NEAR : str = "layers/piso2/n2_l0_boveda.png"
+    FLOOR_SHEET : str = "tiles/piso2_suelo.png"
+    WALL_SHEET : str = "tiles/piso2_muro.png"
+    PLANKS_SHEET : str = "tiles/piso2_tablas.png"
+
+    FAR_PARALLAX : float = 0.15
+    FAR_TOP : int = 144
+    FOG_TOP : int = 348
+    MID_PARALLAX : float = 0.40
+    MID_TOP : int = 216
+    WALL_PARALLAX : float = 0.70
+    WALL_TOP : int = 374
+    DARKNESS_PARALLAX : float = 0.60
+    DARKNESS_TOP : int = 424
+    NEAR_PARALLAX : Vector2 = Vector2(1.3, 1.0)     # > 1 en x: pasa más rápido que el jugador
 
     world : World
     player : Player
+    hud : Hud                       # vida, resonancia, Armonía, dash y, en la pelea, la barra del jefe
     bounds : Rect
     events : LevelEvents
     vfx : VfxLibrary
+    arena : ChestArena
     encounter : BossEncounter
-    fight : ChestFight | None
-    arena_rect : Rect
-    arena_bounds : ArenaBounds
-    arena_entry_x : float
-    chest_spawn_x : float
-    chest_skeleton : Skeleton
-    hud_sprites : HudSprites
-    gate : TileLayer
-    gloom : GloomLayer
-    ceiling : SlidingLayer
+    ceiling : SlidingLayer          # L0, la bóveda
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         self.events = LevelEvents()
         self.vfx = VfxLibrary(assets)
         ts = self.TILE_SIZE
-        grid = self._build_grid()
+        floor_row = self._floor_row()
+        grid = [hall + arena for hall, arena in zip(self.GRID, ChestArenaBuilder.grid(len(self.GRID), floor_row))]
         self.bounds = Rect(0, 0, len(grid[0]) * ts, len(grid) * ts)
+        self.ceiling = self.build_ceiling(assets)
+        self.arena = (ChestArenaBuilder(assets, self.vfx).at(len(self.GRID[0]) * ts, floor_row * ts)
+                      .with_height(self.bounds.height).with_seed(self.ARENA_SEED)
+                      .with_gloom().with_ceiling(self.ceiling, self.CEILING_LIFT).build())
 
-        arena_x = self.HALL_COLUMNS * ts
-        arena_w = self.ARENA_COLUMNS * ts
-        floor_y = self.FLOOR_ROW * ts
-        self.arena_rect = Rect(arena_x, 0, arena_w, self.bounds.height)
-        self.arena_bounds = ArenaBounds(arena_x, arena_x + arena_w, floor_y)
-        self.arena_entry_x = float(arena_x + self.ENTRY_DEPTH)
-        self.chest_spawn_x = float(arena_x + self.CHEST_SPAWN_OFFSET_X)
-        self.fight = None
-
-        backdrop = ProceduralBackdrop(2, Config.W_WIDTH, Config.W_HEIGHT)
-        background = backdrop.build_background()
-        self.gloom = GloomLayer(assets.load_image(GloomLayer.TOP_IMAGE))
-        background.layers.append(self.gloom)
-        self.ceiling = backdrop.build_ceiling()
-        foreground = Background([self.ceiling])
-
-        tileset = ProceduralTiles.tileset_for(2, ts)
-        self.gate = self._build_gate(arena_x)
         ground = Ground([
-            TileLayer(grid, tileset, ts),
-            *self._build_barriers(grid),
-            self.gate,
+            TileLayer(grid, self.tileset(assets), ts),
+            *self._barriers(grid),
+            *self.arena.ground_layers,
         ])
-        self.world = World(background, ground, foreground=foreground, vfx=self.vfx)
-        foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 2))
-
-        self.chest_skeleton = Skeleton.load(ChestRig.spec(), assets, ChestTuning.HEIGHT)
-        self.hud_sprites = HudSprites.load(assets)
+        background = self.background_layers(assets)
+        if self.arena.gloom is not None:
+            background.append(self.arena.gloom)     # al final del fondo: oscurece todo menos suelo y entidades
+        self.world = World(Background(background), ground, foreground=Background([self.ceiling]), vfx=self.vfx)
+        self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 2))
+        self.arena.populate(self.world)
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else Vector2(self.SPAWN)
         self.player = Player(spawn, ProfessorAppearance.load(assets), input_state)
         self.world.add(self.player)
         self.events.watch_player(self.player)
-        assert self.player.health is not None
-        self.world.hud.layers.append(
-            Hud(
-                self.player.health,
-                self.hud_sprites,
-                threshold=ChestTuning.PHASE_TWO_AT,
-                resonance=self.player.controller.resonance,
-                combat=self.player,
-            )
-        )
+        self.hud = Hud.for_player(self.player, assets)
+        self.world.hud.layers.append(self.hud)
 
-        checkpoint = Vector2(arena_x + self.PLAYER_ARENA_SPAWN_X, floor_y - Player.BODY_HEIGHT)
-        self.encounter = BossEncounter(
-            self.arena_rect,
-            self.arena_entry_x,
-            checkpoint,
-            self.player,
-            [self.gate],
-            self._start_fight,
-            self.events,
-        )
+        self.encounter = self.arena.encounter(self.player, self.events, self.hud)
         self.world.add_system(self.encounter)
 
-    def _start_fight(self, world : World, player : Player, instant : bool = False) -> ChestFight:
-        self.fight = ChestFight(
-            world,
-            player,
-            self.arena_bounds,
-            self.chest_spawn_x,
-            self.chest_skeleton,
-            random.Random(self.ARENA_SEED),
-        )
-        assert player.health is not None
-        attached = False
-        for layer in world.hud.layers:
-            if isinstance(layer, Hud):
-                layer.boss = self.fight
-                layer.threshold = ChestTuning.PHASE_TWO_AT
-                layer.resonance = player.controller.resonance
-                attached = True
-                break
-        if not attached:
-            world.hud.layers.append(
-                Hud(
-                    player.health,
-                    self.hud_sprites,
-                    self.fight,
-                    ChestTuning.PHASE_TWO_AT,
-                    resonance=player.controller.resonance,
-                    combat=player,
-                )
-            )
-        self.gloom.show(instant)
-        self.ceiling.slide(Vector2(0, -self.CEILING_LIFT), 0.0 if instant else self.CEILING_LIFT_TIME)
-        return self.fight
+    @property
+    def arena_entry_x(self) -> float:
+        return self.arena.entry_x
 
-    def _build_grid(self) -> list[str]:
-        rows : list[str] = []
-        hall_w = self.HALL_COLUMNS
-        arena_w = self.ARENA_COLUMNS
-        for y in range(self.ROWS):
-            if y >= self.FLOOR_ROW:
-                rows.append("#" * (hall_w + arena_w))
-                continue
-            hall = ["."] * hall_w
-            arena = ["."] * arena_w
-            if y == 17:
-                for col in range(14, 19):
-                    hall[col] = "="
-                for col in range(30, 35):
-                    hall[col] = "="
-                for col in range(6, 12):
-                    arena[col] = "="
-                    arena[arena_w - 1 - col] = "="
-            elif y == 14:
-                for col in range(22, 27):
-                    hall[col] = "="
-            elif y in (18, 19):
-                for col in range(38, 41):
-                    hall[col] = "#"
-            rows.append("".join(hall) + "".join(arena))
-        return rows
+    # ------------------------------------------------------------------ piezas compartidas (la arena sola las usa)
 
-    def _build_gate(self, arena_x : int) -> TileLayer:
-        ts = self.TILE_SIZE
-        wall = Material.invisible(solid=True, grippable=False)
-        rows = self.ROWS + self.BARRIER_EXTRA_ROWS
-        grid = ["B" * self.GATE_COLUMNS] * rows
-        origin = Vector2(arena_x - self.GATE_COLUMNS * ts, -self.BARRIER_EXTRA_ROWS * ts)
-        return TileLayer(grid, {"B": wall}, ts, origin=origin, collidable=False)
+    @classmethod
+    def background_layers(cls, assets : AssetManager) -> list[BackgroundLayer]:
+        '''El fondo del piso 2, de atrás hacia adelante (sin tinte: la paleta ya está en los PNG).'''
+        def strip(path : str, parallax : float, top : int) -> ImageLayer:
+            return ImageLayer(assets.load_image(path), parallax=Vector2(parallax, parallax), offset=Vector2(0, top),
+                              repeat_x=True, repeat_y=False)
 
-    def _build_barriers(self, grid : list[str]) -> list[TileLayer]:
+        return [
+            GradientLayer(assets.load_image(cls.SKY)),
+            strip(cls.FAR, cls.FAR_PARALLAX, cls.FAR_TOP),
+            GradientLayer(assets.load_image(cls.HORIZON_FOG), top=cls.FOG_TOP, parallax_y=cls.FAR_PARALLAX),
+            strip(cls.MID, cls.MID_PARALLAX, cls.MID_TOP),
+            strip(cls.WALL, cls.WALL_PARALLAX, cls.WALL_TOP),
+            GradientLayer(assets.load_image(cls.DARKNESS), top=cls.DARKNESS_TOP, parallax_y=cls.DARKNESS_PARALLAX),
+        ]
+
+    @classmethod
+    def build_ceiling(cls, assets : AssetManager) -> SlidingLayer:
+        '''L0: la bóveda que cuelga del techo, delante del jugador. Sube al encerrarse en la arena.'''
+        return SlidingLayer(ImageLayer(assets.load_image(cls.NEAR), parallax=cls.NEAR_PARALLAX,
+                                       offset=Vector2(0, 0), repeat_x=True, repeat_y=False))
+
+    @classmethod
+    def tileset(cls, assets : AssetManager) -> dict[str, Material]:
+        '''Suelo, muro y tablones del piso 2 (hojas de autotiling de 4x4 piezas por variante).'''
+        ts = cls.TILE_SIZE
+        return {
+            "#": Material.load_material(assets.load_sheet(cls.FLOOR_SHEET, ts, ts), solid=True),
+            "C": Material.load_material(assets.load_sheet(cls.WALL_SHEET, ts, ts), solid=True),
+            "=": Material.load_material(assets.load_sheet(cls.PLANKS_SHEET, ts, ts), one_way=True),
+        }
+
+    # ------------------------------------------------------------------ ayudas
+
+    def _floor_row(self) -> int:
+        '''Primera fila de ``GRID`` que es suelo de lado a lado.'''
+        return next(y for y, row in enumerate(self.GRID) if set(row) == {"#"})
+
+    def _barriers(self, grid : list[str]) -> list[TileLayer]:
+        '''Barrera invisible a cada lado del mapa, justo fuera de lo que la cámara puede mostrar.'''
         ts = self.TILE_SIZE
         wall = Material.invisible(solid=True, grippable=False)
         rows = len(grid) + self.BARRIER_EXTRA_ROWS
