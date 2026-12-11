@@ -23,8 +23,9 @@ class InputState:
     sin dar ``mouse_source``, el mouse se ignora (así el mouse real no se cuela en una prueba).
 
     El puntero: ``pointer`` es la posición del mouse en la pantalla (de ``pointer_source``, por defecto
-    ``pygame.mouse.get_pos`` con el mouse real) y ``view_offset`` dónde está la cámara (la escena lo
-    actualiza en cada paso): con ambos, ``pointer_world`` da el punto del mundo bajo el cursor.
+    ``pygame.mouse.get_pos`` con el mouse real) y ``view_offset`` dónde está la cámara y ``view_zoom``
+    cuánto acerca (la escena los actualiza en cada paso): con los tres, ``pointer_world`` da el punto del mundo
+    bajo el cursor.
     ``held_by_mouse`` dice si una acción se mantiene con un botón del mouse (y no con el teclado):
     así se sabe si apuntar con el cursor o con las flechas.
 
@@ -39,6 +40,7 @@ class InputState:
     pointer_source : Callable[[], tuple[int, int]] | None
     pointer : Vector2
     view_offset : Vector2
+    view_zoom : float
     mouse_held : set[Action]
     held : set[Action]
     pressed : set[Action]
@@ -66,6 +68,7 @@ class InputState:
             self.pointer_source = pygame.mouse.get_pos if source is None else None
         self.pointer = Vector2(0, 0)
         self.view_offset = Vector2(0, 0)
+        self.view_zoom = 1.0
         self.mouse_held = set()
         self.held = set()
         self.pressed = set()
@@ -135,7 +138,7 @@ class InputState:
 
     def pointer_world(self) -> Vector2:
         '''El punto del mundo bajo el cursor.'''
-        return self.pointer + self.view_offset
+        return self.pointer / self.view_zoom + self.view_offset
 
     def axis_x(self) -> int:
         '''-1 izquierda, 1 derecha, 0 ninguna o ambas a la vez.'''
