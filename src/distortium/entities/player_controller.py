@@ -17,6 +17,7 @@ from distortium.entities.movement_state import MovementState
 from distortium.entities.parry import Parry, ParryEvent, ParryParams
 from distortium.entities.perfect_chord import PerfectChord
 from distortium.entities.resonance import Resonance
+from distortium.entities.thrown_fork import ThrownFork
 from distortium.entities.weapon import TuningFork, WeaponHit, WeaponPhase
 from distortium.entities.wave_charge import ChargePhase, WaveCharge
 from distortium.entities.weapon_combo import WeaponCombo
@@ -71,6 +72,17 @@ class PlayerController(Brain):
     Daño del diapasón: el arma lleva dos ``DamageModifier`` que arma el controlador: ``parry_bonus`` (lo
     carga ``ParryRewards`` al rebatir) y un ``TunedMultiplier`` (con el diapasón afinado, x2).
 
+    Diapasón lanzado (``Action.THROW``): suelta un ``ThrownFork`` (``fork``) que vuelve solo a la mano.
+    Mientras anda fuera (``fork_out``) no se puede combatir con él: el combo, el parry y la onda quedan
+    bloqueados; el dash sigue disponible y recibir daño no lo cancela. Al atraparlo empieza la recarga
+    (``throw_cooldown``). Como los demás, el lanzamiento se recuerda un rato (``buffers``) y corta la
+    recuperación de un golpe propio o la carga de la onda.
+
+    ``throw_pose`` mantiene ``THROW_POSE`` s la pose del lanzamiento (el diapasón ya salió).
+
+    Pasos: corriendo en el suelo, cada ``Config.STEP_DISTANCE`` px recorridos (``stride`` suma lo corrido) avisa
+    ``MovementEvent.STEPPED``.
+
     Eventos (patrón Observer): ``subscribe`` recibe un ``MovementEvent`` al saltar, aterrizar y arrancar
     un dash, apoyar un pie, lanzar el diapasón y atraparlo. El sonido y los efectos se enganchan ahí; el controlador no sabe de ellos.
     '''
@@ -78,6 +90,7 @@ class PlayerController(Brain):
     RIPOSTE_POSE : float = 0.22     # s que se ve el contragolpe del parry (si no hace otra cosa)
     DASH_PUFF : tuple[int, int, int, int] = (210, 204, 198, 150)     # niebla que levanta el dash al arrancar
     THREAT_RANGE : float = 360.0    # px: hasta dónde busca una amenaza hacia la cual girarse al rebatir
+    THROW_POSE : float = 0.25
 
     input : InputState
     params : MovementParams
@@ -94,6 +107,10 @@ class PlayerController(Brain):
     parry_bonus : ParryBonus   # el daño extra del golpe que sigue a un parry (modificador del arma)
     buffers : ActionBuffer     # acciones apretadas que esperan a poder salir
     fork_out : bool            # el diapasón anda lanzado (``ThrownFork``): no está en la mano
+    fork : ThrownFork | None
+    throw_cooldown : Timer
+    throw_pose : Timer
+    stride : float
     push_timer : Timer         # mientras está activo, ``push_velocity.x`` manda sobre el input horizontal
     recoil_timer : Timer       # retroceso del parry: mientras está activo, el cuerpo se aleja del golpe frenando
     recoil_direction : int     # -1 o 1: hacia dónde empuja el retroceso en curso
@@ -154,6 +171,10 @@ class PlayerController(Brain):
         self.state = MovementState.IDLE
         self.airborne = False
         self.fork_out = False
+        self.fork = None
+        self.throw_cooldown = Timer(Config.THROW_COOLDOWN)
+        self.throw_pose = Timer(self.THROW_POSE)
+        self.stride = 0.0
         self.listeners = []
 
     def subscribe(self, listener : Callable[[MovementEvent], None]) -> None:
@@ -173,8 +194,10 @@ class PlayerController(Brain):
         self._parry(dt, entity, world)
         self._dash(entity, body, world)
         self._chord(entity, world)
+        self._throw(dt, entity, world)
         self._attack(dt, entity, body, world)
         self._horizontal(dt, entity, body)
+        self._stride(dt, body)
         self._jump(entity, body, world)
         self._jump_cut(body)
         self._gravity(body)
@@ -185,7 +208,7 @@ class PlayerController(Brain):
 
     def _tick_timers(self, dt : float, body : Body) -> None:
         for timer in (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer,
-                      self.recoil_timer):
+                      self.recoil_timer, self.throw_cooldown, self.throw_pose):
             timer.update(dt)
         self.buffers.update(dt)
         if body.contacts.down:
@@ -219,7 +242,9 @@ class PlayerController(Brain):
         (``_face_threat``): el parry cubre solo el frente y así no falla por estar de espaldas.'''
         self.riposte_pose.update(dt)
         self.parry.update(dt)
-        if self._pressed(Action.PARRY):
+        if self.fork_out:
+            self.buffers.consume(Action.PARRY)
+        elif self._pressed(Action.PARRY):
             self.buffers.press(Action.PARRY)
         if (not self.buffers.pending(Action.PARRY) or self.push_timer.active or self.dash.active
                 or self.charge.phase == ChargePhase.RELEASING):
@@ -332,6 +357,41 @@ class PlayerController(Brain):
             entity.health.shield_for(Config.CHORD_SHIELD)
         world.add(PerfectChord(Vector2(entity.center), entity))
 
+    def _throw(self, dt : float, entity : Entity, world : World) -> None:
+        '''Lanzar el diapasón: avisa ``CAUGHT`` cuando el ``ThrownFork`` vuelve y lanza uno nuevo si se puede.
+        Mientras anda fuera no sale otro; en la recarga, empujado, en un dash o rebatiendo se recuerda un
+        momento (``THROW_BUFFER``). Corta la recuperación de un golpe propio y la carga de la onda.'''
+        if self.fork is not None and not self.fork.alive:
+            self.fork = None
+            self.fork_out = False
+            self.throw_cooldown.start()
+            self._emit(MovementEvent.CAUGHT)
+        if self._pressed(Action.THROW):
+            self.buffers.press(Action.THROW)
+        if not self.buffers.pending(Action.THROW):
+            return
+        if self.fork_out:
+            self.buffers.consume(Action.THROW)
+            return
+        if self.throw_cooldown.active or self.push_timer.active or self.dash.active or self.parry.busy:
+            return
+        if self.charge.phase == ChargePhase.RELEASING:
+            return
+        if self.weapon.busy and self.weapon.phase != WeaponPhase.RECOVERY:
+            return
+        if self.weapon.busy:
+            self.weapon.cancel()
+            self.combo.reset()
+        if self.charge.charging:
+            self.charge.cancel()
+        self.buffers.consume(Action.THROW)
+        self.riposte_pose.stop()
+        self.throw_pose.start()
+        self.fork = ThrownFork(entity, self.weapon, world)
+        self.fork_out = True
+        world.add(self.fork)
+        self._emit(MovementEvent.THROWN)
+
     def _face_threat(self, entity : Entity, world : World) -> None:
         '''Mira hacia la entidad enemiga viva más cercana (un jefe, un susurro en el aire), si hay una cerca.'''
         nearest : Entity | None = None
@@ -354,8 +414,9 @@ class PlayerController(Brain):
         dash en curso) se recuerda ``WEAPON_BUFFER`` s como el siguiente golpe del combo. Empujado, el toque
         se pierde.'''
         self.resonance.update(dt)
-        allowed = not self.parry.busy and not self.push_timer.active and not self.charge.busy and not self.dash.active
-        if self._pressed(Action.ATTACK) and not self.push_timer.active:
+        allowed = (not self.parry.busy and not self.push_timer.active and not self.charge.busy and not self.dash.active
+                   and not self.fork_out)
+        if self._pressed(Action.ATTACK) and not self.push_timer.active and not self.fork_out:
             if allowed and self._held(Action.UP):
                 if self.weapon.start("thrust_up"):
                     self.combo.reset()
@@ -368,7 +429,8 @@ class PlayerController(Brain):
         if allowed and self.buffers.pending(Action.ATTACK) and self.combo.advance(self.weapon):
             self.buffers.consume(Action.ATTACK)
         self.weapon.update(dt, entity, world)
-        can_charge = not self.weapon.busy and not self.parry.busy and not self.push_timer.active and not self.dash.active
+        can_charge = (not self.weapon.busy and not self.parry.busy and not self.push_timer.active and not self.dash.active
+                      and not self.fork_out)
         self.charge.update(dt, world, self._held(Action.ATTACK), can_charge, self._aim(entity),
                            body.contacts.down, entity.rect.bottom)
         if self.charge.busy:
@@ -426,6 +488,16 @@ class PlayerController(Brain):
         # onda mira hacia donde apunta)
         if direction != 0 and not self.parry.busy and not self.weapon.busy and not self.charge.busy:
             entity.facing = direction
+
+    def _stride(self, dt : float, body : Body) -> None:
+        '''Cuenta lo corrido en el suelo y avisa ``STEPPED`` cada ``Config.STEP_DISTANCE`` px.'''
+        if not body.contacts.down or self.dash.active or self.push_timer.active:
+            self.stride = 0.0
+            return
+        self.stride += abs(body.velocity.x) * dt
+        if self.stride >= Config.STEP_DISTANCE:
+            self.stride -= Config.STEP_DISTANCE
+            self._emit(MovementEvent.STEPPED)
 
     def _jump(self, entity : Entity, body : Body, world : World) -> None:
         if not self.jump_buffer.active or self._parry_locks(body) or self.push_timer.active or self.dash.active:
@@ -509,6 +581,8 @@ class PlayerController(Brain):
             self.state = MovementState.WAVE_CHARGE
         elif self.charge.busy:
             self.state = MovementState.WAVE_RELEASE
+        if self.throw_pose.active:
+            self.state = MovementState.THROW
         if self.dash.active:
             self.state = MovementState.DASH
         if self.parry.window.active:
@@ -562,7 +636,7 @@ class PlayerController(Brain):
     def reset(self) -> None:
         '''Vuelve al estado inicial (al reaparecer): sin timers, sin empuje, con control.'''
         for timer in (self.coyote, self.jump_buffer, self.drop_through, self.wall_jump_lock, self.push_timer,
-                      self.recoil_timer):
+                      self.recoil_timer, self.throw_cooldown, self.throw_pose):
             timer.stop()
         self.parry.window.stop()        # se conserva el objeto: la UI puede estar suscrita a sus eventos
         self.parry.recovery.stop()
@@ -580,7 +654,11 @@ class PlayerController(Brain):
         self.jumping = False
         self.wall_sliding = False
         self.airborne = False
+        if self.fork is not None:
+            self.fork.kill()
+        self.fork = None
         self.fork_out = False
+        self.stride = 0.0
         self.enabled = True
         self.state = MovementState.IDLE
 
