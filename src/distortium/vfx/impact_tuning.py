@@ -20,6 +20,7 @@ class ImpactTuning:
     RED : ClassVar[Color] = (214, 68, 52)
     STONE : ClassVar[Color] = (138, 126, 118)
     WATER : ClassVar[Color] = (170, 206, 214)
+    MOON : ClassVar[Color] = (206, 196, 244)
 
     DUST_PUFF : ClassVar[BurstSpec] = BurstSpec((
         (EmitterSpec(ParticleKind.DUST, Burst((30.0, 90.0)), (0.35, 0.6), ParticleTuning.FLOOR_TINTS[1][1], peak=150, damping=3.0), 7),
@@ -61,6 +62,11 @@ class ImpactTuning:
     FROG_SLAM : ClassVar[ImpactPreset] = ImpactPreset(quake=0.3, zoom_punch=0.06, burst=DROPLETS)
     FROG_CROAK : ClassVar[ImpactPreset] = ImpactPreset(zoom_punch=-0.03)
     TADPOLE_POP : ClassVar[ImpactPreset] = ImpactPreset(burst=DROPLETS)
+
+    MOON_SHATTER : ClassVar[ImpactPreset] = ImpactPreset(shake=0.6, tint=MOON, burst=SHARDS)
+    MOON_CRACK : ClassVar[ImpactPreset] = ImpactPreset(shake=0.08, tint=MOON, burst=SHARDS)
+    MOON_FALL : ClassVar[ImpactPreset] = ImpactPreset(shake=0.22, tint=MOON, burst=DUST_PUFF)
+    MOON_FLARE : ClassVar[ImpactPreset] = ImpactPreset(quake=1.4)
 
     BOSS_DEFEAT : ClassVar[ImpactPreset] = ImpactPreset(zoom_punch=0.1, freeze=0.15)
 

@@ -8,7 +8,8 @@ class FrogTuning:
     Tiempos en segundos, distancias en píxeles del mundo, velocidades en px/s. La pelea: lengua (dorada:
     se rebate y queda clavada como plataforma), salto aplastante (rojo: hay que salir de la sombra),
     croar (tira del jugador hacia la rana) y renacuajos. Se pelea sobre los pedazos de la luna rota que
-    flotan en el vacío: cada golpe que recibe la rana agrieta uno, que brilla un rato y cae. En la segunda
+    flotan en el vacío: a medida que baja su vida se agrieta un pedazo (repartidos a lo largo de la pelea), que
+    brilla un rato y cae. Al morir, la luna del fondo resplandece y su luz se traga el mapa. En la segunda
     mitad la rana salta a tapar el cielo y, si se la golpea en el aire, cae de espaldas (temp/jefes.md,
     jefe 3).
     '''
@@ -81,8 +82,11 @@ class FrogTuning:
 
     # ------------------------------------------------------------------ la luna rota (la arena)
     MOON_CRACK_WARNING : float = 1.5        # s que una pieza brilla por sus grietas antes de caer
-    MOON_HITS_PER_CRACK : int = 1           # golpes a la rana que hacen falta para agrietar otra pieza
     MOON_MIN_OUTER : int = 2                # piezas firmes (sin contar el trono) con las que deja de agrietar
+    MOON_CRACK_FIRST : float = 0.80         # fracción de vida de la rana a la que se agrieta el primer pedazo
+    MOON_CRACK_LAST : float = 0.25          # fracción de vida a la que se agrieta el último (el resto, parejo entre
+                                            # los dos: con 3 pedazos que pueden caer, a 80 %, 52 % y 25 %)
+    MOON_CRACK_RETRY : float = 0.25         # s entre intentos cuando toca agrietar y todas las piezas están ocupadas
     MOON_FALL_GRAVITY : float = 1700.0      # px/s² con que cae una pieza ya suelta
     MOON_FALL_FADE : float = 520.0          # px de caída en los que la pieza se desvanece del todo
     MOON_FALL_GONE : float = 640.0          # px de caída en los que se da por perdida (se quita del mundo)
@@ -99,11 +103,33 @@ class FrogTuning:
     MOON_REACH_RISE : float = 0.9           # fracción de la altura del salto que se cuenta para subir
     VOID_KILL_DEPTH : float = 340.0         # px bajo el nivel del agua desde los que caer es la derrota
     VOID_CAMERA_DEPTH : float = 520.0       # px bajo el agua que la cámara puede mostrar (el vacío violeta)
-    SHATTER_TRAUMA : float = 0.6            # temblor al romperse el reflejo (si el jugador lo ve)
-    CEILING_LIFT : float = 220.0            # px que sube el primer plano al vencerla (hasta que la despida otro final)
-    CEILING_LIFT_TIME : float = 1.6         # s que tarda en subir
     DISSOLVE_TIME : float = 2.4             # se deshace en niebla: fin de la pelea
     DISSOLVE_PUFF_EVERY : float = 0.2       # s entre bocanadas de niebla al deshacerse
+
+    # ------------------------------------------------------------------ el fondo de la luna rota y el destello final
+    BACKDROP_FADE_TIME : float = 0.9        # s que tarda el fondo de la luna en tomar la arena (bajo el destello)
+    BACKDROP_MARGIN : tuple[int, int] = (24, 22)    # px que el dibujo sobra a cada lado (x, y), para que su vaivén no deje bordes
+    BACKDROP_PARALLAX : float = 0.04        # cuánto lo mueve la cámara (muy lejos: casi no se mueve)
+    BACKDROP_DRIFT : tuple[float, float] = (14.0, 8.0)      # px de vaivén lento en x e y
+    BACKDROP_DRIFT_PERIOD : tuple[float, float] = (23.0, 31.0)  # s de cada vaivén
+    MOON_CENTER : tuple[int, int] = (640, 306)  # centro de la luna dentro del PNG del fondo (1280x720)
+    MOON_RADIUS : int = 165                 # radio de la luna dentro del PNG
+    MOON_GLOW_SIZE : int = 520              # diámetro del brillo suave de la luna (textura de luz, suma luz)
+    MOON_GLOW_BASE : int = 105              # opacidad del brillo en reposo (0-255)
+    MOON_GLOW_BREATH : int = 45             # cuánto sube y baja con el latido lento
+    MOON_GLOW_BREATH_PERIOD : float = 5.5   # s de cada latido
+    MOON_GLOW_TINT : Color = (214, 200, 255)    # el tono del brillo en reposo: violeta pálido
+    SHATTER_FLASH_ALPHA : int = 230         # opacidad del destello cuando se rompe el reflejo (0-255)
+    SHATTER_FLASH_TIME : float = 0.55       # s que tarda en apagarse el destello
+    FLARE_TIME : float = 2.8                # s del resplandor final: de la luna que brilla a la pantalla cubierta de luz
+    FLARE_IGNITE : float = 0.18             # fracción del resplandor en que el brillo de la luna sube de golpe
+    FLARE_SIZE : tuple[int, int] = (360, 1500)  # diámetro del halo al empezar y al terminar el resplandor (px)
+    FLARE_ALPHA : int = 255                 # opacidad máxima del halo
+    FLARE_VEIL_AT : float = 0.55            # fracción del resplandor en que empieza a subir el velo de luz que lo cubre todo
+    FLARE_LIT_ALPHA : int = 200             # opacidad con que el propio fondo se ilumina (el dibujo sumado a sí mismo)
+    FLARE_TINT : Color = (255, 244, 214)    # el tono del halo al crecer: luz cálida (ver ``Config.ENDING_FADE_COLOR``)
+    ALPHA_STEP : int = 51                   # la opacidad de las imágenes sumadas se cuantiza (el backend guarda una versión por valor)
+    GLOW_SIZE_STEPS : int = 16              # tamaños distintos del halo (se preparan una vez, escalados suave)
 
     SPLASH_SIZE : float = 150.0
     SPLASH_TIME : float = 0.4
