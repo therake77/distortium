@@ -51,7 +51,7 @@ class CombatAudio:
     sounds : SoundLibrary
     weapon : TuningFork | None
     controller : PlayerController | None
-    spin : Channel | None           # el bucle del diapasón girando, mientras vuela
+    spin : Channel | None
     _phase : WeaponPhase
 
     def __init__(self, sounds : SoundLibrary | None = None) -> None:

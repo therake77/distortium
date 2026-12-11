@@ -9,7 +9,7 @@ from distortium.audio.sound_library import SoundLibrary
 from distortium.entities.appearance import Appearance
 from distortium.entities.attack import Attack
 from distortium.entities.base import Entity
-from distortium.entities.combat import Team
+from distortium.entities.combat import HitResult, Team
 from distortium.entities.health import Health, HealthEvent
 from distortium.entities.hurt_feedback import HurtFeedback
 from distortium.entities.mist_yield import MistYield
@@ -129,7 +129,7 @@ class Player(Entity):
         self.parry_feedback = ParryFeedback(self.parry, self.spear, lambda: Vector2(self.center), self.weapon.impact_color)
         assert self.health is not None
         self.rewards = ParryRewards(self.parry, self.controller.parry_bonus, self.health)
-        self.hurt_feedback = HurtFeedback(self.health)
+        self.hurt_feedback = HurtFeedback(self.health, lambda: Vector2(self.center))
         self.controller.harmony.watch(self.health)
         self.audio = CombatAudio(sounds)
         self.audio.bind(self)
@@ -167,6 +167,14 @@ class Player(Entity):
             return False
         self.controller.recoil(attack.origin, self.center, self.facing)
         return True
+
+    @override
+    def receive_hit(self, attack : Attack) -> HitResult:
+        '''Resuelve el golpe y, si dañó, avisa a ``hurt_feedback`` de dónde vino.'''
+        result = super().receive_hit(attack)
+        if result.landed:
+            self.hurt_feedback.struck(attack.origin)
+        return result
 
     @override
     def knock_back(self, velocity : Vector2, duration : float) -> None:
