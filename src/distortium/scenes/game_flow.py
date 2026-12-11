@@ -177,6 +177,12 @@ class GameFlow:
         '''Las viñetas de la intro; al terminarlas (o saltarlas) se llama ``on_complete``.'''
         self.scenes.change(lambda: VignetteScene.intro(self, on_complete), FadeTransition())
 
+    def play_interlude(self, level : str, on_complete : Callable[[], None]) -> None:
+        if level not in VignetteScene.INTERLUDES:
+            on_complete()
+            return
+        self.scenes.change(lambda: VignetteScene.interlude(self, level, on_complete), FadeTransition())
+
     def play_ending(self) -> None:
         '''El final de la historia: el cielo de estrellas, las viñetas finales y de vuelta al menú.'''
         self.scenes.change(lambda: EndingScene(self, self._ending_vignettes), FadeTransition())
