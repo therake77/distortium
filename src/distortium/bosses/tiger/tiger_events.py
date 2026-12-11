@@ -14,3 +14,5 @@ class TigerEvent(StrEnum):
     CRASHED = "crashed"         # la embestida chocó contra la pared
     LANDED = "landed"           # aterrizó de un salto
     PILLARS_RISING = "pillars_rising"   # los pilares empiezan a subir
+    CLAW_HIT = "claw_hit"       # el zarpazo dañó al jugador
+    WHISPERED = "whispered"     # una figura soltó un susurro

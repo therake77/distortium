@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, override
 
 from pygame import Rect, Surface, Vector2
 
+from distortium.bosses.chest.chest_events import ChestEvent
+from distortium.bosses.chest.chest_feedback import ChestFeedback
 from distortium.bosses.chest.chest_tuning import ChestTuning as T
 from distortium.bosses.tiger.floor_mark import FloorMark
 from distortium.entities.attack import Attack
@@ -70,6 +73,26 @@ class GemMark(FloorMark):
         self.agitation = 1.0
 
 
+class GemRainTally:
+    '''La cuenta de una lluvia de gemas: cada gema avisa al romperse (``GEM_BROKE``) y al salir del mundo, y cuando
+    sale la última la lluvia terminó (``GEM_RAIN_ENDED``), se hayan roto o las haya limpiado la pelea.'''
+
+    pending : int
+    emit : Callable[[ChestEvent], None]
+
+    def __init__(self, count : int, emit : Callable[[ChestEvent], None]) -> None:
+        self.pending = count
+        self.emit = emit
+
+    def broke(self) -> None:
+        self.emit(ChestEvent.GEM_BROKE)
+
+    def gone(self) -> None:
+        self.pending -= 1
+        if self.pending == 0:
+            self.emit(ChestEvent.GEM_RAIN_ENDED)
+
+
 class GemDecoy(Entity):
     '''Gema señuelo de la lluvia del cofre: cae recto sobre su marca roja (``GemMark``) y se rompe al
     tocar el suelo o al jugador, al que daña. No se puede rebatir (aviso rojo: hay que esquivarla).
@@ -87,6 +110,7 @@ class GemDecoy(Entity):
     glint : Surface
     mark : GemMark
     strike : Strike
+    tally : GemRainTally | None
     time : float
 
     def __init__(
@@ -97,7 +121,8 @@ class GemDecoy(Entity):
             center_x : float,
             floor_y : float,
             target : Entity,
-            delay : float = 0.0
+            delay : float = 0.0,
+            tally : GemRainTally | None = None
         ) -> None:
         size = Vector2(T.GEM_SIZE)
         top = floor_y - T.GEM_SPAWN_HEIGHT - delay * T.GEM_FALL_SPEED     # la demora es altura extra
@@ -109,6 +134,7 @@ class GemDecoy(Entity):
         self.glint = glint
         self.mark = GemMark(vfx, center_x, floor_y)
         self.strike = Strike(Team.ENEMY, self._attack)
+        self.tally = tally
         self.time = 0.0
 
     @property
@@ -126,9 +152,16 @@ class GemDecoy(Entity):
         world.add(self.mark)
 
     @override
+    def kill(self) -> None:
+        if self.alive and self.tally is not None:
+            self.tally.gone()
+        super().kill()
+
+    @override
     def update(self, dt : float, world : World) -> None:
         self.time += dt
         self.position.y += T.GEM_FALL_SPEED * dt
+        world.impact(ChestFeedback.GEM_RAIN, self.center)
         if self.target.alive and self.rect.colliderect(self.target.rect):
             self.strike.hit(self.target)
             self._shatter(world)
@@ -154,5 +187,8 @@ class GemDecoy(Entity):
         point = Vector2(self.center.x, min(self.floor_y - 4.0, self.center.y))
         world.add(RingEffect(world.vfx, point, 6, 30, 0.24, T.TELEGRAPH_RED, width=2, frames=6))
         world.add(MistEffect(world.vfx, point, 6, 22, 0.28, T.TELEGRAPH_RED, velocity=Vector2(0.0, -25.0), frames=5))
+        world.impact(ChestFeedback.GEM_IMPACT, point)
+        if self.tally is not None:
+            self.tally.broke()
         self.mark.kill()
         self.kill()

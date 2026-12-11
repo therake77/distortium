@@ -12,3 +12,5 @@ class ChestEvent(StrEnum):
     GEM_RAIN_ENDED = "gem_rain_ended"           # terminó la lluvia de gemas
     BIT = "bit"                         # la mordida llegó al punto de impacto
     COINS_THROWN = "coins_thrown"       # lanzó las monedas
+    COIN_BOUNCED = "coin_bounced"       # una moneda rebotó
+    GEM_BROKE = "gem_broke"             # una gema se rompió contra el suelo o el jugador
