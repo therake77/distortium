@@ -22,6 +22,7 @@ class Health:
       la invulnerabilidad tras un golpe: no hace parpadear al jugador ni se confunde con haber recibido daño.
     - ``heal`` suma vida (con decimales: la regeneración por segundo puede ser fraccionaria) sin pasar
       de ``maximum``.
+    - ``kill`` la lleva a 0 de golpe, sin mirar la invulnerabilidad (el vacío no perdona: ver ``FallZone``).
     - Al llegar a 0 avisa ``DIED`` una sola vez; ``reset`` la deja como nueva.
 
     La entidad la actualiza en su ``update`` (ver ``Entity``). No sabe de empujes ni de parry: eso lo
@@ -79,6 +80,15 @@ class Health:
         self._emit(HealthEvent.DAMAGED, amount)
         if not self.alive:
             self._emit(HealthEvent.DIED, 0.0)
+        return True
+
+    def kill(self) -> bool:
+        '''Muerte inmediata: ignora la invulnerabilidad y el escudo. Avisa ``DIED`` (una sola vez) y devuelve
+        ``False`` si ya estaba muerta.'''
+        if not self.alive:
+            return False
+        self.current = 0.0
+        self._emit(HealthEvent.DIED, 0.0)
         return True
 
     def heal(self, amount : float) -> float:
