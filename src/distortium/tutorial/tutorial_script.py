@@ -30,10 +30,10 @@ class TutorialScript:
                 (hint("saltar; suelta antes para un salto corto", Config.KEYS_JUMP), None),
                 (hint("pausa", Config.KEYS_BACK), cls.DIM),
             ]),
-            sign(820, "El diapasón", [
+            sign(820, "El arma", [
                 (hint("atacar", Config.KEYS_ATTACK, Config.MOUSE_ATTACK), None),
                 (KeyHint.combo("estocada hacia arriba", Config.KEYS_UP[0], Config.KEYS_ATTACK[0]), None),
-                (text("Cada golpe encadenado enciende una nota. Con las cuatro, el diapasón se afina."), cls.DIM),
+                (text("Cada golpe encadenado enciende una nota. Con las cuatro, el arma queda afinada."), cls.DIM),
             ]),
             sign(1200, "La onda", [
                 (hint("mantén para cargar la onda; apunta con las flechas o el mouse", Config.KEYS_ATTACK, Config.MOUSE_ATTACK), None),
@@ -44,7 +44,7 @@ class TutorialScript:
                 (text("Te saca del alcance de un golpe, pero no lo atraviesa."), cls.DIM),
             ]),
             sign(1960, "Rebatir", [
-                (hint("rebatir: cruza el diapasón justo antes del golpe", Config.KEYS_PARRY, Config.MOUSE_PARRY), None),
+                (hint("rebatir: cruza el arma justo antes del golpe", Config.KEYS_PARRY, Config.MOUSE_PARRY), None),
                 (text("Destello dorado: se puede rebatir."), cls.GOLD),
                 (text("Destello rojo: no se puede; apártate con el dash."), cls.RED),
                 (text("Rebatir te devuelve vida."), cls.DIM),

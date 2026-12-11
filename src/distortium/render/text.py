@@ -107,6 +107,41 @@ class TextCache:
     def measure(self, text : str, size : int) -> Vector2:
         return Vector2(self.image(text, size).get_size())
 
+    def wrap(self, text : str, size : int, width : float) -> list[str]:
+        '''``text`` partido en líneas de a lo sumo ``width`` px (por palabras; una palabra más larga que
+        ``width`` queda sola en su línea). Mide con la fuente sin pasar por la caché de imágenes.'''
+        font = self._font(size)
+        lines : list[str] = []
+        current = ""
+        for word in text.split():
+            candidate = f"{current} {word}" if current else word
+            if current and font.size(candidate)[0] > width:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
+            lines.append(current)
+        return lines
+
+    def draw_paragraph(
+            self,
+            renderer : Renderer,
+            text : str,
+            top_center : Vector2,
+            size : int,
+            color : Color,
+            width : float,
+            leading : float = 1.35
+        ) -> float:
+        '''Dibuja ``text`` en líneas centradas de a lo sumo ``width`` px, desde ``top_center`` hacia abajo, con
+        ``leading`` veces el tamaño de interlineado. Devuelve el alto que ocupó.'''
+        step = size * leading
+        lines = self.wrap(text, size, width)
+        for index, line in enumerate(lines):
+            self.draw(renderer, line, Vector2(top_center.x, top_center.y + index * step), size, color, "center")
+        return len(lines) * step
+
     def draw(
             self,
             renderer : Renderer,

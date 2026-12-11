@@ -60,6 +60,7 @@ class UiSkin:
     dot : Surface
     hurt_vignette : Surface
     hud_backdrop : Surface
+    text_shade : Surface           # la sombra bajo el texto de las viñetas, una columna que se estira
     icons : dict[Icon, Surface]
     mice : dict[MouseButton, tuple[Surface, Surface]]
     _scaled : dict[tuple[int, int, int], Surface]
@@ -79,6 +80,7 @@ class UiSkin:
         self.dot = load("punto.png")
         self.hurt_vignette = load("vineta_dano.png")
         self.hud_backdrop = load("hud_fondo.png")
+        self.text_shade = load("sombra_texto.png")
         self.icons = {icon: load(f"iconos/{icon}.png") for icon in Icon}
         self.mice = {}
         for button in MouseButton:

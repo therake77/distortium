@@ -54,7 +54,9 @@ class EndingScene(Scene):
     SKY : str = "ending/cielo.png"
     STAR : str = "ending/estrella.png"
     SILHOUETTE : str = "ending/silueta.png"
-    LINE : str = "El cielo entero. La, 440 hercios."
+    LINE : str = ("Sobre el pozo abierto, el cielo entero. Así lo miraba, hace muchos años, cuando decidió dedicar "
+                  "su vida a entenderlo.")
+    LINE_WIDTH : int = 900          # px: la línea del narrador se parte en líneas de este ancho
     HINT : str = "Enter, Espacio o Clic: continuar"
     STORY_HINT : str = "Pulsa Enter, Espacio o Clic para continuar"
     STORY_LINE_SIZE : int = 30      # con el arte nuevo el texto es más chico y va arriba (el profesor ocupa el centro)
@@ -138,10 +140,12 @@ class EndingScene(Scene):
         alpha = round(255 * min(1.0, self.time / self.TEXT_FADE_TIME))
         text = self.flow.text
         if self._story is not None:
-            text.draw(renderer, self.LINE, Vector2(width / 2, height * self.STORY_LINE_Y), self.STORY_LINE_SIZE, (*self.STARLIGHT, alpha), "center")
+            text.draw_paragraph(renderer, self.LINE, Vector2(width / 2, height * self.STORY_LINE_Y), self.STORY_LINE_SIZE,
+                                (*self.STARLIGHT, alpha), self.LINE_WIDTH)
             text.draw(renderer, self.STORY_HINT, Vector2(width / 2, height - 42), self.STORY_HINT_SIZE, (*self.STORY_HINT_COLOR, alpha), "center")
             return
-        text.draw(renderer, self.LINE, Vector2(width / 2, height * 0.44), self.LINE_SIZE, (*self.STARLIGHT, alpha), "center")
+        text.draw_paragraph(renderer, self.LINE, Vector2(width / 2, height * 0.40), self.LINE_SIZE, (*self.STARLIGHT, alpha),
+                            self.LINE_WIDTH)
         text.draw(renderer, self.HINT, Vector2(width / 2, height - 44), self.HINT_SIZE, (*Config.UI_TEXT_DIM, alpha), "center")
 
     def _draw_stars(self, renderer : Renderer, width : int, height : int, area : tuple[float, float, float, float] | None) -> None:

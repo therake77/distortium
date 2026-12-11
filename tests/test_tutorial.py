@@ -42,7 +42,7 @@ def _floor_one(assets) -> FloorOneLevel:
 def test_the_script_covers_every_mechanic_before_the_arena():
     signs = TutorialScript.floor_one()
     titles = [sign.title for sign in signs]
-    assert titles == ["Caminar", "El diapasón", "La onda", "Dash", "Rebatir", "Armonía"]
+    assert titles == ["Caminar", "El arma", "La onda", "Dash", "Rebatir", "Armonía"]
     xs = [sign.x for sign in signs]
     assert xs == sorted(xs) and xs[-1] < len(FloorOneLevel.GRID[0]) * FloorOneLevel.TILE_SIZE
     gaps = [b - a for a, b in zip(xs, xs[1:])]
