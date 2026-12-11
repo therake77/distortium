@@ -6,8 +6,11 @@ from typing import TYPE_CHECKING, override
 from distortium.challenges.challenge import Challenge
 from distortium.challenges.fight_recorder import FightRecorder
 from distortium.challenges.records import ChallengeRecords
+from distortium.levels.tutorial.tutorial_host import TutorialHost
+from distortium.levels.tutorial.tutorial_system import TutorialSystem
 from distortium.scenes.death_policy import DeathPolicy
 from distortium.scenes.progression import Progression
+from distortium.shared.config import Config
 
 if TYPE_CHECKING:
     from distortium.levels.level import Level
@@ -35,7 +38,7 @@ class GameMode(ABC):
         '''Empieza la partida (el modo ya está en la sesión): entra a ``first_level`` con un fundido.'''
         flow.advance_to(self.first_level)
 
-    def prepare(self, level : Level) -> None:
+    def prepare(self, level : Level, flow : GameFlow) -> None:
         '''El nivel se acaba de construir (todavía no dio ningún paso).'''
 
     @abstractmethod
@@ -55,7 +58,11 @@ class StoryMode(GameMode):
     '''El modo historia: la intro con viñetas, los pisos en orden (``Progression``) y, después del último,
     el final (el cielo de estrellas y las viñetas finales, ``GameFlow.play_ending``). Al morir decide la
     ``DeathPolicy`` (hoy ``GameOverPolicy``: la pantalla de derrota). Abandonar vuelve al menú principal:
-    por ahora no se guarda el progreso, la historia siempre empieza en el primer piso.'''
+    por ahora no se guarda el progreso, la historia siempre empieza en el primer piso.
+
+    ``prepare`` instala el tutorial (``TutorialSystem``) en el nivel que lo admite (``TutorialHost``, el piso 1)
+    mientras ``Config.TUTORIAL_ENABLED`` y no se haya completado o saltado en esta partida
+    (``GameSession.tutorial_done``). El desafío nunca lo instala.'''
 
     progression : Progression
     death_policy : DeathPolicy
@@ -72,6 +79,11 @@ class StoryMode(GameMode):
     @override
     def begin(self, flow : GameFlow) -> None:
         flow.play_intro(lambda: flow.advance_to(self.first_level))
+
+    @override
+    def prepare(self, level : Level, flow : GameFlow) -> None:
+        if Config.TUTORIAL_ENABLED and not flow.session.tutorial_done and isinstance(level, TutorialHost):
+            TutorialSystem.attach(level, flow)
 
     @override
     def on_level_completed(self, flow : GameFlow) -> None:
@@ -113,7 +125,7 @@ class ChallengeMode(GameMode):
         return self.challenge.level
 
     @override
-    def prepare(self, level : Level) -> None:
+    def prepare(self, level : Level, flow : GameFlow) -> None:
         self.recorder = FightRecorder(self.challenge.id, level.player, level.events)
         level.world.add_system(self.recorder)
 
