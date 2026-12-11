@@ -20,6 +20,7 @@ from distortium.levels.arena import Arena, ArenaBuilder
 from distortium.world.base import World
 from distortium.shared.config import Config
 from distortium.world.fall_zone import FallZone
+from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.ground.ground_layer import TileLayer
 
 
@@ -60,9 +61,12 @@ class FrogArena(Arena[FrogFight]):
             skeleton : Skeleton,
             sprites : FrogSprites,
             backdrop : BrokenMoonBackdrop,
-            seed : int | None
+            seed : int | None,
+            ceiling : SlidingLayer | None = None,
+            ceiling_lift : float = 0.0
         ) -> None:
-        super().__init__(rect, bounds, entry_x, player_spawn, gate, gloom=None, ceiling=None, ceiling_lift=0.0, seed=seed)
+        super().__init__(rect, bounds, entry_x, player_spawn, gate, gloom=None, ceiling=ceiling,
+                         ceiling_lift=ceiling_lift, seed=seed)
         self.frog_spawn_x = frog_spawn_x
         self.field = field
         self.reflection = reflection
@@ -170,4 +174,6 @@ class FrogArenaBuilder(ArenaBuilder[FrogArena]):
             sprites=sprites,
             backdrop=BrokenMoonBackdrop.load(self.assets, self._backdrop_anchor()),
             seed=self.seed,
+            ceiling=self.ceiling,
+            ceiling_lift=self.ceiling_lift,
         )

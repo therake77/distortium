@@ -14,7 +14,7 @@ from distortium.ui.hud import Hud
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.base import Background
-from distortium.world.background.image_layer import ImageLayer
+from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
@@ -49,7 +49,7 @@ class BossThreeArenaLevel:
     vfx : VfxLibrary
     arena : FrogArena
     encounter : BossEncounter
-    near : ImageLayer
+    near : SlidingLayer
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         ts = self.TILE_SIZE
@@ -58,7 +58,7 @@ class BossThreeArenaLevel:
         self.vfx = VfxLibrary(assets)
         self.near = F.build_near(assets)
         self.arena = (FrogArenaBuilder(assets, self.vfx).at(0, self.FLOOR_ROW * ts).with_height(self.bounds.height)
-                      .with_seed(self.RANDOM_SEED).build())
+                      .with_seed(self.RANDOM_SEED).with_ceiling(self.near, F.NEAR_LIFT).build())
 
         grid = FrogArenaBuilder.grid(self.ROWS, self.FLOOR_ROW)
         layers = [TileLayer(grid, F.tileset(assets), ts), *self._barriers(), *self.arena.ground_layers]

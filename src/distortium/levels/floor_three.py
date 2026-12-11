@@ -1,3 +1,4 @@
+import pygame
 from pygame import Rect, Vector2
 
 from distortium.entities.player import Player
@@ -15,6 +16,7 @@ from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
 from distortium.world.background.gradient_layer import GradientLayer
 from distortium.world.background.image_layer import ImageLayer
+from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
@@ -107,7 +109,11 @@ class FloorThreeLevel:
     WALL_TOP : int = 374
     DARKNESS_TOP : int = 424
     DARKNESS_PARALLAX : float = 0.60
-    NEAR_PARALLAX : Vector2 = Vector2(1.3, 1.0)     # > 1 en x: pasa más rápido que el jugador
+    # L0 cuelga del borde de arriba de la vista (parallax vertical 0) y es bajo: con el zoom de la cámara nunca
+    # llega a la altura del profesor, ni siquiera arriba del todo del descenso, donde aparece.
+    NEAR_PARALLAX : Vector2 = Vector2(1.3, 0.0)     # > 1 en x: pasa más rápido que el jugador
+    NEAR_HEIGHT : int = 100                         # alto de la abertura, en px de la vista
+    NEAR_LIFT : int = 140                           # px que sube al empezar la pelea: deja ver el fondo de la luna
 
     world : World
     player : Player
@@ -117,7 +123,7 @@ class FloorThreeLevel:
     vfx : VfxLibrary
     arena : FrogArena
     encounter : BossEncounter
-    near : ImageLayer               # L0, la abertura que cuelga del techo
+    near : SlidingLayer             # L0, la abertura que cuelga del techo (sube al empezar la pelea)
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         self.events = LevelEvents()
@@ -127,7 +133,8 @@ class FloorThreeLevel:
         self.bounds = Rect(0, 0, len(grid[0]) * ts, len(grid) * ts)
         self.near = self.build_near(assets)
         self.arena = (FrogArenaBuilder(assets, self.vfx).at(len(self.GRID[0]) * ts, self._floor_row() * ts)
-                      .with_height(self.bounds.height).with_seed(self.ARENA_SEED).build())
+                      .with_height(self.bounds.height).with_seed(self.ARENA_SEED)
+                      .with_ceiling(self.near, self.NEAR_LIFT).build())
 
         layers = [TileLayer(grid, self.tileset(assets), ts), *self._barriers(grid), *self.arena.ground_layers]
         self.world = World(Background(self.build_background(assets)), Ground(layers),
@@ -165,10 +172,14 @@ class FloorThreeLevel:
         ]
 
     @classmethod
-    def build_near(cls, assets : AssetManager) -> ImageLayer:
-        '''L0: la abertura del pozo, en negro delante del jugador.'''
-        return ImageLayer(assets.load_image(cls.NEAR), parallax=cls.NEAR_PARALLAX, offset=Vector2(0, 0),
-                          repeat_x=True, repeat_y=False)
+    def build_near(cls, assets : AssetManager) -> SlidingLayer:
+        '''L0: la abertura del pozo, en negro delante del jugador, colgando del borde de arriba de la vista. Es
+        del descenso: al empezar la pelea la arena la sube (``with_ceiling``) y queda el fondo de la luna.'''
+        image = assets.load_image(cls.NEAR)
+        width = max(1, round(image.get_width() * cls.NEAR_HEIGHT / image.get_height()))
+        image = pygame.transform.smoothscale(image, (width, cls.NEAR_HEIGHT))
+        return SlidingLayer(ImageLayer(image, parallax=cls.NEAR_PARALLAX, offset=Vector2(0, 0), repeat_x=True,
+                                       repeat_y=False))
 
     @classmethod
     def tileset(cls, assets : AssetManager) -> dict[str, Material]:
