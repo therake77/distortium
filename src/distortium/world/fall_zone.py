@@ -14,20 +14,27 @@ class FallZone(WorldSystem):
     sigue el camino normal (``Health.kill`` avisa ``DIED``; el jugador cede a la niebla y el nivel emite
     ``PlayerDied`` por ``LevelEvents.watch_player``), así que la escena de juego reintenta o termina el
     desafío igual que con cualquier otra muerte. ``triggered`` queda en ``True`` desde la caída.
+
+    ``disarm`` apaga el vacío (la pelea terminó y ya no hay nada que perder).
     '''
 
     target : Entity
     kill_y : float
     triggered : bool
+    armed : bool
 
     def __init__(self, target : Entity, kill_y : float) -> None:
         self.target = target
         self.kill_y = kill_y
         self.triggered = False
+        self.armed = True
+
+    def disarm(self) -> None:
+        self.armed = False
 
     @override
     def update(self, dt : float, world : World) -> None:
-        if self.triggered or not self.target.alive:
+        if self.triggered or not self.armed or not self.target.alive:
             return
         health = self.target.health
         if health is None or not health.alive:

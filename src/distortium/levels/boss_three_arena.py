@@ -14,7 +14,7 @@ from distortium.ui.hud import Hud
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
 from distortium.world.background.base import Background
-from distortium.world.background.sliding_layer import SlidingLayer
+from distortium.world.background.image_layer import ImageLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
@@ -49,22 +49,23 @@ class BossThreeArenaLevel:
     vfx : VfxLibrary
     arena : FrogArena
     encounter : BossEncounter
-    ceiling : SlidingLayer
+    near : ImageLayer
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         ts = self.TILE_SIZE
         self.bounds = Rect(0, 0, self.COLUMNS * ts, self.ROWS * ts)
         self.events = LevelEvents()
         self.vfx = VfxLibrary(assets)
-        self.ceiling = F.build_ceiling(assets)
+        self.near = F.build_near(assets)
         self.arena = (FrogArenaBuilder(assets, self.vfx).at(0, self.FLOOR_ROW * ts).with_height(self.bounds.height)
-                      .with_seed(self.RANDOM_SEED).with_ceiling(self.ceiling).build())
+                      .with_seed(self.RANDOM_SEED).build())
 
         grid = FrogArenaBuilder.grid(self.ROWS, self.FLOOR_ROW)
         layers = [TileLayer(grid, F.tileset(assets), ts), *self._barriers(), *self.arena.ground_layers]
         self.world = World(Background(F.build_background(assets)), Ground(layers),
-                           foreground=Background([self.ceiling]), vfx=self.vfx)
+                           foreground=Background([self.near]), vfx=self.vfx)
         self.arena.populate(self.world)
+        self.arena.backdrop.reveal(instant=True)        # sin pasillo que cruzar: la luna rota está desde el principio
         self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 3))
 
         spawn = session.checkpoint if session is not None and session.checkpoint is not None else self.arena.player_spawn

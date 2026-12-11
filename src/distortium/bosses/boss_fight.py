@@ -36,6 +36,13 @@ class BossFight(WorldSystem):
         '''El jefe fue derrotado y terminó de desaparecer: la arena quedó despejada.'''
 
     @property
+    def clear_pause(self) -> float | None:
+        '''Cuántos segundos espera ``BossEncounter`` después de despejada la arena para completar el nivel.
+        ``None``: la pausa corta de siempre (``BossEncounter.CLEAR_PAUSE``). Un jefe cuyo final ya tuvo su
+        propio remate (la rana: la luz que cubre la pantalla) la pone en 0.'''
+        return None
+
+    @property
     def phase(self) -> str:
         return "pelea"
 

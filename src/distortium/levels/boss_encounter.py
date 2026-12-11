@@ -28,7 +28,8 @@ class BossEncounter(WorldSystem):
       paso: lo que acompaña al encierro (oscurecer la sala) se aplica sin animación. Cuando la pelea
       queda despejada (``BossFight.cleared``) -> despejado.
     - ``ArenaCleared``: al entrar emite ``BossDefeated`` (con el ``BossInfo`` de la pelea: lo muestra el
-      cartel de victoria) y tras una pausa corta (``CLEAR_PAUSE``) emite ``LevelCompleted``, una vez.
+      cartel de victoria) y tras una pausa corta (``CLEAR_PAUSE``, o la que pida el jefe con
+      ``BossFight.clear_pause``) emite ``LevelCompleted``, una vez.
 
     El encuentro no sabe qué pasa después de sus eventos. Si el nivel se reconstruye con el jugador en
     el checkpoint (más allá de ``entry_x``), el encierro ocurre en el primer paso: la pelea arranca de
@@ -148,7 +149,8 @@ class ArenaCleared(EncounterState):
 
     @override
     def update(self, owner : BossEncounter, machine : StateMachine[BossEncounter], dt : float) -> State[BossEncounter] | None:
-        if not self.reported and machine.time >= owner.CLEAR_PAUSE:
+        pause = owner.fight.clear_pause if owner.fight is not None else None
+        if not self.reported and machine.time >= (owner.CLEAR_PAUSE if pause is None else pause):
             self.reported = True
             owner.events.emit(LevelCompleted())
         return None

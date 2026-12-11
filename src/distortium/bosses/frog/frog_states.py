@@ -388,7 +388,7 @@ class OnBack(FrogState):
 
 
 class Dissolve(FrogState):
-    '''Llegó a 0: se deshace en niebla violácea mientras se abre el cielo del pozo. Al terminar avisa
+    '''Llegó a 0: se deshace en niebla violácea mientras la luna del fondo resplandece. Al terminar avisa
     ``DISSOLVED`` y desaparece.'''
 
     CLIP = C.DISSOLVE

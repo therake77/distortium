@@ -15,7 +15,6 @@ from distortium.world.background.background_layer import BackgroundLayer
 from distortium.world.background.base import Background
 from distortium.world.background.gradient_layer import GradientLayer
 from distortium.world.background.image_layer import ImageLayer
-from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 from distortium.world.ground.ground import Ground
 from distortium.world.ground.ground_layer import TileLayer
@@ -29,14 +28,17 @@ class FloorThreeLevel:
     es la arena del jefe 3 (``FrogArenaBuilder``, pegada a la derecha de ``GRID``): el fondo del pozo, agua
     negra con el reflejo de la luna que se pisa. Al cruzar su entrada queda encerrado (``BossEncounter``):
     muro invisible detrás, la cámara limitada a la arena (con el vacío debajo), checkpoint, el reflejo se
-    rompe en los pedazos de la luna (las plataformas) y aparecen la rana y su barra. Cada golpe a la rana
-    agrieta un pedazo, que cae al vacío; caer es la derrota. Al vencerla sube el primer plano y el nivel
-    emite ``LevelCompleted``. Es el último piso: después viene el final del juego.
+    rompe en los pedazos de la luna (las plataformas), el fondo de la luna rota toma la arena (en lugar del
+    pasillo) y aparecen la rana y su barra. Mientras baja su vida se agrietan pedazos, que caen al vacío; caer es
+    la derrota. Al vencerla la luna del fondo resplandece y su luz cubre la pantalla; entonces el nivel emite
+    ``LevelCompleted``. Es el último piso: después viene el final del juego.
 
     Capas (PNG horneados, temp/manifiesto_arte_combate_rapido.md), de atrás hacia adelante:
       cielo (degradado) -> estrellas -> L4 borde del pozo -> niebla del horizonte -> L3 brocal
       -> L2 paredes -> oscuridad que sube desde el suelo -> suelo (tiles) -> jugador y rana
-      -> L0 abertura (cuelga del techo; la pelea la sube al vencer a la rana) -> partículas del piso.
+      -> L0 abertura (cuelga del techo) -> partículas del piso.
+    En la arena, tras la rotura del reflejo, se suma al final del fondo la luna rota (``BrokenMoonBackdrop``) y
+    tapa las capas del pasillo.
 
     Las barreras invisibles del borde están a la izquierda del todo y a la derecha del todo (al final de
     la arena).
@@ -115,7 +117,7 @@ class FloorThreeLevel:
     vfx : VfxLibrary
     arena : FrogArena
     encounter : BossEncounter
-    ceiling : SlidingLayer          # L0, la abertura que cuelga del techo (la pelea la sube al vencer a la rana)
+    near : ImageLayer               # L0, la abertura que cuelga del techo
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         self.events = LevelEvents()
@@ -123,13 +125,13 @@ class FloorThreeLevel:
         ts = self.TILE_SIZE
         grid = self._grid()
         self.bounds = Rect(0, 0, len(grid[0]) * ts, len(grid) * ts)
-        self.ceiling = self.build_ceiling(assets)
+        self.near = self.build_near(assets)
         self.arena = (FrogArenaBuilder(assets, self.vfx).at(len(self.GRID[0]) * ts, self._floor_row() * ts)
-                      .with_height(self.bounds.height).with_seed(self.ARENA_SEED).with_ceiling(self.ceiling).build())
+                      .with_height(self.bounds.height).with_seed(self.ARENA_SEED).build())
 
         layers = [TileLayer(grid, self.tileset(assets), ts), *self._barriers(grid), *self.arena.ground_layers]
         self.world = World(Background(self.build_background(assets)), Ground(layers),
-                           foreground=Background([self.ceiling]), vfx=self.vfx)
+                           foreground=Background([self.near]), vfx=self.vfx)
         self.arena.populate(self.world)
         self.world.foreground.layers.append(AmbientParticleLayer.for_floor(self.vfx, 3))
 
@@ -163,10 +165,10 @@ class FloorThreeLevel:
         ]
 
     @classmethod
-    def build_ceiling(cls, assets : AssetManager) -> SlidingLayer:
-        '''L0: la abertura del pozo, en negro delante del jugador. La pelea la sube al vencer a la rana.'''
-        return SlidingLayer(ImageLayer(assets.load_image(cls.NEAR), parallax=cls.NEAR_PARALLAX, offset=Vector2(0, 0),
-                                       repeat_x=True, repeat_y=False))
+    def build_near(cls, assets : AssetManager) -> ImageLayer:
+        '''L0: la abertura del pozo, en negro delante del jugador.'''
+        return ImageLayer(assets.load_image(cls.NEAR), parallax=cls.NEAR_PARALLAX, offset=Vector2(0, 0),
+                          repeat_x=True, repeat_y=False)
 
     @classmethod
     def tileset(cls, assets : AssetManager) -> dict[str, Material]:
