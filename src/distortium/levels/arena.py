@@ -194,8 +194,13 @@ class ArenaBuilder[A : Arena](ABC):
 
     # ------------------------------------------------------------------ ayudas para ``build``
 
+    def _bottom(self) -> int:
+        '''Hasta dónde llega la arena hacia abajo (lo que la cámara puede mostrar y el muro de entrada cubre):
+        el alto del nivel, salvo que la arena tenga algo más abajo (el vacío de la rana).'''
+        return self.height
+
     def _rect(self) -> Rect:
-        return Rect(self.origin_x, 0, self.width(), self.height)
+        return Rect(self.origin_x, 0, self.width(), self._bottom())
 
     def _bounds(self) -> ArenaBounds:
         return ArenaBounds(self.origin_x, self.origin_x + self.width(), self.floor_y)
@@ -214,7 +219,7 @@ class ArenaBuilder[A : Arena](ABC):
         No se puede deslizar ni saltar desde él. Empieza sin colisión.'''
         ts = self.TILE_SIZE
         wall = Material.invisible(solid=True, grippable=False)
-        rows = -(-self.height // ts) + self.GATE_EXTRA_ROWS
+        rows = -(-self._bottom() // ts) + self.GATE_EXTRA_ROWS
         grid = ["B" * self.GATE_COLUMNS] * rows
         origin = Vector2(self.origin_x - self.GATE_COLUMNS * ts, -self.GATE_EXTRA_ROWS * ts)
         return TileLayer(grid, {"B": wall}, ts, origin=origin, collidable=False)

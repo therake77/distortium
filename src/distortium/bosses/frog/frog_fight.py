@@ -14,23 +14,27 @@ from distortium.bosses.frog.frog_events import FrogEvent
 from distortium.bosses.frog.frog_feedback import FrogFeedback
 from distortium.bosses.frog.frog_sprites import FrogSprites
 from distortium.bosses.frog.frog_tuning import FrogTuning as T
+from distortium.bosses.frog.moon_field import MoonField
 from distortium.bosses.frog.tadpole import Tadpole
 from distortium.bosses.frog.tongue import FrogTongue
-from distortium.bosses.frog.well import WellLayer
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.entities.player import Player
+from distortium.world.background.sliding_layer import SlidingLayer
 from distortium.world.base import World
 
 
 class FrogFight(BossFight):
-    '''Director de la pelea del jefe 3 (井底之蛙): la rana, el pozo y el final.
+    '''Director de la pelea del jefe 3 (井底之蛙): la rana, la luna rota y el final.
 
-    Escucha a la rana (patrón Observer, ``FrogEvent``) y mueve el pozo (``WellLayer``):
+    Escucha a la rana (patrón Observer, ``FrogEvent``) y cuida la luna (``MoonField``):
 
-    - ``HIT_LANDED``: cada golpe que la daña ensancha el pozo (``widen``): la verdad que se le muestra
-      agranda el cielo que cree que existe;
-    - ``DIED``: llegó a 0. Se abre el cielo entero (``open_sky``) y se deshacen los renacuajos y la lengua
-      que queden. La pelea termina (``cleared``) cuando la rana terminó de deshacerse.
+    - ``HIT_LANDED``: cada ``MOON_HITS_PER_CRACK`` golpes que la dañan agrietan un pedazo de la luna
+      (``crack_next``), que brilla un rato y cae al vacío: la verdad que se le muestra le quita el suelo;
+    - ``DIED``: llegó a 0. Se deshacen los renacuajos y la lengua que queden y sube el primer plano
+      (``ceiling``). La pelea termina (``cleared``) cuando la rana terminó de deshacerse.
+
+    También hace de red de seguridad: la rana que cae al vacío (no debería: las piezas esperan a que se
+    baje) vuelve al trono y los renacuajos que caen se pierden.
 
     Fases para el HUD y las estadísticas (``phase``): "pozo" (primera mitad), "tapar_cielo" (segunda mitad:
     intenta tapar el cielo) y "victoria". Lo crea ``FrogArena.start_fight`` al encerrar al jugador.
@@ -41,10 +45,12 @@ class FrogFight(BossFight):
     world : World
     player : Player
     arena : ArenaBounds
-    well : WellLayer
+    field : MoonField
+    ceiling : SlidingLayer | None   # el primer plano del piso: sube al vencerla
     frog : Frog
     rng : random.Random
     elapsed : float                 # s desde que empezó la pelea
+    hits : int                      # golpes que la dañaron
 
     def __init__(
             self,
@@ -54,17 +60,24 @@ class FrogFight(BossFight):
             frog_spawn_x : float,
             skeleton : Skeleton,
             sprites : FrogSprites,
-            well : WellLayer,
-            rng : random.Random | None = None
+            field : MoonField,
+            rng : random.Random | None = None,
+            ceiling : SlidingLayer | None = None
         ) -> None:
         self.world = world
         self.player = player
         self.arena = arena
-        self.well = well
+        self.field = field
+        self.ceiling = ceiling
         self.rng = rng if rng is not None else random.Random()
         self.elapsed = 0.0
+        self.hits = 0
         width, height = T.BODY_SIZE
-        self.frog = Frog(Vector2(frog_spawn_x - width / 2, arena.floor_y - height), skeleton, player, arena, sprites, self.rng)
+        throne = field.throne
+        spawn_x = frog_spawn_x if throne.covers(frog_spawn_x) else throne.center_x
+        self.frog = Frog(Vector2(spawn_x - width / 2, throne.surface_y - height), skeleton, player, arena, sprites,
+                         self.rng, field)
+        field.guard(self.frog)
         self.frog.subscribe(self._on_frog_event)
         FrogAudio().bind(self.frog)
         FrogFeedback().bind(self.frog)
@@ -110,6 +123,18 @@ class FrogFight(BossFight):
     def update(self, dt : float, world : World) -> None:
         self.world = world
         self.elapsed += dt
+        self._catch_fallen(world)
+
+    def _catch_fallen(self, world : World) -> None:
+        '''Red de seguridad: lo que cruza la línea del vacío sin ser el jugador no se queda cayendo para siempre.'''
+        if self.frog.alive and self.frog.rect.top > self.field.void_y and self.frog.body is not None:
+            throne = self.field.throne
+            self.frog.position = Vector2(throne.center_x - self.frog.body.size.x / 2,
+                                         throne.surface_y - self.frog.body.size.y)
+            self.frog.body.velocity = Vector2(0, 0)
+        for entity in world.entities:
+            if isinstance(entity, Tadpole) and entity.alive and entity.rect.top > self.field.void_y:
+                entity.kill()
 
     def clear_hazards(self) -> None:
         '''Los renacuajos se deshacen y la lengua se suelta (con su plataforma, si estaba clavada).'''
@@ -121,7 +146,10 @@ class FrogFight(BossFight):
 
     def _on_frog_event(self, event : FrogEvent) -> None:
         if event == FrogEvent.HIT_LANDED:
-            self.well.widen()
+            self.hits += 1
+            if self.hits % T.MOON_HITS_PER_CRACK == 0:
+                self.field.crack_next(self.rng, self.frog, self.player)
         elif event == FrogEvent.DIED:
-            self.well.open_sky()
             self.clear_hazards()
+            if self.ceiling is not None:
+                self.ceiling.slide(Vector2(0, -T.CEILING_LIFT), T.CEILING_LIFT_TIME)

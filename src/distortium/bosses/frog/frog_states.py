@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, override
 
 from pygame import Vector2
@@ -22,10 +23,18 @@ class FrogState(State["Frog"]):
     '''Base de los estados de la rana, con ayudas comunes. Cada estado arranca su clip en ``enter``.'''
 
     CLIP : str = C.IDLE
+    LAND_MARGIN : float = 30.0              # px sobre la superficie desde los que vuelve a aterrizar en lo que toque
 
     @override
     def enter(self, owner : Frog, machine : StateMachine[Frog]) -> None:
         owner.play(self.CLIP)
+
+    @classmethod
+    def pass_through_until(cls, owner : Frog, surface_y : float) -> None:
+        '''Bajando, atraviesa las demás piezas (las plataformas one-way) hasta estar a ``LAND_MARGIN`` px de la
+        superficie a la que apunta: así el salto cae en la pieza elegida y no en la primera que cruza.'''
+        assert owner.body is not None
+        owner.body.drop_through = owner.body.velocity.y > 0.0 and owner.rect.bottom < surface_y - cls.LAND_MARGIN
 
     @staticmethod
     def brake(owner : Frog, dt : float, rate : float = T.BRAKE) -> None:
@@ -36,12 +45,17 @@ class FrogState(State["Frog"]):
         v.x = max(0.0, v.x - rate * dt) if v.x > 0 else min(0.0, v.x + rate * dt)
 
     @staticmethod
-    def jump_towards(owner : Frog, x : float, speed : float) -> None:
-        '''Despega hacia ``x`` (dentro de la arena) para caer ahí con un salto de ``speed`` hacia arriba.'''
+    def jump_towards(owner : Frog, x : float, speed : float, surface_y : float | None = None) -> float:
+        '''Despega hacia ``x`` para caer ahí, sobre una superficie a la altura ``surface_y`` (por defecto, a la
+        de sus pies ahora), con un salto de ``speed`` hacia arriba. Si la superficie queda más alta de lo que
+        alcanza ese salto, despega con la fuerza justa para llegar. Devuelve el tiempo de vuelo.'''
         assert owner.body is not None
-        airtime = 2.0 * speed / Config.GRAVITY
+        drop = 0.0 if surface_y is None else surface_y - owner.rect.bottom
+        speed = max(speed, math.sqrt(max(0.0, -2.0 * Config.GRAVITY * drop)) + 60.0)
+        airtime = (speed + math.sqrt(speed * speed + 2.0 * Config.GRAVITY * drop)) / Config.GRAVITY
         vx = (x - owner.center.x) / max(0.1, airtime)
         owner.body.velocity = Vector2(max(-T.SLAM_MAX_SPEED_X, min(T.SLAM_MAX_SPEED_X, vx)), -speed)
+        return airtime
 
 
 # ---------------------------------------------------------------------- espera y elección
@@ -151,25 +165,27 @@ class SlamWindup(FrogState):
 
 
 class SlamJump(FrogState):
-    '''Salto alto hacia donde estaba el jugador; la sombra (``FloorMark``) marca dónde va a caer. Daña al
-    caer encima.'''
+    '''Salto alto hacia donde estaba el jugador y a la pieza que tiene debajo (``Frog.slam_landing``); la sombra
+    (``FloorMark``) marca dónde va a caer, sobre la superficie de esa pieza. Daña al caer encima.'''
 
     CLIP = C.JUMP_AIR
 
     target_x : float
     landing_x : float
+    landing_y : float
     shadow : FloorMark | None
 
     def __init__(self, target_x : float) -> None:
         self.target_x = target_x
         self.landing_x = target_x
+        self.landing_y = 0.0
         self.shadow = None
 
     @override
     def enter(self, owner : Frog, machine : StateMachine[Frog]) -> None:
         assert owner.body is not None
-        self.landing_x = owner.arena.clamp_x(self.target_x, owner.body.size.x / 2 + 8.0)
-        self.jump_towards(owner, self.landing_x, T.SLAM_JUMP_SPEED)
+        self.landing_x, self.landing_y = owner.slam_landing(self.target_x)
+        self.jump_towards(owner, self.landing_x, T.SLAM_JUMP_SPEED, self.landing_y)
         owner.face(self.landing_x)
         owner.begin_attack(T.SLAM_DAMAGE, T.SLAM_KNOCKBACK)
         super().enter(owner, machine)
@@ -177,8 +193,9 @@ class SlamJump(FrogState):
     @override
     def update(self, owner : Frog, machine : StateMachine[Frog], dt : float) -> State[Frog] | None:
         assert owner.body is not None
+        self.pass_through_until(owner, self.landing_y)
         if self.shadow is None and owner.world is not None:
-            self.shadow = FloorMark(owner.world.vfx, self.landing_x, owner.arena.floor_y)
+            self.shadow = FloorMark(owner.world.vfx, self.landing_x, self.landing_y)
             self.shadow.agitation = 1.0
             owner.world.add(self.shadow)
         if owner.world is not None and owner.body.velocity.y > 0.0:
@@ -192,6 +209,8 @@ class SlamJump(FrogState):
 
     @override
     def exit(self, owner : Frog, machine : StateMachine[Frog]) -> None:
+        if owner.body is not None:
+            owner.body.drop_through = False
         if self.shadow is not None:
             self.shadow.kill()
             self.shadow = None
@@ -210,11 +229,11 @@ class SlamJump(FrogState):
 # ---------------------------------------------------------------------- croar y renacuajos
 
 class Croak(FrogState):
-    '''Infla el saco vocal y croa: cada ``CROAK_PULL_INTERVAL`` s tira del jugador hacia el centro de la
-    arena (con ``knock_back``, que el jugador sostiene por encima de su control).'''
+    '''Infla el saco vocal y croa: cada ``CROAK_PULL_INTERVAL`` s tira del jugador hacia la rana (con
+    ``knock_back``, que el jugador sostiene por encima de su control). Nunca lo arrastra al vacío: no tira si
+    ya está pegado a la rana ni si el tirón lo sacaría del borde de su pieza.'''
 
     CLIP = C.CROAK
-    CENTER_DEADZONE : float = 8.0           # px: tan cerca del centro ya no tira
 
     emitted : bool
     pull_timer : float
@@ -238,13 +257,26 @@ class Croak(FrogState):
                 self.pull_timer -= dt
                 if self.pull_timer <= 0.0:
                     self.pull_timer = T.CROAK_PULL_INTERVAL
-                    dx = owner.arena.center_x - owner.target.center.x
-                    if abs(dx) > self.CENTER_DEADZONE:
-                        direction = 1.0 if dx > 0.0 else -1.0
-                        owner.target.knock_back(Vector2(direction * T.CROAK_PULL_SPEED, 0.0), T.CROAK_PULL_TIME)
+                    self._pull(owner)
         if machine.time >= T.CROAK_WINDUP + T.CROAK_DURATION + T.CROAK_RECOVER:
             return IdleWait()
         return None
+
+    @staticmethod
+    def _pull(owner : Frog) -> None:
+        dx = owner.center.x - owner.target.center.x
+        if abs(dx) <= owner.body_half_width + T.CROAK_FROG_GAP:
+            return
+        direction = 1 if dx > 0.0 else -1
+        speed = T.CROAK_PULL_SPEED
+        field = owner.field
+        if field is not None and field.shard_under(owner.target) is not None:
+            # El tirón recorre ``speed * CROAK_PULL_TIME``: se acorta para no sacarlo del borde de su pieza
+            allowed = field.room_ahead(owner.target, direction) - T.CROAK_EDGE_MARGIN
+            if allowed <= 0.0:
+                return
+            speed = min(speed, allowed / T.CROAK_PULL_TIME)
+        owner.target.knock_back(Vector2(direction * speed, 0.0), T.CROAK_PULL_TIME)
 
 
 class SpawnTadpoles(FrogState):
@@ -273,24 +305,34 @@ class SpawnTadpoles(FrogState):
 # ---------------------------------------------------------------------- fase 2
 
 class CoverSky(FrogState):
-    '''Fase 2: salta al centro a tapar el cielo y flota arriba un rato. Golpeada en el aire, cae de espaldas
-    (lo decide ``Frog`` al recibir el golpe).'''
+    '''Fase 2: salta sobre el trono a tapar el cielo y flota arriba un rato. Golpeada en el aire, cae de
+    espaldas (lo decide ``Frog`` al recibir el golpe).
+
+    Desde que empieza a flotar corrige su rumbo hacia el punto sobre el trono (``STEER``): con la gravedad
+    reducida el salto dura más de lo previsto y, sin corregir, pasaría de largo y caería al vacío.
+    '''
 
     CLIP = C.COVER_SKY
     FLOAT_FROM_VY : float = -140.0          # px/s: desde esta velocidad vertical (subiendo, casi arriba) empieza a flotar
     LAND_AFTER : float = 0.15               # s antes de mirar si ya tocó el suelo
     REST : float = 0.5                      # s de espera al aterrizar
+    STEER : float = 6.0                     # 1/s: cuánto corrige su velocidad horizontal hacia el punto de arriba
+    STEER_MAX : float = 700.0               # px/s: tope de esa corrección
 
     hold_elapsed : float
+    spot_x : float
+    surface_y : float
 
     def __init__(self) -> None:
         self.hold_elapsed = 0.0
+        self.spot_x = 0.0
+        self.surface_y = 0.0
 
     @override
     def enter(self, owner : Frog, machine : StateMachine[Frog]) -> None:
         assert owner.body is not None
-        center = owner.arena.clamp_x(owner.arena.center_x, owner.body.size.x / 2 + 8.0)
-        self.jump_towards(owner, center, T.COVER_SKY_JUMP_SPEED)
+        self.spot_x, self.surface_y = owner.cover_spot()
+        self.jump_towards(owner, self.spot_x, T.COVER_SKY_JUMP_SPEED, self.surface_y)
         owner.body.gravity_scale = 1.0
         owner.cover_cooldown = T.COVER_SKY_COOLDOWN
         owner.emit(FrogEvent.COVER_SKY_STARTED)
@@ -299,6 +341,9 @@ class CoverSky(FrogState):
     @override
     def update(self, owner : Frog, machine : StateMachine[Frog], dt : float) -> State[Frog] | None:
         assert owner.body is not None
+        self.pass_through_until(owner, self.surface_y)
+        if owner.body.velocity.y >= self.FLOAT_FROM_VY:
+            owner.body.velocity.x = max(-self.STEER_MAX, min(self.STEER_MAX, (self.spot_x - owner.center.x) * self.STEER))
         if owner.body.velocity.y >= self.FLOAT_FROM_VY and self.hold_elapsed < T.COVER_SKY_HOLD_TIME:
             owner.body.gravity_scale = T.COVER_SKY_GRAVITY_SCALE
             self.hold_elapsed += dt
@@ -313,6 +358,7 @@ class CoverSky(FrogState):
     def exit(self, owner : Frog, machine : StateMachine[Frog]) -> None:
         if owner.body is not None:
             owner.body.gravity_scale = 1.0
+            owner.body.drop_through = False
 
 
 class OnBack(FrogState):

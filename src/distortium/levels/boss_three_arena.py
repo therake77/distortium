@@ -36,7 +36,7 @@ class BossThreeArenaLevel:
     TILE_SIZE : int = 32
     COLUMNS : int = FrogArenaBuilder.COLUMNS
     ROWS : int = 23
-    FLOOR_ROW : int = 20                    # el suelo empieza en y = 640
+    FLOOR_ROW : int = 20                    # el agua (y luego los pedazos de la luna) está en y = 640
     BARRIER_COLUMNS : int = 2
     BARRIER_EXTRA_ROWS : int = 20
     RANDOM_SEED : int | None = None         # fijo: la pelea se repite igual (pruebas)
@@ -86,7 +86,7 @@ class BossThreeArenaLevel:
         '''Barrera invisible a cada lado, justo fuera de lo que la cámara muestra.'''
         ts = self.TILE_SIZE
         wall = Material.invisible(solid=True, grippable=False)
-        barrier = ["B" * self.BARRIER_COLUMNS] * (self.ROWS + self.BARRIER_EXTRA_ROWS)
+        barrier = ["B" * self.BARRIER_COLUMNS] * (self.ROWS + self.BARRIER_EXTRA_ROWS + FrogArenaBuilder.void_rows())
         top = -self.BARRIER_EXTRA_ROWS * ts
         return [
             TileLayer(list(barrier), {"B": wall}, ts, origin=Vector2(-self.BARRIER_COLUMNS * ts, top)),

@@ -13,6 +13,7 @@ from distortium.bosses.frog.frog_rig import FrogRig
 from distortium.bosses.frog.frog_sprites import FrogSprites
 from distortium.bosses.frog.frog_states import CoverSky, Croak, Dissolve, IdleWait, OnBack
 from distortium.bosses.frog.frog_tuning import FrogTuning as T
+from distortium.bosses.frog.moon_field import MoonField
 from distortium.bosses.frog.tadpole import Tadpole
 from distortium.bosses.rigged_creature import ArenaBounds, RiggedCreature
 from distortium.entities.attack import Attack
@@ -30,13 +31,17 @@ class Frog(RiggedCreature):
     '''La rana en el fondo del pozo (jefe 3, 井底之蛙): cree que el círculo de cielo es todo lo que existe.
 
     El comportamiento es una máquina de estados (patrón State, ver ``frog_states``): espera, elige un
-    ataque (lengua dorada que se rebate, salto aplastante rojo, croar que tira hacia el centro,
-    renacuajos) y, en la segunda mitad de su vida, salta a tapar el cielo. Golpeada en el aire mientras lo
-    tapa, cae de espaldas (``OnBack``); el acorde perfecto también la tumba (``stun``).
+    ataque (lengua dorada que se rebate, salto aplastante rojo, croar que tira hacia ella, renacuajos) y,
+    en la segunda mitad de su vida, salta a tapar el cielo. Golpeada en el aire mientras lo tapa, cae de
+    espaldas (``OnBack``); el acorde perfecto también la tumba (``stun``).
+
+    Pelea sobre los pedazos de la luna rota (``field``, un ``MoonField``): no hay suelo corrido. Sus
+    ataques le preguntan dónde está el suelo (``slam_landing``, ``tadpole_spot``, ``field`` mismo); sin
+    ``field`` (las pruebas sueltas) vuelve a haber un suelo plano en ``arena.floor_y``.
 
     Avisa a quien escuche (``subscribe``, patrón Observer) con ``FrogEvent``: el director de la pelea
-    ensancha el pozo con cada golpe (``HIT_LANDED``) y abre el cielo al caer (``DIED``); ``FrogAudio``
-    hace sonar los avisos. La rana no sabe del pozo ni de sonidos.
+    agrieta la luna con cada golpe (``HIT_LANDED``) y despeja lo que quede al caer (``DIED``);
+    ``FrogAudio`` hace sonar los avisos. La rana no sabe de la luna que se agrieta ni de sonidos.
     '''
 
     DRAW_LAYER : int = 10
@@ -47,6 +52,7 @@ class Frog(RiggedCreature):
     arena : ArenaBounds
     rng : random.Random
     sprites : FrogSprites
+    field : MoonField | None        # los pedazos de luna donde pelea (``None``: suelo plano en ``arena.floor_y``)
     machine : StateMachine[Frog]
     strike : Strike                 # el golpe en curso (el salto): se reinicia en cada ataque
     listeners : list[Callable[[FrogEvent], None]]
@@ -61,13 +67,15 @@ class Frog(RiggedCreature):
             target : Entity,
             arena : ArenaBounds,
             sprites : FrogSprites,
-            rng : random.Random | None = None
+            rng : random.Random | None = None,
+            field : MoonField | None = None
         ) -> None:
         super().__init__(position, skeleton, FrogClips.all(), FrogClips.IDLE,
                          Body(size=Vector2(T.BODY_SIZE), max_fall=self.MAX_FALL), health=Health(T.MAX_HEALTH), facing=-1)
         self.target = target
         self.arena = arena
         self.sprites = sprites
+        self.field = field
         self.rng = rng if rng is not None else random.Random()
         self.listeners = []
         self.strike = Strike(Team.ENEMY, self._build_attack)
@@ -131,12 +139,45 @@ class Frog(RiggedCreature):
         width, height = T.TADPOLE_SIZE
         middle = (T.TADPOLE_GROUP_SIZE - 1) / 2
         for index in range(T.TADPOLE_GROUP_SIZE):
-            x = self.arena.clamp_x(self.center.x + (index - middle) * T.TADPOLE_SPACING, width / 2 + 8.0) - width / 2
-            tadpole = Tadpole(Vector2(x, self.arena.floor_y - height), self.target, self.sprites.tadpole,
+            x, surface = self.tadpole_spot(self.center.x + (index - middle) * T.TADPOLE_SPACING, width)
+            tadpole = Tadpole(Vector2(x - width / 2, surface - height), self.target, self.sprites.tadpole,
                               facing=self.facing, hop_delay=T.TADPOLE_HOP_STAGGER * index)
             target_world.add(tadpole)
             spawned.append(tadpole)
         return spawned
+
+    @property
+    def body_half_width(self) -> float:
+        assert self.body is not None
+        return self.body.size.x / 2
+
+    def cover_spot(self) -> tuple[float, float]:
+        '''Sobre qué punto sube a tapar el cielo: el centro del trono (sin ``field``, el de la arena).'''
+        if self.field is None:
+            return self.arena.clamp_x(self.arena.center_x, self.body_half_width + 8.0), self.arena.floor_y
+        throne = self.field.throne
+        return throne.center_x, throne.surface_y
+
+    def slam_landing(self, x : float) -> tuple[float, float]:
+        '''Dónde cae el salto aplastante que apunta a ``x``: ``(x, y de la superficie)``. Sobre la pieza que
+        tiene el jugador debajo (o la más cercana si está en el aire sobre el vacío), con la rana entera
+        sobre ella; sin ``field``, el suelo plano de la arena.'''
+        assert self.body is not None
+        half = self.body.size.x / 2
+        if self.field is None:
+            return self.arena.clamp_x(x, half + 8.0), self.arena.floor_y
+        shard = self.field.shard_under(self.target) or self.field.nearest(x)
+        margin = min(half + 4.0, shard.width / 2)
+        return max(shard.left + margin, min(shard.right - margin, x)), shard.surface_y
+
+    def tadpole_spot(self, x : float, width : float) -> tuple[float, float]:
+        '''Dónde nace un renacuajo que iba a salir en ``x``: encima de una pieza, a la altura de sus pies o más
+        abajo (nunca sobre una que quede por encima de la rana).'''
+        if self.field is None:
+            return self.arena.clamp_x(x, width / 2 + 8.0), self.arena.floor_y
+        shard = self.field.shard_at(x, self.rect.bottom)
+        margin = min(width / 2 + 2.0, shard.width / 2)
+        return max(shard.left + margin, min(shard.right - margin, x)), shard.surface_y
 
     def begin_attack(self, damage : int, knockback : tuple[float, float]) -> None:
         '''Prepara el golpe que sigue (los estados lo llaman al empezar cada ataque).'''

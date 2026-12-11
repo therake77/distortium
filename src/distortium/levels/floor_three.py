@@ -26,16 +26,17 @@ class FloorThreeLevel:
     '''Piso 3, el pozo: un descenso por salientes hasta el fondo, donde espera la rana (井底之蛙).
 
     El jugador aparece arriba a la izquierda y baja por tablones y salientes; el extremo derecho del mapa
-    es la arena del jefe 3 (``FrogArenaBuilder``, pegada a la derecha de ``GRID`` con el suelo continuo).
-    Al cruzar su entrada queda encerrado (``BossEncounter``): muro invisible detrás, la cámara limitada a
-    la arena, checkpoint, el pozo cierra los bordes de la pantalla y aparecen la rana y su barra. Cada golpe
-    a la rana ensancha el pozo y sube el primer plano; al vencerla se abre el cielo y el nivel emite
-    ``LevelCompleted``. Es el último piso: después viene el final del juego.
+    es la arena del jefe 3 (``FrogArenaBuilder``, pegada a la derecha de ``GRID``): el fondo del pozo, agua
+    negra con el reflejo de la luna que se pisa. Al cruzar su entrada queda encerrado (``BossEncounter``):
+    muro invisible detrás, la cámara limitada a la arena (con el vacío debajo), checkpoint, el reflejo se
+    rompe en los pedazos de la luna (las plataformas) y aparecen la rana y su barra. Cada golpe a la rana
+    agrieta un pedazo, que cae al vacío; caer es la derrota. Al vencerla sube el primer plano y el nivel
+    emite ``LevelCompleted``. Es el último piso: después viene el final del juego.
 
     Capas (PNG horneados, temp/manifiesto_arte_combate_rapido.md), de atrás hacia adelante:
       cielo (degradado) -> estrellas -> L4 borde del pozo -> niebla del horizonte -> L3 brocal
       -> L2 paredes -> oscuridad que sube desde el suelo -> suelo (tiles) -> jugador y rana
-      -> L0 abertura (cuelga del techo; el pozo la sube) -> telones del pozo -> partículas del piso.
+      -> L0 abertura (cuelga del techo; la pelea la sube al vencer a la rana) -> partículas del piso.
 
     Las barreras invisibles del borde están a la izquierda del todo y a la derecha del todo (al final de
     la arena).
@@ -114,7 +115,7 @@ class FloorThreeLevel:
     vfx : VfxLibrary
     arena : FrogArena
     encounter : BossEncounter
-    ceiling : SlidingLayer          # L0, la abertura que cuelga del techo (el pozo la sube)
+    ceiling : SlidingLayer          # L0, la abertura que cuelga del techo (la pelea la sube al vencer a la rana)
 
     def __init__(self, assets : AssetManager, input_state : InputState, session : GameSession | None = None) -> None:
         self.events = LevelEvents()
@@ -163,7 +164,7 @@ class FloorThreeLevel:
 
     @classmethod
     def build_ceiling(cls, assets : AssetManager) -> SlidingLayer:
-        '''L0: la abertura del pozo, en negro delante del jugador. El pozo la sube al ensancharse.'''
+        '''L0: la abertura del pozo, en negro delante del jugador. La pelea la sube al vencer a la rana.'''
         return SlidingLayer(ImageLayer(assets.load_image(cls.NEAR), parallax=cls.NEAR_PARALLAX, offset=Vector2(0, 0),
                                        repeat_x=True, repeat_y=False))
 
@@ -191,7 +192,7 @@ class FloorThreeLevel:
         '''Barrera invisible a cada lado del mapa, justo fuera de lo que la cámara puede mostrar.'''
         ts = self.TILE_SIZE
         wall = Material.invisible(solid=True, grippable=False)
-        barrier = ["B" * self.BARRIER_COLUMNS] * (len(grid) + self.BARRIER_EXTRA_ROWS)
+        barrier = ["B" * self.BARRIER_COLUMNS] * (len(grid) + self.BARRIER_EXTRA_ROWS + FrogArenaBuilder.void_rows())
         top = -self.BARRIER_EXTRA_ROWS * ts
         return [
             TileLayer(list(barrier), {"B": wall}, ts, origin=Vector2(-self.BARRIER_COLUMNS * ts, top)),

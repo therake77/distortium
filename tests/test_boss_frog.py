@@ -1,4 +1,5 @@
-'''Jefe 3, la rana en el pozo (井底之蛙): rig del pack, ataques, pozo, pelea, piso 3 y la arena del desafío.'''
+'''Jefe 3, la rana en el pozo (井底之蛙): rig del pack, ataques, pelea, piso 3 y la arena del desafío (la luna rota
+está en ``test_moon_field``).'''
 import inspect
 import random
 from pathlib import Path
@@ -18,9 +19,11 @@ from distortium.bosses.frog.frog_rig import FrogRig
 from distortium.bosses.frog.frog_sprites import FrogSprites
 from distortium.bosses.frog.frog_states import CoverSky, SlamJump
 from distortium.bosses.frog.frog_tuning import FrogTuning as T
+from distortium.bosses.frog.moon_field import MoonField
+from distortium.bosses.frog.moon_layout import MoonLayout
+from distortium.bosses.frog.moon_shard import ShardState
 from distortium.bosses.frog.tadpole import Tadpole
 from distortium.bosses.frog.tongue import FrogTongue
-from distortium.bosses.frog.well import WellLayer
 from distortium.bosses.rigged_creature import ArenaBounds
 from distortium.bosses.tiger.floor_mark import FloorMark
 from distortium.animation.skeleton import Skeleton
@@ -96,6 +99,14 @@ class RecordingRenderer:
         self.rects.append((Rect(rect), color))
 
 
+def moon_world(assets) -> tuple[World, MoonField, ArenaBounds]:
+    '''La luna rota sin nivel: un mundo sin suelo con los pedazos puestos (origen 0, agua en y = 640).'''
+    field = MoonField.build(assets, MoonLayout.standard(), 0.0, 640.0, 640.0 + T.VOID_KILL_DEPTH)
+    world = World(Background([]), Ground([]), vfx=VfxLibrary(assets))
+    field.attach(world)
+    return world, field, ArenaBounds(0.0, 1536.0, 640.0)
+
+
 def _world(assets, floor_y : int = 512, width : int = 1280) -> tuple[World, ArenaBounds]:
     ts = 32
     floor_row = floor_y // ts
@@ -145,8 +156,6 @@ def test_sprites_are_files_not_code(assets):
     sprites = FrogSprites.load(assets)
     assert sprites.tongue.get_size() == (T.TONGUE_SEGMENT, round(T.TONGUE_THICKNESS))
     assert len(sprites.tadpole) == 2 and sprites.tadpole[0].get_size() == FrogSprites.TADPOLE_CELL
-    assert sprites.well_beam.get_size() == (160, 260)
-    assert sprites.well_wall.get_size() == (538, 720)
     for source in FROG_SOURCES.glob("*.py"):
         text = source.read_text(encoding="utf-8")
         assert "pygame.draw" not in text and "fill_rect" not in text, source.name
@@ -161,63 +170,6 @@ def test_mouth_is_in_front_of_the_head(assets):
     mouth = frog.mouth_world()
     assert mouth.y < frog.rect.bottom
     assert frog.rect.left - 60 < mouth.x < frog.rect.right + 60
-
-
-# ---------------------------------------------------------------------- el pozo
-
-def _well(assets, ceiling=None) -> WellLayer:
-    sprites = FrogSprites.load(assets)
-    return WellLayer(sprites.well_beam, sprites.well_wall, ceiling, active=True)
-
-
-def test_well_widens_with_hits_and_opens_the_sky(assets):
-    ceiling = SlidingLayer(ImageLayer(pygame.Surface((64, 64), pygame.SRCALPHA), repeat_y=False))
-    well = _well(assets, ceiling)
-    initial = well.opening
-    well.widen()
-    for _ in range(30):
-        well.update(1 / 60)
-        ceiling.update(1 / 60)
-    assert well.opening > initial and well.hits_taken == 1
-    assert ceiling.shift.y < 0
-    for _ in range(40):
-        well.widen()
-    assert well.target_opening == pytest.approx(T.WELL_MAX_OPENING_ALIVE)     # viva, no se abre del todo
-    well.open_sky()
-    for _ in range(180):
-        well.update(1 / 60)
-        ceiling.update(1 / 60)
-    assert well.sky_opened and well.opening == pytest.approx(1.0)
-    assert ceiling.shift.y == pytest.approx(-T.WELL_CEILING_LIFT, abs=1.0)
-    well.widen()
-    assert well.hits_taken == 41                    # con el cielo abierto ya no cuenta
-
-
-def test_well_draws_walls_and_light_with_images(assets):
-    well = _well(assets)
-    renderer = RecordingRenderer()
-    well.draw(renderer, Vector2(0, 0))
-    assert not renderer.rects
-    walls = [entry for entry in renderer.images if entry[0] is well.wall]
-    beams = [entry for entry in renderer.images if entry[0] is well.beam]
-    assert len(walls) == 2 and len(beams) >= 1
-    left, right = sorted(walls, key=lambda entry: entry[1].x)
-    curtain = well.curtain_width(1280)
-    assert left[1].x == curtain - well.wall.get_width()
-    assert right[1].x == 1280 - curtain and right[2]["flip_x"]
-    assert all(entry[2]["alpha"] == well.starlight_alpha for entry in beams)
-    well.open_sky(instant=True)
-    renderer = RecordingRenderer()
-    well.draw(renderer, Vector2(0, 0))
-    assert not [entry for entry in renderer.images if entry[0] is well.wall]   # cielo entero: sin telones
-
-
-def test_inactive_well_draws_nothing(assets):
-    sprites = FrogSprites.load(assets)
-    well = WellLayer(sprites.well_beam, sprites.well_wall)
-    renderer = RecordingRenderer()
-    well.draw(renderer, Vector2(0, 0))
-    assert not renderer.images
 
 
 # ---------------------------------------------------------------------- ataques
@@ -271,7 +223,7 @@ def test_slam_marks_the_landing_and_clears_the_shadow(assets):
     assert not any(isinstance(entity, FloorMark) and entity.alive for entity in world.entities)
 
 
-def test_croak_pulls_the_player_toward_the_center(assets):
+def test_croak_pulls_the_player_toward_the_frog(assets):
     world, arena = _world(assets)
     player = _player(assets, RecordingInput(), 200.0, arena.floor_y)
     world.add(player)
@@ -346,18 +298,22 @@ def test_warnings_sound_through_frog_audio(assets, sounds):
 
 # ---------------------------------------------------------------------- la pelea
 
+def _fight(assets, seed : int = 5):
+    '''La pelea sobre la luna rota, sin nivel: mundo sin suelo, pedazos puestos y el jugador en la entrada.'''
+    world, field, arena = moon_world(assets)
+    player = _player(assets, RecordingInput(), field.entry.center_x - 12.0, field.entry.surface_y)
+    world.add(player)
+    fight = FrogFight(world, player, arena, field.throne.center_x + 120.0, Skeleton.load(FrogRig.spec(), assets, T.HEIGHT),
+                      FrogSprites.load(assets), field, random.Random(seed))
+    world.add_system(fight)
+    return world, field, player, fight
+
+
 def test_fight_info_and_readout(assets):
     assert isinstance(FrogFight.INFO, BossInfo)
     assert FrogFight.INFO.proverb == "井底之蛙"
     assert not inspect.isabstract(FrogFight)
-    world, arena = _world(assets)
-    player = _player(assets, RecordingInput(), 240.0, arena.floor_y)
-    world.add(player)
-    sprites = FrogSprites.load(assets)
-    well = _well(assets)
-    fight = FrogFight(world, player, arena, arena.center_x + 120.0, Skeleton.load(FrogRig.spec(), assets, T.HEIGHT),
-                      sprites, well, random.Random(5))
-    world.add_system(fight)
+    world, field, player, fight = _fight(assets)
     assert fight.info is FrogFight.INFO
     assert fight.boss_fraction == pytest.approx(1.0) and fight.phase == "pozo"
     assert fight.pending_fraction == 0.0 and fight.timer_fraction == 0.0
@@ -365,27 +321,58 @@ def test_fight_info_and_readout(assets):
     assert fight.phase == "tapar_cielo"
 
 
-def test_hits_widen_the_well_and_death_opens_the_sky(assets):
-    world, arena = _world(assets)
-    player = _player(assets, RecordingInput(), 240.0, arena.floor_y)
-    world.add(player)
-    well = _well(assets)
-    world.background.layers.append(well)
-    fight = FrogFight(world, player, arena, arena.center_x + 120.0, Skeleton.load(FrogRig.spec(), assets, T.HEIGHT),
-                      FrogSprites.load(assets), well, random.Random(5))
-    world.add_system(fight)
-    fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=5))
+def test_frog_sits_on_the_throne(assets):
+    world, field, player, fight = _fight(assets)
+    _steps(world, 30)
+    throne = field.throne
+    assert fight.frog.body.contacts.down
+    assert fight.frog.rect.bottom == pytest.approx(throne.surface_y, abs=1.0)
+    assert throne.covers(fight.frog.center.x)
+
+
+def test_hits_crack_the_moon_and_death_clears_hazards(assets):
+    ceiling = SlidingLayer(ImageLayer(pygame.Surface((64, 64), pygame.SRCALPHA), repeat_y=False))
+    world, field, player, fight = _fight(assets)
+    fight.ceiling = ceiling
+    fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=2))
     world.update(DT)
-    assert well.target_opening > T.WELL_INITIAL_OPENING and well.hits_taken == 1
+    assert fight.hits == 1
+    cracked = [shard for shard in field if shard.state is ShardState.CRACKED]
+    assert len(cracked) == 1 and not cracked[0].is_throne and cracked[0] is not field.shard_under(player)
     fight.frog.spawn_tadpoles(world)
     fight.frog.health.invulnerability.stop()
     fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=T.MAX_HEALTH))
-    assert well.sky_opened and fight.finished and not fight.cleared
+    assert fight.finished and not fight.cleared
     assert fight.boss_fraction == 0.0 and fight.phase == "victoria"
     world.update(DT)
     assert not any(isinstance(entity, Tadpole) and entity.alive for entity in world.entities)
     _steps(world, int(T.DISSOLVE_TIME / DT) + 30)
-    assert fight.cleared and well.opening == pytest.approx(1.0, abs=1e-2)
+    for _ in range(int(T.CEILING_LIFT_TIME / DT) + 10):
+        ceiling.update(DT)
+    assert fight.cleared and ceiling.shift.y == pytest.approx(-T.CEILING_LIFT, abs=1.0)
+
+
+def test_every_hit_cracks_until_only_the_minimum_remains(assets):
+    world, field, player, fight = _fight(assets)
+    for _ in range(12):
+        fight.frog.health.invulnerability.stop()
+        fight.frog.receive_hit(Attack(origin=player.center, source=player, damage=1))
+    outer = [shard for shard in field if not shard.is_throne]
+    assert sum(1 for shard in outer if shard.state is ShardState.FIRM) == T.MOON_MIN_OUTER
+    assert field.throne.state is ShardState.FIRM
+
+
+def test_frog_that_falls_into_the_void_goes_back_to_the_throne(assets):
+    world, field, player, fight = _fight(assets)
+    frog = fight.frog
+    frog.position = Vector2(frog.position.x, field.void_y + 50.0)
+    world.update(DT)
+    assert frog.rect.bottom <= field.throne.surface_y + 1.0 and field.throne.covers(frog.center.x)
+    lost = Tadpole(Vector2(700.0, field.void_y + 80.0), player, frog.sprites.tadpole)
+    world.add(lost)
+    world.update(DT)
+    world.update(DT)
+    assert not lost.alive
 
 
 # ---------------------------------------------------------------------- arena, piso 3, registro
@@ -417,7 +404,8 @@ def test_floor_three_runs_and_draws(display):
         level.world.draw(renderer, Vector2(0, 100))
         renderer.end_frame()
         assert level.hud in level.world.hud.layers
-        assert level.arena.well in level.world.background.layers
+        assert level.arena.reflection in level.world.ground.layers      # todavía el reflejo: la luna no se rompió
+        assert not any(shard in level.world.entities for shard in level.arena.field)
     finally:
         renderer.close()
 
@@ -434,7 +422,8 @@ def test_floor_three_arena_win_and_death(assets):
     assert any(isinstance(event, ArenaLocked) for event in events)
     assert any(isinstance(event, CheckpointReached) for event in events)
     fight = level.encounter.fight
-    assert isinstance(fight, FrogFight) and level.arena.well.active
+    assert isinstance(fight, FrogFight) and level.arena.reflection not in level.world.ground.layers
+    assert all(shard.platform_layer in level.world.ground.layers for shard in level.arena.field)
     assert level.hud.boss is fight
     fight.frog.health.invulnerability.stop()
     fight.frog.receive_hit(Attack(origin=level.player.center, source=level.player, damage=T.MAX_HEALTH))
@@ -442,7 +431,7 @@ def test_floor_three_arena_win_and_death(assets):
     defeated = [event for event in events if isinstance(event, BossDefeated)]
     assert defeated and defeated[0].info is FrogFight.INFO
     assert any(isinstance(event, LevelCompleted) for event in events)
-    assert level.ceiling.shift.y == pytest.approx(-T.WELL_CEILING_LIFT, abs=1.0)
+    assert level.ceiling.shift.y == pytest.approx(-T.CEILING_LIFT, abs=1.0)
 
     death = FloorThreeLevel(assets, RecordingInput(), session)
     died = []
