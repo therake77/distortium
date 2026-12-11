@@ -90,6 +90,14 @@ class FrogTuning:
     DISSOLVE_TIME : float = 2.4             # se deshace en niebla: fin de la pelea
     DISSOLVE_PUFF_EVERY : float = 0.2       # s entre bocanadas de niebla al deshacerse
 
+    # ------------------------------------------------------------------ feedback (ver ``FrogFeedback``)
+    SPLASH_SIZE : float = 150.0             # la salpicadura de la lengua y del aplastamiento
+    SPLASH_TIME : float = 0.4
+    SLAM_WAVE_SIZE : float = 320.0          # la onda que corre por el suelo al aplastar
+    SLAM_WAVE_TIME : float = 0.5
+    TADPOLE_SPLASH_SIZE : float = 56.0      # la salpicadura pequeña de los renacuajos al nacer o deshacerse
+    TADPOLE_SPLASH_TIME : float = 0.3
+
     # ------------------------------------------------------------------ colores (paleta del piso 3)
     FOG : Color = (178, 168, 212, 200)      # niebla violácea (al caer, al deshacerse)
     GLINT_PARRY : Color = (242, 206, 116, 235)  # anillo dorado de la lengua: se puede rebatir

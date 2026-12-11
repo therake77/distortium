@@ -11,6 +11,7 @@ from distortium.bosses.boss_info import BossInfo
 from distortium.bosses.frog.frog import Frog
 from distortium.bosses.frog.frog_audio import FrogAudio
 from distortium.bosses.frog.frog_events import FrogEvent
+from distortium.bosses.frog.frog_feedback import FrogFeedback
 from distortium.bosses.frog.frog_sprites import FrogSprites
 from distortium.bosses.frog.frog_tuning import FrogTuning as T
 from distortium.bosses.frog.tadpole import Tadpole
@@ -66,6 +67,7 @@ class FrogFight(BossFight):
         self.frog = Frog(Vector2(frog_spawn_x - width / 2, arena.floor_y - height), skeleton, player, arena, sprites, self.rng)
         self.frog.subscribe(self._on_frog_event)
         FrogAudio().bind(self.frog)
+        FrogFeedback().bind(self.frog)
         world.add(self.frog)
 
     # ------------------------------------------------------------------ consultas (HUD, estadísticas)
