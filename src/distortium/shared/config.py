@@ -215,6 +215,14 @@ class Config:
     TUTORIAL_SKIP_HOLD = 0.8             # s manteniendo Esc para saltarlo
     TUTORIAL_STEP_PAUSE = 0.6            # s entre un paso completado y el siguiente
     TUTORIAL_PULSE_PERIOD = 2.4          # s entre pulsos del atril de práctica (rebatibles)
+    TUTORIAL_MOVE_DISTANCE = 96.0        # px que hay que recorrer para completar el paso de moverse
+    TUTORIAL_NOTICE_TIME = 5.0           # s que dura el aviso del acorde perfecto si no se pulsa
+    TUTORIAL_STAND_X = 640.0             # px (centro) del atril de práctica, dentro de TUTORIAL_LENGTH
+    TUTORIAL_STAND_HEIGHT = 120          # px de alto del atril de práctica (su hitbox y su sprite)
+    TUTORIAL_STAND_WIDTH = 44            # px de ancho de la hitbox del atril
+    TUTORIAL_PULSE_RANGE = 460.0         # px de distancia al jugador hasta la que el atril lanza su pulso
+    TUTORIAL_PULSE_DELAY = 0.9           # s desde que empieza el paso de rebatir hasta el primer pulso
+    TUTORIAL_BUDGET = 40.0               # s máximos para completarlo (lo comprueban las pruebas)
 
     # Sonido. Las notas de la resonancia se generan por código (audio/tone_synth.py); los efectos son
     # archivos de assets/sounds/ (audio/sound_library.py, uno por SoundCue)
