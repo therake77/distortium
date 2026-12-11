@@ -144,6 +144,7 @@ def test_plain_backdrop_without_color_draws_nothing():
 
 class _NullRenderer:
     size = Vector2(1280, 720)
+    logical_size = size
 
     def __init__(self) -> None:
         self.fills = 0
