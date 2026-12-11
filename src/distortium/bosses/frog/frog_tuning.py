@@ -7,9 +7,10 @@ class FrogTuning:
 
     Tiempos en segundos, distancias en píxeles del mundo, velocidades en px/s. La pelea: lengua (dorada:
     se rebate y queda clavada como plataforma), salto aplastante (rojo: hay que salir de la sombra),
-    croar (tira del jugador hacia el centro) y renacuajos. Cada golpe que recibe ensancha el pozo; en la
-    segunda mitad salta a tapar el cielo y, si se la golpea en el aire, cae de espaldas. Al morir se abre
-    el cielo (temp/jefes.md, jefe 3).
+    croar (tira del jugador hacia la rana) y renacuajos. Se pelea sobre los pedazos de la luna rota que
+    flotan en el vacío: cada golpe que recibe la rana agrieta uno, que brilla un rato y cae. En la segunda
+    mitad la rana salta a tapar el cielo y, si se la golpea en el aire, cae de espaldas (temp/jefes.md,
+    jefe 3).
     '''
 
     # ------------------------------------------------------------------ rana: vida
@@ -44,13 +45,15 @@ class FrogTuning:
     SLAM_RECOVER : float = 0.65
     SLAM_DAMAGE : int = 1
     SLAM_KNOCKBACK : tuple[float, float] = (460.0, 320.0)
-    SLAM_MAX_SPEED_X : float = 900.0        # tope horizontal del salto (también al tapar el cielo)
+    SLAM_MAX_SPEED_X : float = 1300.0       # tope horizontal del salto de una pieza a otra (también al tapar el cielo)
 
-    # ------------------------------------------------------------------ croar (tira hacia el centro)
+    # ------------------------------------------------------------------ croar (tira hacia la rana)
     CROAK_WINDUP : float = 0.42
     CROAK_DURATION : float = 1.25           # s que tira del jugador
     CROAK_RECOVER : float = 0.45
-    CROAK_PULL_SPEED : float = 320.0        # px/s del tirón hacia el centro de la arena
+    CROAK_PULL_SPEED : float = 320.0        # px/s del tirón hacia la rana
+    CROAK_FROG_GAP : float = 36.0           # px que deja entre el jugador y la rana: más cerca ya no tira
+    CROAK_EDGE_MARGIN : float = 28.0        # px que deja entre el jugador y el borde de su pieza: el tirón se acorta para no pasarlos (nunca al vacío)
     CROAK_PULL_TIME : float = 0.22          # s que dura cada tirón
     CROAK_PULL_INTERVAL : float = 0.20      # s entre tirones
 
@@ -76,16 +79,29 @@ class FrogTuning:
     COVER_SKY_COOLDOWN : float = 4.5        # s mínimos entre un intento y el siguiente
     ON_BACK_DURATION : float = 2.6          # de espaldas tras caer del cielo (o aturdida): ventana para castigar
 
-    # ------------------------------------------------------------------ el pozo
-    WELL_INITIAL_OPENING : float = 0.18     # 0 cerrado, 1 cielo entero
-    WELL_OPENING_PER_HIT : float = 0.06     # cada golpe que recibe la rana ensancha el pozo
-    WELL_MAX_OPENING_ALIVE : float = 0.85   # mientras viva, el pozo no se abre del todo
-    WELL_OPEN_SPEED : float = 0.85          # apertura por segundo hacia la apertura pedida
-    WELL_SKY_SPEEDUP : float = 1.4          # al abrirse el cielo, la apertura corre más rápido
-    WELL_CEILING_LIFT : float = 220.0       # px que sube el primer plano al abrirse el cielo
-    WELL_WIDEN_LIFT : float = 0.45          # fracción de ese recorrido que sube mientras se ensancha
-    WELL_WIDEN_TIME : float = 0.45          # s de cada subida al ensancharse
-    WELL_SKY_OPEN_TIME : float = 1.6        # s que tarda el techo en abrirse al vencerla
+    # ------------------------------------------------------------------ la luna rota (la arena)
+    MOON_CRACK_WARNING : float = 1.5        # s que una pieza brilla por sus grietas antes de caer
+    MOON_HITS_PER_CRACK : int = 1           # golpes a la rana que hacen falta para agrietar otra pieza
+    MOON_MIN_OUTER : int = 2                # piezas firmes (sin contar el trono) con las que deja de agrietar
+    MOON_FALL_GRAVITY : float = 1700.0      # px/s² con que cae una pieza ya suelta
+    MOON_FALL_FADE : float = 520.0          # px de caída en los que la pieza se desvanece del todo
+    MOON_FALL_GONE : float = 640.0          # px de caída en los que se da por perdida (se quita del mundo)
+    MOON_PLATFORM_TILE : int = 4            # px de cada celda de la plataforma one-way de una pieza (fina: sigue el dibujo)
+    MOON_PLATFORM_ROWS : int = 8            # filas de celdas: 32 px de grosor, para que no se atraviese al caer rápido
+    MOON_EDGE_TRIM : float = 6.0            # px que la plataforma se recorta a cada lado del dibujo (bordes redondeados)
+    MOON_STAND_TOLERANCE : float = 8.0      # px de margen para decir que alguien está sobre una pieza
+    MOON_GLOW_ALPHA : int = 200             # opacidad máxima del brillo por las grietas (suma de luz)
+    MOON_GLOW_PERIOD : float = 0.36         # s de cada latido del brillo, al principio del aviso
+    MOON_GLOW_PERIOD_END : float = 0.12     # s de cada latido al final (late cada vez más rápido)
+    MOON_SHIVER : float = 2.0               # px que tiembla la pieza agrietada al final del aviso
+    MOON_REACH_RUN : float = 0.8            # fracción de la carrera en el aire que se cuenta para decir "se llega"
+    MOON_REACH_DASH : float = 0.7           # fracción del dash que se cuenta (un solo dash por salto)
+    MOON_REACH_RISE : float = 0.9           # fracción de la altura del salto que se cuenta para subir
+    VOID_KILL_DEPTH : float = 340.0         # px bajo el nivel del agua desde los que caer es la derrota
+    VOID_CAMERA_DEPTH : float = 520.0       # px bajo el agua que la cámara puede mostrar (el vacío violeta)
+    SHATTER_TRAUMA : float = 0.6            # temblor al romperse el reflejo (si el jugador lo ve)
+    CEILING_LIFT : float = 220.0            # px que sube el primer plano al vencerla (hasta que la despida otro final)
+    CEILING_LIFT_TIME : float = 1.6         # s que tarda en subir
     DISSOLVE_TIME : float = 2.4             # se deshace en niebla: fin de la pelea
     DISSOLVE_PUFF_EVERY : float = 0.2       # s entre bocanadas de niebla al deshacerse
 
