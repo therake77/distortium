@@ -86,4 +86,5 @@ def test_window_and_clip_unchanged():
     clips = ProfessorClips.all()
     assert abs(clips["parry"].duration - Config.PARRY_WINDOW) < 1e-9
     assert ProfessorClips.PARRY_HIT < Config.PARRY_WINDOW
-    assert (Config.PARRY_WINDOW, Config.PARRY_RECOVERY_SUCCESS, Config.PARRY_RECOVERY_FAIL) == (0.26, 0.08, 0.40)
+    assert (Config.PARRY_WINDOW, Config.PARRY_RECOVERY_SUCCESS, Config.PARRY_RECOVERY_FAIL) == (0.34, 0.08, 0.28)
+    assert Config.PARRY_BONUS_DAMAGE == 2

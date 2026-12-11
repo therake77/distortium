@@ -37,8 +37,8 @@ class BossEncounter(WorldSystem):
     nuevo sin recorrer el pasillo.
     '''
 
-    CLEAR_PAUSE : float = 1.2
-    KEY_COLLECT_PAUSE : float = 0.55
+    CLEAR_PAUSE : float = 0.75
+    KEY_COLLECT_PAUSE : float = 0.35
 
     arena : Rect                # zona de la arena en el mundo (los nuevos límites de la cámara)
     entry_x : float             # línea que el borde izquierdo del jugador debe cruzar

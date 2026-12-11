@@ -107,8 +107,8 @@ class WeaponMove:
             name="slam", direction=(1, 0),
             windup=Config.WEAPON_SLAM_WINDUP, active=Config.WEAPON_SLAM_ACTIVE,
             recovery=Config.WEAPON_SLAM_RECOVERY, reach=Config.WEAPON_SLAM_REACH,
-            width=Config.WEAPON_SLAM_WIDTH, line=Config.WEAPON_SLAM_LINE, damage=Config.WEAPON_DAMAGE,
-            knockback=Config.WEAPON_KNOCKBACK, move_factor=0.0,
+            width=Config.WEAPON_SLAM_WIDTH, line=Config.WEAPON_SLAM_LINE, damage=Config.WEAPON_SLAM_DAMAGE,
+            knockback=Config.WEAPON_KNOCKBACK, move_factor=0.25,
             state=MovementState.SLAM, trail=TrailKind.SWEEP, trail_fade=Config.WEAPON_SLAM_FADE,
             arc_rotation=50.0, quake=Config.WEAPON_SLAM_SHAKE,
         )

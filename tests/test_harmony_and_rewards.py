@@ -140,4 +140,22 @@ def test_real_parry_on_a_player_heals(assets, sounds):
     assert player.receive_hit(attack) is HitResult.PARRIED
     assert player.health.current == player.health.maximum - 2 + Config.PARRY_HEAL
     assert player.controller.parry_bonus.armed
+    assert player.controller.parry_bonus.amount == Config.PARRY_BONUS_DAMAGE
     assert player.controller.harmony.value == Config.HARMONY_PER_HURT + Config.HARMONY_PER_PARRY
+
+
+def test_balance_combo_wave_and_harmony_contracts():
+    from distortium.entities.sound_wave import WaveTier
+    from distortium.entities.weapon import WeaponMove
+    from distortium.levels.boss_encounter import BossEncounter
+
+    combo = {m.name: m for m in WeaponMove.defaults()}
+    assert combo["slam"].damage == 2
+    assert combo["slam"].move_factor == 0.25
+    assert combo["thrust"].damage == 3
+    total = sum(combo[name].damage for name in Config.WEAPON_COMBO)
+    assert total == 7
+    assert (Config.WAVE_HOLD_START, Config.WAVE_MIN_CHARGE, Config.WAVE_FULL_CHARGE) == (0.16, 0.20, 0.55)
+    assert tuple(tier.damage for tier in WaveTier.all()) == (2, 3, 5)
+    assert Config.HARMONY_MAX == 12
+    assert (BossEncounter.CLEAR_PAUSE, BossEncounter.KEY_COLLECT_PAUSE) == (0.75, 0.35)
