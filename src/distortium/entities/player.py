@@ -219,14 +219,16 @@ class Player(Entity):
 
     def _update_weapon_visibility(self) -> None:
         '''El arma de la espalda se esconde mientras ataca (el golpe se ve como una estela), rebate o carga
-        la onda (la toma en la mano: ``guard_part``) y vuelve al terminar.'''
+        la onda (la toma en la mano: ``guard_part``) y vuelve al terminar. Mientras anda lanzada
+        (``fork_out``) no se ve ni en la espalda ni en la mano: se dibuja el ``ThrownFork``.'''
         if self.visual is None:
             return
         guarding = self.controller.holds_fork
+        away = self.controller.fork_out
         if self.weapon_part is not None:
-            self.visual.set_part_hidden(self.weapon_part, self.weapon.busy or guarding)
+            self.visual.set_part_hidden(self.weapon_part, self.weapon.busy or guarding or away)
         if self.guard_part is not None:
-            self.visual.set_part_hidden(self.guard_part, not guarding)
+            self.visual.set_part_hidden(self.guard_part, not guarding or away)
 
     def _update_blink(self, dt : float) -> None:
         '''Mientras es invulnerable tras un golpe, el profesor parpadea.'''
