@@ -13,6 +13,9 @@ class ImageLayer(BackgroundLayer):
     ``tint``: color por el que se multiplica la imagen al dibujarla (``None``: sin tinte). Las
     tiras de silueta son máscaras blancas: el tinte les da el tono de su capa y piso
     (ver temp/arte_y_estetica.md). Se puede cambiar en cualquier momento.
+
+    ``mirror_x``: al repetirse en x, las copias alternas van espejadas. Así una tira cuyos bordes no
+    coinciden empalma sin costura (cada borde se encuentra con su reflejo).
     '''
 
     image : Surface
@@ -22,6 +25,7 @@ class ImageLayer(BackgroundLayer):
     repeat_x : bool
     repeat_y : bool
     tint : Color | None
+    mirror_x : bool
 
     def __init__(
             self,
@@ -31,7 +35,8 @@ class ImageLayer(BackgroundLayer):
             offset : Vector2 | None = None,
             repeat_x : bool = True,
             repeat_y : bool = True,
-            tint : Color | None = None
+            tint : Color | None = None,
+            mirror_x : bool = False
         ) -> None:
         super().__init__()
         self.image = image 
@@ -43,6 +48,7 @@ class ImageLayer(BackgroundLayer):
         self.repeat_y = repeat_y 
         self.scroll = Vector2(0,0)
         self.tint = tint
+        self.mirror_x = mirror_x
     
     @override
     def update(self, dt: float) -> None:
@@ -56,5 +62,6 @@ class ImageLayer(BackgroundLayer):
         xs = range( int(origin.x % w) - w, surface_w, w ) if self.repeat_x else [int(origin.x)]
         ys = range( int(origin.y % h) - h, surface_h, h ) if self.repeat_y else [int(origin.y)]
         for x in xs:
+            flip = self.mirror_x and round((x - origin.x) / w) % 2 == 1
             for y in ys:
-                renderer.draw(self.image, Vector2(x, y), tint=self.tint)
+                renderer.draw(self.image, Vector2(x, y), tint=self.tint, flip_x=flip)
