@@ -15,7 +15,7 @@ class FrogTuning:
     '''
 
     # ------------------------------------------------------------------ rana: vida
-    MAX_HEALTH : int = 26
+    MAX_HEALTH : int = 30
     PHASE_TWO_AT : float = 0.5              # fracción de vida desde la que intenta tapar el cielo
     HURT_FLICKER : float = 0.18             # s que parpadea al recibir un golpe
 

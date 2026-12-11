@@ -411,7 +411,7 @@ def test_boss_two_arena_locks_at_once_and_draws(assets):
 def test_chest_balance_contract(assets):
     assert T.OPEN_TIME_F2 >= 2.0
     assert T.MIRROR_OPACITY <= 0.65
-    assert T.MAX_HEALTH == 20
+    assert T.MAX_HEALTH == 23
     arena = Arena(assets, 400, 900)
     chest = arena.chest
     combo = (
@@ -428,5 +428,5 @@ def test_chest_balance_contract(assets):
         result = chest.receive_hit(pearl_attack(arena, combo[hits % len(combo)]))
         assert result.landed
         hits += 1
-    assert hits <= 12
+    assert hits <= 14
     assert not chest.health.alive

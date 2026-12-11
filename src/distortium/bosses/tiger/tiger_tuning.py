@@ -12,7 +12,7 @@ class TigerTuning:
     '''
 
     # ------------------------------------------------------------------ tigre: vida
-    MAX_HEALTH : int = 26                   # combate-rápido (antes 64)
+    MAX_HEALTH : int = 33                   # combate-rápido (antes 64)
     PHASE_TWO_AT : float = 0.5              # fracción de vida en la que cae y empieza la transición
     HURT_FLICKER : float = 0.18             # s que parpadea (se deshace) al recibir un golpe
 

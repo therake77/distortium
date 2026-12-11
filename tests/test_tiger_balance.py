@@ -62,7 +62,7 @@ def _build_fight(assets):
 
 
 def test_swipe_parry_window_and_health_tuning(assets):
-    assert T.MAX_HEALTH == 26
+    assert T.MAX_HEALTH == 33
     assert T.SWIPE_WINDUP >= 0.56
     assert T.GLINT_LEAD >= 0.48
     assert T.PARRY_STUN >= 2.0

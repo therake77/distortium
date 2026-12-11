@@ -10,7 +10,7 @@ class ChestTuning:
     '''
 
     # ------------------------------------------------------------------ vida y fases
-    MAX_HEALTH : int = 20
+    MAX_HEALTH : int = 23
     PHASE_TWO_AT : float = 0.50             # fracción de vida en la que se corona y aparece el espejo
     LAST_BREATH_AT : float = 0.20           # fracción en la que pierde los ornamentos y queda abierto hasta caer
 

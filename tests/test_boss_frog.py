@@ -392,7 +392,7 @@ def test_cracks_are_spread_over_the_whole_fight(assets):
 def test_frog_balance_contract(assets):
     assert T.MOON_CRACK_WARNING >= 2.0
     assert T.TADPOLE_MAX_ALIVE <= 4
-    assert T.MAX_HEALTH == 26
+    assert T.MAX_HEALTH == 30
     world, field, player, fight = _fight(assets)
     marks = []
     while fight.frog.health.fraction > 0.1:
