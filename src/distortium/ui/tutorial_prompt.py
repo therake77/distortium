@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import override
+from typing import ClassVar, override
 
 import pygame
 from pygame import Rect, Surface, Vector2
@@ -49,13 +49,13 @@ class TutorialPrompt(BackgroundLayer):
     CARD : Color = (18, 15, 24, 205)
     LABEL_COLOR : Color = (30, 26, 36)
     CAP_COLOR : Color = (232, 226, 214)
-    BUTTONS : dict[int, str] = {
+    BUTTONS : ClassVar[dict[int, str]] = {
         Config.MOUSE_LEFT: "ui/raton_izq.png",
         Config.MOUSE_MIDDLE: "ui/raton_medio.png",
         Config.MOUSE_RIGHT: "ui/raton_der.png",
     }
     KEY_IMAGE : str = "ui/tecla.png"
-    SHORT_NAMES : dict[str, str] = {
+    SHORT_NAMES : ClassVar[dict[str, str]] = {
         "space": "ESPACIO", "left shift": "SHIFT", "right shift": "SHIFT", "left": "IZQ", "right": "DER",
         "up": "ARRIBA", "down": "ABAJO", "escape": "ESC", "return": "ENTER",
     }
