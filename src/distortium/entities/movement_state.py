@@ -23,4 +23,5 @@ class MovementState(StrEnum):
     WAVE_RELEASE = "wave_release"      # clava el pomo en el suelo: de ahí sale la onda
     ATTACK_UP = "attack_up"    # estocada hacia arriba
     ATTACK_DOWN = "attack_down"    # estocada hacia abajo en el aire (rebota al acertar)
+    THROW = "throw"            # lanza el diapasón como boomerang
     HURT = "hurt"              # empujado (golpe recibido, onda): el control no responde

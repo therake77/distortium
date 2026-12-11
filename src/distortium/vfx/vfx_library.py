@@ -52,6 +52,13 @@ class VfxLibrary:
     FLOOR_MARK : str = DIR + "marca_suelo.png"
     FLOOR_GLOW : str = DIR + "marca_suelo_brillo.png"
     PARTICLES : str = DIR + "particulas/"
+    CLAW : str = DIR + "zarpazo.png"
+    SPARK : str = DIR + "impacto.png"
+    GROUND_WAVE : str = DIR + "onda_suelo.png"
+    GROUND_CRACK : str = DIR + "grieta_suelo.png"
+    SPIN : str = DIR + "estela_giro.png"
+    SPEED_LINES : str = DIR + "lineas_velocidad.png"
+    SPLASH : str = DIR + "salpicadura.png"
 
     SHOCKWAVE_HEIGHT : int = 220            # radio del arco más interno tal como está dibujado en la hoja
     WHISPER_RADIUS : int = 22               # radio de la onda de los susurros tal como está dibujado
@@ -157,6 +164,39 @@ class VfxLibrary:
             result.append(self._scaled[key][0])
         return result
 
+    # ------------------------------------------------------------------ ataques de los jefes (opcionales)
+
+    def claw(self, width : float) -> list[Surface] | None:
+        '''Los 4 cuadros del zarpazo (hoja 2x2), de ``width`` px de lado, o ``None`` si falta la textura.'''
+        return self._grid(self.CLAW, 2, 2, width)
+
+    def spark(self, width : float) -> list[Surface] | None:
+        '''Los 4 cuadros del destello de impacto (hoja 2x2), de ``width`` px de lado, o ``None`` si falta.'''
+        return self._grid(self.SPARK, 2, 2, width)
+
+    def ground_wave(self, width : float) -> list[Surface] | None:
+        '''Los 4 cuadros de la onda que corre por el suelo (hoja de 4 filas), de ``width`` px de ancho, o ``None``.'''
+        return self._grid(self.GROUND_WAVE, 1, 4, width)
+
+    def spin(self, width : float) -> list[Surface] | None:
+        '''Los 4 cuadros de la estela del diapasón girando (hoja 2x2), de ``width`` px de lado, o ``None``.'''
+        return self._grid(self.SPIN, 2, 2, width)
+
+    def splash(self, width : float) -> list[Surface] | None:
+        '''Los 4 cuadros de la salpicadura (hoja 2x2), de ``width`` px de lado, o ``None`` si falta la textura.'''
+        return self._grid(self.SPLASH, 2, 2, width)
+
+    def ground_crack(self, width : float) -> Surface | None:
+        '''La grieta del suelo, de ``width`` px de ancho, o ``None`` si falta la textura.'''
+        image = self._optional(self.GROUND_CRACK)
+        if image is None:
+            return None
+        return self._resized(("crack", round(width)), [image], round(width) / image.get_width())[0]
+
+    def speed_lines(self) -> Surface | None:
+        '''Las líneas de velocidad de pantalla completa (a su tamaño original), o ``None`` si falta la textura.'''
+        return self._optional(self.SPEED_LINES)
+
     # ------------------------------------------------------------------ marca del suelo
 
     def floor_mark(self) -> Surface:
@@ -168,6 +208,23 @@ class VfxLibrary:
         return self.assets.load_image(self.FLOOR_GLOW)
 
     # ------------------------------------------------------------------ ayudas
+
+    def _optional(self, path : str) -> Surface | None:
+        '''La imagen de ``path``, o ``None`` si no está en disco (el efecto simplemente no se dibuja).'''
+        try:
+            return self.assets.load_image(path)
+        except (FileNotFoundError, pygame.error):
+            return None
+
+    def _grid(self, path : str, columns : int, rows : int, width : float) -> list[Surface] | None:
+        '''Los cuadros de una hoja de ``columns`` x ``rows`` (por filas), escalados para que cada uno mida ``width`` px de ancho.'''
+        sheet = self._optional(path)
+        if sheet is None:
+            return None
+        cell_w, cell_h = sheet.get_width() // columns, sheet.get_height() // rows
+        cells = [sheet.subsurface((column * cell_w, row * cell_h, cell_w, cell_h))
+                 for row in range(rows) for column in range(columns)]
+        return self._resized(("grid", path, round(width)), cells, round(width) / cell_w)
 
     def _resized(self, key : tuple[object, ...], images : list[Surface], factor : float) -> list[Surface]:
         '''``images`` escaladas ``factor`` veces (una sola vez: se guardan). Con factor 1 son las originales.'''

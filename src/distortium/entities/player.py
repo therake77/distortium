@@ -80,6 +80,7 @@ class Player(Entity):
         MovementState.PARRY_RECOVER: MovementState.PARRY,
         MovementState.WAVE_CHARGE: MovementState.ATTACK,
         MovementState.WAVE_RELEASE: MovementState.ATTACK,
+        MovementState.THROW: MovementState.ATTACK,
     }
     BLINK_ALPHA : int = 70          # opacidad en la mitad "apagada" del parpadeo
 
