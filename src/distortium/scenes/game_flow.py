@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pygame import Vector2
 
 from distortium.audio.music_player import MusicPlayer
+from distortium.audio.sound_library import SoundLibrary
 from distortium.challenges.challenge import Challenge
 from distortium.challenges.records import ChallengeRecords, RecordUpdate
 from distortium.challenges.run_stats import RunStats
@@ -149,6 +150,7 @@ class GameFlow:
 
     def abandon(self) -> None:
         '''Abandonar desde la pausa: el modo decide adónde (la historia al menú, el desafío a la selección).'''
+        SoundLibrary.shared().stop_loops()
         mode = self.session.mode
         if mode is None:
             self.main_menu()
@@ -210,6 +212,7 @@ class GameFlow:
         return self._gameplay()
 
     def _gameplay(self) -> Scene:
+        SoundLibrary.shared().stop_loops()
         scene = GameplayScene(self)
         self.session.tutorial = None
         if self.session.mode is not None:
@@ -219,4 +222,5 @@ class GameFlow:
     def _menu(self, scene : Scene) -> Scene:
         '''Al volver a un menú la partida terminó: la sesión queda sin modo.'''
         self.session.mode = None
+        SoundLibrary.shared().stop_loops()
         return scene

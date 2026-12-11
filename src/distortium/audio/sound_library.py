@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from typing import ClassVar
 
+import pygame
 from pygame.mixer import Channel, Sound
 
 from distortium.audio.sound_cue import SoundCue
@@ -36,12 +37,14 @@ class SoundLibrary:
     volume : float              # volumen general de los efectos (cada uno puede tener el suyo en ``SoundTuning.VOLUMES``)
     _ready : set[str]           # archivos a los que ya se les puso el volumen
     _variants : dict[SoundCue, tuple[str, ...]]
+    _loops : list[Channel]      # canales de los bucles en curso (``stop_loops`` los corta todos)
 
     def __init__(self, assets : AssetManager, volume : float = Config.SFX_VOLUME) -> None:
         self.assets = assets
         self.volume = volume
         self._ready = set()
         self._variants = {}
+        self._loops = []
 
     @classmethod
     def shared(cls) -> SoundLibrary:
@@ -101,4 +104,24 @@ class SoundLibrary:
     def loop(self, cue : SoundCue) -> Channel | None:
         '''Suena ``cue`` en bucle y devuelve su canal para frenarlo (``channel.stop()``), o ``None`` si no suena.'''
         sound = self.sound(cue)
-        return sound.play(loops=-1) if sound is not None else None
+        channel = sound.play(loops=-1) if sound is not None else None
+        if channel is not None:
+            self._loops.append(channel)
+        return channel
+
+    def stop_loops(self) -> None:
+        '''Corta todos los bucles en curso (al dejar un nivel: ningún bucle sigue sonando en un menú).'''
+        for channel in self._loops:
+            channel.stop()
+        self._loops.clear()
+
+    @staticmethod
+    def pause_all() -> None:
+        '''Congela los efectos que suenan (la pausa); la música, que es otro flujo, la maneja ``MusicPlayer``.'''
+        if pygame.mixer.get_init() is not None:
+            pygame.mixer.pause()
+
+    @staticmethod
+    def resume_all() -> None:
+        if pygame.mixer.get_init() is not None:
+            pygame.mixer.unpause()
