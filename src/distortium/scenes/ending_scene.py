@@ -55,9 +55,9 @@ class EndingScene(Scene):
     SKY : str = "ending/cielo.png"
     STAR : str = "ending/estrella.png"
     SILHOUETTE : str = "ending/silueta.png"
-    VOICE : str | None = None
-    LINE : str = ("Sobre el pozo abierto, el cielo entero. Así lo miraba, hace muchos años, cuando decidió dedicar "
-                  "su vida a entenderlo.")
+    VOICE : str | None = "voice/final/f0.ogg"
+    LINE : str = ("Sobre el pozo abierto, el cielo entero. Así lo miraba, hace muchos años, cuando decidí dedicar "
+                  "mi vida a entenderlo.")
     LINE_WIDTH : int = 900          # px: la línea del narrador se parte en líneas de este ancho
     HINT : str = "Enter, Espacio o Clic: continuar"
     STORY_HINT : str = "Pulsa Enter, Espacio o Clic para continuar"
@@ -70,7 +70,7 @@ class EndingScene(Scene):
     STAR_COUNT : int = 84
     STAR_SIZES : tuple[int, ...] = (2, 2, 3, 4)
     STAR_MIN_ALPHA : int = 60
-    AUTO_ADVANCE_TIME : float = 6.0
+    AUTO_ADVANCE_TIME : float = 10.5
     TEXT_FADE_TIME : float = 1.2
     LINE_SIZE : int = 34
     HINT_SIZE : int = 18

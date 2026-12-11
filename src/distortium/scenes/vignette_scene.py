@@ -110,10 +110,11 @@ class VignetteScene(Scene):
     )
     ENDING : tuple[VignetteFrame, ...] = (
         VignetteFrame("vignettes/final_01_oficina.png",
-                      "Despierta con la cabeza sobre el escritorio. El reloj marca las 23:41: apenas ha pasado un minuto.",
-                      shot=StoryShots.waking()),
+                      "Despierto con la cabeza sobre el escritorio. El reloj marca las 23:41: apenas ha pasado un minuto.",
+                      shot=StoryShots.waking(), voice="voice/final/f1.ogg"),
         VignetteFrame("vignettes/final_02_escritorio.png", "Todo sigue igual que antes. Casi todo.",
-                      particles=ParticleTuning.VIGNETTE_FORK, particle_area=(540, 210, 220, 130), shot=StoryShots.desk_fork()),
+                      particles=ParticleTuning.VIGNETTE_FORK, particle_area=(540, 210, 220, 130),
+                      shot=StoryShots.desk_fork(), voice="voice/final/f2.ogg"),
     )
 
     flow : GameFlow

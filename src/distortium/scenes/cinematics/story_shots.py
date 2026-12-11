@@ -125,7 +125,7 @@ class StoryShots:
             GlowLayer(GlowSpec(240, cls.LIGHT_COLD, 48), at=(1.0, 1.0), offset=(-222.0, -160.0), motion=LayerMotion(end=(fg, 0.0))),
             PropLayer(cls.INTRO + "intro_01_monitor.png", 0.58, at=(1.0, 1.0), pivot=(1.0, 1.0), offset=(52.0, 26.0),
                       tint=(198, 206, 220), motion=LayerMotion(end=(fg, 0.0))),
-        ), duration=5.5)
+        ), duration=13.3)
 
     @classmethod
     def desk_fork(cls) -> LayeredShot:
@@ -137,7 +137,7 @@ class StoryShots:
                       angle=-74.0, motion=LayerMotion(end=(6.0, 0.0), scale_to=1.05),
                       glow=GlowSpec(118, cls.LIGHT_WARM, 120, 65.0, 2.2), glow_at=(0.62, 0.14)),
             LetterboxLayer((18, 195), (18, 210)),
-        ), duration=6.0, particle_area=(480, 220, 300, 200))
+        ), duration=6.5, particle_area=(480, 220, 300, 200))
 
     @classmethod
     def ending_sky(cls, duration : float) -> LayeredShot:
