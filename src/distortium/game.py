@@ -65,7 +65,7 @@ class Game:
             self.scenes, self.assets, self.input, Vector2(Config.W_WIDTH, Config.W_HEIGHT),
             GameSession(progression.first), progression, GameOverPolicy(),
             records if records is not None else ChallengeRecords(),
-            TextCache(Config.ASSETS_DIR / Config.UI_FONT if Config.UI_FONT is not None else None),
+            TextCache.from_config(),
             self.stop,
             self.music
         )

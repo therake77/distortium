@@ -8,6 +8,7 @@ from distortium.render.renderer import Renderer
 from distortium.scenes.menu_scene import MenuScene
 from distortium.shared.config import Config
 from distortium.ui.button import Button
+from distortium.ui.key_hint import KeyHint, MenuHints
 from distortium.ui.menu import Menu
 
 
@@ -18,8 +19,7 @@ class PauseScene(MenuScene):
     guardar el intento). Como no es opaca, su fondo (``MenuScene.build_backdrop``) no pinta nada.'''
 
     OPAQUE = False
-    HINT = ""
-    CARD_SIZE : tuple[int, int] = (380, 290)
+    CARD_SIZE : tuple[int, int] = (380, 270)
     BUTTON_SIZE : tuple[int, int] = (260, 50)
 
     @override
@@ -37,7 +37,11 @@ class PauseScene(MenuScene):
         return Menu.column([
             Button("Continuar", flow.resume),
             Button("Abandonar", flow.abandon),
-        ], Vector2(card.centerx, card.top + 182), size=self.BUTTON_SIZE, gap=16, on_back=flow.resume)
+        ], Vector2(card.centerx, card.top + 170), size=self.BUTTON_SIZE, gap=10, on_back=flow.resume)
+
+    @override
+    def hints(self) -> list[KeyHint]:
+        return [MenuHints.choose(), MenuHints.accept(), MenuHints.back("continuar")]
 
     @property
     def card(self) -> Rect:
@@ -49,4 +53,5 @@ class PauseScene(MenuScene):
         renderer.fill_rect(self.screen, Config.UI_PAUSE_VEIL)
         card = self.card
         self.draw_card(renderer, card)
-        self.write(renderer, "PAUSA", Vector2(card.centerx, card.top + 30), self.HEADING_SIZE + 8, Config.UI_TEXT, "center")
+        self.write(renderer, "Pausa", Vector2(card.centerx, card.top + 26), self.HEADING_SIZE + 10, Config.UI_TEXT, "center")
+        self.draw_divider(renderer, Vector2(card.centerx, card.top + 86), card.width - 80)

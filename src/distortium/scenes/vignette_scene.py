@@ -23,6 +23,8 @@ from distortium.scenes.cinematics.story_shots import StoryShots
 from distortium.scenes.scene import Scene
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
+from distortium.ui.key_hint import HintRow, KeyHint
+from distortium.ui.ui_skin import UiSkin
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.particles.particle_tuning import AmbientSpec, ParticleTuning
 from distortium.vfx.vfx_library import VfxLibrary
@@ -149,8 +151,9 @@ class VignetteScene(Scene):
     CUT_FADE_TIME : float = 0.2     # s en que la viñeta entra desde el negro (corte de cámara)
     CUT_FADE_ALPHA : int = 190      # opacidad del negro al empezar el corte (0-255)
     LINE_SIZE : int = 28
-    SMALL_SIZE : int = 18
-    SKIP_SIZE : tuple[int, int] = (140, 36)
+    SMALL_SIZE : int = 17
+    FOOTER : int = 42               # px desde el borde de abajo hasta el centro de las ayudas
+    DOT_GAP : int = 14              # px entre los puntos de avance
     HIDDEN_PARTS : frozenset[str] = ProfessorSilhouette.HIDDEN_PARTS
 
     INTRO : tuple[VignetteFrame, ...] = (
@@ -191,6 +194,9 @@ class VignetteScene(Scene):
     _particles : AmbientParticleLayer | None
     _vfx : VfxLibrary | None
     _images : dict[str, Surface]
+    _skin : UiSkin
+    _continue : HintRow
+    _skip : KeyHint
 
     def __init__(
             self,
@@ -215,6 +221,9 @@ class VignetteScene(Scene):
         self._particles = None
         self._vfx = None
         self._images = {}
+        self._skin = UiSkin.shared(flow.assets)
+        self._continue = HintRow([KeyHint.of("continuar", Config.KEYS_JUMP[:1], Config.MOUSE_CONFIRM)], self.SMALL_SIZE)
+        self._skip = KeyHint.of("saltar", Config.KEYS_BACK)
 
     @classmethod
     def intro(cls, flow : GameFlow, on_complete : Callable[[], None]) -> VignetteScene:
@@ -246,8 +255,11 @@ class VignetteScene(Scene):
 
     @property
     def skip_rect(self) -> Rect:
-        width, height = self.SKIP_SIZE
-        return Rect(round(self.flow.viewport.x) - 80 - width, round(self.flow.viewport.y) - 58, width, height)
+        '''La ayuda "Esc saltar", abajo a la derecha: un clic ahí salta la secuencia.'''
+        width = self._skip.width(self._skin, self.flow.text, self.SMALL_SIZE)
+        height = round(self.SMALL_SIZE * 2.2)
+        right = round(self.flow.viewport.x) - self.FRAME_MARGIN[0]
+        return Rect(right - width, round(self.flow.viewport.y - self.FOOTER - height / 2), width, height)
 
     # ------------------------------------------------------------------ ciclo de vida
 
@@ -327,22 +339,36 @@ class VignetteScene(Scene):
         if self.time < self.CUT_FADE_TIME:
             alpha = round(self.CUT_FADE_ALPHA * (1.0 - self.time / self.CUT_FADE_TIME))
             renderer.fill_rect(box, (0, 0, 0, alpha))
+        self._skin.frame.draw(renderer, box.inflate(2 * UiSkin.FRAME_OUTSET, 2 * UiSkin.FRAME_OUTSET))
         self._draw_text(renderer, width, height)
 
     def _draw_text(self, renderer : Renderer, width : int, height : int) -> None:
-        text = self.flow.text
+        '''La línea de la viñeta (aparece con un fundido) y, al pie, los puntos de avance, cómo seguir y cómo
+        saltar.'''
+        text, skin = self.flow.text, self._skin
         fade = min(1.0, self.time / self.FADE_IN_TIME)
         if self.frame.line:
-            text.draw(renderer, self.frame.line, Vector2(width / 2, height - 128), self.LINE_SIZE,
+            line_y = self.frame_rect.bottom + 30
+            text.draw(renderer, self.frame.line, Vector2(width / 2, line_y), self.LINE_SIZE,
                       (*Config.UI_TEXT, round(255 * fade)), "center")
-        text.draw(renderer, f"{self.index + 1} / {len(self.frames)}", Vector2(86, height - 50), self.SMALL_SIZE, Config.UI_TEXT_DIM)
-        text.draw(renderer, "Espacio / Clic: continuar", Vector2(width / 2, height - 50), self.SMALL_SIZE, Config.UI_TEXT_DIM, "center")
+        footer = height - self.FOOTER
+        self._draw_dots(renderer, Vector2(self.FRAME_MARGIN[0], footer))
+        self._continue.draw(renderer, skin, text, Vector2(width / 2, footer))
         skip = self.skip_rect
-        renderer.fill_rect(skip.inflate(2, 2), Config.UI_CARD_BORDER)
-        renderer.fill_rect(skip, Config.UI_BUTTON)
-        label = "Saltar (Esc)"
-        label_height = text.measure(label, self.SMALL_SIZE).y
-        text.draw(renderer, label, Vector2(skip.centerx, skip.centery - label_height / 2), self.SMALL_SIZE, Config.UI_TEXT, "center")
+        self._skip.draw(renderer, skin, text, self.SMALL_SIZE, Vector2(skip.left, skip.centery))
+
+    def _draw_dots(self, renderer : Renderer, left : Vector2) -> None:
+        '''Un punto por viñeta: las vistas, tenues; la actual, clara; las que faltan, casi invisibles.'''
+        dot = self._skin.dot
+        for index in range(len(self.frames)):
+            if index == self.index:
+                tint, alpha = Config.UI_TEXT, 255
+            elif index < self.index:
+                tint, alpha = Config.UI_TEXT_DIM, 200
+            else:
+                tint, alpha = Config.UI_TEXT_DIM, 70
+            position = Vector2(left.x + index * self.DOT_GAP, left.y - dot.get_height() / 2)
+            renderer.draw(dot, position, tint=tint, alpha=alpha)
 
     def _image(self, name : str, box : Rect) -> Surface:
         '''La imagen de la viñeta al tamaño del cuadro (los PNG ya vienen a 1120x510; con otra vista se escalan).'''

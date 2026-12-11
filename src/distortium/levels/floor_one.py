@@ -10,7 +10,11 @@ from distortium.levels.tiger_arena_builder import TigerArena, TigerArenaBuilder
 from distortium.render.renderer import Color
 from distortium.scenes.game_session import GameSession
 from distortium.shared.asset_manager import AssetManager
+from distortium.render.text import TextCache
+from distortium.tutorial.tutorial_layer import TutorialLayer
+from distortium.tutorial.tutorial_script import TutorialScript
 from distortium.ui.hud import Hud
+from distortium.ui.ui_skin import UiSkin
 from distortium.shared.config import Config
 from distortium.vfx.particles.ambient_particle_layer import AmbientParticleLayer
 from distortium.vfx.vfx_library import VfxLibrary
@@ -146,6 +150,7 @@ class FloorOneLevel:
     world : World
     player : Player
     hud : Hud                       # vida, resonancia, Armonía, dash y, en la pelea, la barra del jefe
+    tutorial : TutorialLayer        # los carteles del pasillo (``TeachesControls``)
     bounds : Rect
     events : LevelEvents
     vfx : VfxLibrary
@@ -187,6 +192,8 @@ class FloorOneLevel:
         self.events.watch_player(self.player)
         self.hud = Hud.for_player(self.player, assets)
         self.world.hud.layers.append(self.hud)
+        # Los carteles del pasillo: se arman siempre, pero solo los muestra el modo historia (StoryMode.prepare)
+        self.tutorial = TutorialLayer(TutorialScript.floor_one(), self.player, UiSkin.shared(assets), TextCache.from_config())
 
         self.encounter = self.arena.encounter(self.player, self.events, self.hud)
         self.world.add_system(self.encounter)

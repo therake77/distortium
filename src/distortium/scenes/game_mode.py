@@ -8,6 +8,7 @@ from distortium.challenges.fight_recorder import FightRecorder
 from distortium.challenges.records import ChallengeRecords
 from distortium.scenes.death_policy import DeathPolicy
 from distortium.scenes.progression import Progression
+from distortium.tutorial.tutorial_layer import TeachesControls
 
 if TYPE_CHECKING:
     from distortium.levels.level import Level
@@ -55,7 +56,10 @@ class StoryMode(GameMode):
     '''El modo historia: la intro con viñetas, los pisos en orden (``Progression``) y, después del último,
     el final (el cielo de estrellas y las viñetas finales, ``GameFlow.play_ending``). Al morir decide la
     ``DeathPolicy`` (hoy ``GameOverPolicy``: la pantalla de derrota). Abandonar vuelve al menú principal:
-    por ahora no se guarda el progreso, la historia siempre empieza en el primer piso.'''
+    por ahora no se guarda el progreso, la historia siempre empieza en el primer piso.
+
+    Los niveles que traen tutorial (``TeachesControls``, hoy el piso 1) lo muestran solo aquí: ``prepare`` suma
+    sus carteles al primer plano del mundo.'''
 
     progression : Progression
     death_policy : DeathPolicy
@@ -68,6 +72,11 @@ class StoryMode(GameMode):
     @override
     def first_level(self) -> str:
         return self.progression.first
+
+    @override
+    def prepare(self, level : Level) -> None:
+        if isinstance(level, TeachesControls):
+            level.world.foreground.layers.append(level.tutorial)
 
     @override
     def begin(self, flow : GameFlow) -> None:

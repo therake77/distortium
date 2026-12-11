@@ -31,7 +31,8 @@ class Config:
 
     # Menús y registros del modo desafío: niebla oscura, tarjetas con borde y el rojo del aviso del tigre
     # para el foco (la estética de las pantallas de feat/combate-rapido). Colores con alfa: se mezclan.
-    UI_FONT : str | None = None          # fuente de la interfaz, en assets/ (p. ej. "fonts/x.ttf"); None: la de pygame
+    UI_FONT : str | None = "fonts/Spectral-Medium.ttf"      # fuente de la interfaz, en assets/; None: la de pygame
+    UI_FONT_CJK : str | None = "fonts/NotoSerifSC-proverbios.ttf"   # respaldo para los proverbios (solo esos glifos)
     UI_BACKGROUND = (10, 8, 14)          # fondo de los menús
     UI_GAME_OVER_BACKGROUND = (24, 22, 28)   # el game over es más pálido: el profesor cedió a la niebla
     UI_TEXT = (232, 226, 214)            # hueso: títulos y texto con foco

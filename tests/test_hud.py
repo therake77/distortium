@@ -11,6 +11,8 @@ from distortium.render.text import TextCache
 from distortium.shared.config import Config
 from distortium.ui.hud import Hud, ProfessorReadout
 from distortium.ui.hud_sprites import HudSprites
+from distortium.ui.ui_skin import Icon, UiSkin
+from distortium.ui.widgets.player_widgets import HealthRow, HurtVignette
 from tests.support import make_player
 
 
@@ -49,7 +51,7 @@ class StubBoss:
 
 
 def _hud(assets, readout=None) -> Hud:
-    return Hud(readout or StubReadout(), HudSprites.load(assets), TextCache())
+    return Hud(readout or StubReadout(), HudSprites.load(assets), UiSkin.shared(assets), TextCache.from_config())
 
 
 def test_draws_without_boss(assets):
@@ -57,9 +59,12 @@ def test_draws_without_boss(assets):
     renderer = RecordingRenderer()
     hud.update(0.1)
     hud.draw(renderer, Vector2(0, 0))
-    pips = [i for i in renderer.images if i[0] is hud.sprites.pip_full or i[0] is hud.sprites.pip_empty]
-    assert len(pips) == 7
-    assert not any(i[0] is hud.sprites.boss_frame for i in renderer.images)
+    skin = UiSkin.shared(assets)
+    lives = [i for i in renderer.images if i[0] is skin.icons[Icon.LIFE] or i[0] is skin.icons[Icon.LIFE_LOST]]
+    assert len(lives) == 7
+    assert not any(i[0] is hud.boss_bar.sprites.boss_frame for i in renderer.images)
+    notes = [i for i in renderer.images if i[0] is skin.icons[Icon.NOTE]]
+    assert len(notes) == 4
     assert len(renderer.rects) > 0
 
 
@@ -70,10 +75,12 @@ def test_draws_the_boss_bar_and_hurt_border(assets):
     hud.show_boss(StubBoss(), 0.5)
     renderer = RecordingRenderer()
     hud.draw(renderer, Vector2(0, 0))
-    assert any(i[0] is hud.sprites.boss_frame for i in renderer.images)
-    assert any(i[0] is hud.sprites.boss_marker for i in renderer.images)
-    red = [r for r, color in renderer.rects if color[:3] == Hud.VIGNETTE]
-    assert len(red) == 4
+    sprites, skin = hud.boss_bar.sprites, UiSkin.shared(assets)
+    assert any(i[0] is sprites.boss_frame for i in renderer.images)
+    assert any(i[0] is sprites.boss_marker for i in renderer.images)
+    assert len([i for i in renderer.images if i[0] is skin.bar_cap]) == 2
+    red = [i for i in renderer.images if i[0] is skin.hurt_vignette and i[2]["tint"][:3] == HurtVignette.COLOR]
+    assert len(red) == 1
 
 
 def test_low_health_pulses_red(assets):
@@ -82,7 +89,8 @@ def test_low_health_pulses_red(assets):
     hud = _hud(assets, readout)
     renderer = RecordingRenderer()
     hud.draw(renderer, Vector2(0, 0))
-    tinted = [i for i in renderer.images if i[0] is hud.sprites.pip_full and i[2].get("tint") == Hud.LOW_HEALTH]
+    life = UiSkin.shared(assets).icons[Icon.LIFE]
+    tinted = [i for i in renderer.images if i[0] is life and i[2].get("tint") == HealthRow.LOW]
     assert len(tinted) == Config.LOW_HEALTH_THRESHOLD
 
 

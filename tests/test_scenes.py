@@ -32,7 +32,7 @@ from distortium.scenes.ending_scene import EndingScene
 from distortium.scenes.game_mode import ChallengeMode, StoryMode
 from distortium.scenes.game_over_scene import GameOverScene
 from distortium.scenes.main_menu_scene import MainMenuScene
-from distortium.scenes.menu_backdrop import AmbientBackdrop, MistBands, PlainBackdrop
+from distortium.scenes.menu_backdrop import AmbientBackdrop, IllustratedBackdrop, MistBands, PlainBackdrop
 from distortium.scenes.pause_scene import PauseScene
 from distortium.scenes.progression import Progression
 from distortium.scenes.vignette_scene import VignetteScene
@@ -115,12 +115,13 @@ def render(renderer, scene) -> pygame.Surface:
 
 def test_main_menu_has_ambient_backdrop_and_story_challenge_quit(flow, renderer):
     scene = MainMenuScene(flow)
-    assert isinstance(scene.backdrop, AmbientBackdrop)
+    assert isinstance(scene.backdrop, IllustratedBackdrop) and scene.backdrop.ambient.color is None
     assert [button.label for button in scene.menu.buttons] == ["Historia", "Desafío", "Salir"]
     for _ in range(30):
         scene.update(DT)
     shot = render(renderer, scene)
-    assert shot.get_at((scene.card.centerx, scene.card.top + 133))[:3] != Config.UI_BACKGROUND     # la línea roja
+    title_y = scene.TITLE_Y + 104                                   # el separador bajo el título
+    assert shot.get_at((scene.COLUMN_X - 100, title_y))[:3] != Config.UI_BACKGROUND
     tap(flow, scene, pygame.K_RETURN)
     assert flow.called("start_story")
 
@@ -250,6 +251,7 @@ def assets_without_story(tmp_path : Path) -> AssetManager:
     shutil.copy(root / "sprites" / "diapason.png", tmp_path / "sprites" / "diapason.png")
     shutil.copytree(root / "vfx", tmp_path / "vfx")
     shutil.copytree(root / "ending", tmp_path / "ending")
+    shutil.copytree(root / "ui", tmp_path / "ui")
     return AssetManager(tmp_path)
 
 
@@ -425,7 +427,7 @@ def test_ending_advances_by_itself(flow):
 def test_game_over_retry_is_default_and_esc_goes_to_menu(flow, renderer):
     scene = GameOverScene(flow)
     assert scene.menu.focused.label == "Reintentar"
-    assert isinstance(scene.backdrop, AmbientBackdrop)
+    assert isinstance(scene.backdrop, IllustratedBackdrop)
     scene.enter()
     assert flow.music.ducked
     render(renderer, scene)
