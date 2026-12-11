@@ -6,7 +6,7 @@ from typing import override
 from pygame import Surface, Vector2
 
 from distortium.render.renderer import Color, Renderer
-from distortium.scenes.cinematics.cinematic_layer import CinematicLayer, GlowSpec, LayerMotion, ShotView
+from distortium.scenes.cinematics.cinematic_layer import CinematicLayer, LayerMotion, ShotView
 
 
 @dataclass(frozen=True)
@@ -70,36 +70,6 @@ class BackgroundLayer(ImageLayer):
         origin = super().origin(view, image)
         origin.x = view.box.x + min(0, int((view.box.width - image.get_width()) * self.pan)) + self.offset[0]
         return origin
-
-
-@dataclass(frozen=True)
-class CharacterLayer(ImageLayer):
-    '''Un personaje de pie: por defecto el borde de abajo de la imagen (``pivot`` abajo a la izquierda) es
-    la línea del suelo. Es un PNG recortado de la historia (``assets/vignettes/story/``).'''
-
-    pivot : tuple[float, float] = (0.0, 1.0)
-
-
-@dataclass(frozen=True)
-class PropLayer(ImageLayer):
-    '''Un objeto del plano (reloj, monitor, diapasón). Puede girar (``angle``) y llevar un resplandor
-    (``glow``) sumado detrás, que sigue al objeto: ``glow_at`` es dónde está su centro, en fracciones del
-    tamaño de la imagen medidas desde el centro de la imagen (ya girada).'''
-
-    glow : GlowSpec | None = None
-    glow_at : tuple[float, float] = (0.0, 0.0)
-
-    @property
-    @override
-    def images(self) -> tuple[str, ...]:
-        return (self.image, GlowSpec.IMAGE) if self.glow is not None else (self.image,)
-
-    @override
-    def draw_behind(self, renderer : Renderer, view : ShotView, image : Surface, position : Vector2) -> None:
-        if self.glow is not None:
-            size = Vector2(image.get_size())
-            center = position + size / 2 + Vector2(size.x * self.glow_at[0], size.y * self.glow_at[1])
-            self.glow.draw(renderer, view, center)
 
 
 @dataclass(frozen=True)

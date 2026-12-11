@@ -46,25 +46,3 @@ class FullScreenLayout(VignetteLayout):
     def draw_chrome(self, renderer : Renderer, skin : UiSkin, box : Rect, viewport : Vector2) -> None:
         shade = skin.scaled(skin.text_shade, box.width)
         renderer.draw(shade, Vector2(box.left, box.bottom - shade.get_height()))
-
-
-class FramedLayout(VignetteLayout):
-    '''La imagen en un cuadro de 1120x510 con el marco de la interfaz y el texto debajo, sobre el fondo
-    oscuro (las viñetas viejas, de ese tamaño).'''
-
-    MARGIN : tuple[int, int, int] = (80, 34, 176)       # (lados, arriba, abajo)
-    GAP : int = 18                  # px entre el cuadro y el texto
-
-    @override
-    def frame(self, viewport : Vector2) -> Rect:
-        side, top, bottom = self.MARGIN
-        width, height = round(viewport.x), round(viewport.y)
-        return Rect(side, top, width - 2 * side, height - top - bottom)
-
-    @override
-    def text_top(self, box : Rect, viewport : Vector2, text_height : float) -> float:
-        return box.bottom + self.GAP
-
-    @override
-    def draw_chrome(self, renderer : Renderer, skin : UiSkin, box : Rect, viewport : Vector2) -> None:
-        skin.frame.draw(renderer, box.inflate(2 * UiSkin.FRAME_OUTSET, 2 * UiSkin.FRAME_OUTSET))

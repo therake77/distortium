@@ -65,11 +65,12 @@ resto del código.
 
 ### Cinemáticas
 
-La introducción y el final se cuentan en viñetas 2.5D: capas (fondo, personaje, objeto, primer plano y niebla) con
-parallax, zoom y movimientos de cámara, luces y partículas, y en el pasillo el profesor camina en silueta con su
-propio esqueleto. Cada plano es un objeto (`CinematicShot`, en `src/distortium/scenes/cinematics/`) armado con
-capas reutilizables. El arte está en `assets/vignettes/story/`; si falta, cada viñeta se ve con su imagen fija de
-`assets/vignettes/`.
+La introducción (la noche) y el final (la mañana siguiente) se cuentan en viñetas a pantalla completa, con un
+narrador en tercera persona. Cada viñeta es una ilustración con un movimiento de cámara (acercarse o deslizarse) y
+efectos encima: brillos que siguen a la cámara, niebla, partículas y un destello. Cada plano es un objeto
+(`CinematicShot`, en `src/distortium/scenes/cinematics/`) armado con capas reutilizables. Las ilustraciones están en
+`assets/vignettes/intro/` y `assets/vignettes/final/`; si falta algo de un plano, la viñeta se ve con su imagen quieta.
+Al vencer a la rana, un fundido de luz lleva de la pelea a las viñetas de la mañana.
 
 ## Arquitectura
 
@@ -80,7 +81,7 @@ El juego sigue una arquitectura modular desacoplada por responsabilidades:
 - **Niveles (`LevelRegistry`)**: catálogo basado en *Registry + Factory* que instancia niveles por nombre (`piso1`, `piso2`, `piso3`, `jefe1`, `jefe2`, `jefe3`) y emite eventos de nivel (`ArenaLocked`, `CheckpointReached`, `BossDefeated`, `LevelCompleted`, `PlayerDied`).
 - **Renderizado (`RendererFactory`)**: abstracción sobre el backend gráfico configurable mediante `Config.RENDER_BACKEND`, soportando renderizado por software (`pygame`) y aceleración por GPU (`opengl`, OpenGL 3.3 Core con PyOpenGL). Todo se dibuja con imágenes (PNG en `assets/`); el texto pasa por `TextCache`.
 - **Entidades, física y animación**: simulación de cuerpos y colisiones (`physics`), controlador del jugador y combate (`entities`: ataque, parry, dash, Armonía y acorde perfecto), esqueletos y clips de animación por huesos (`animation`), jefes articulados (`bosses`), efectos y partículas (`vfx`) y audio (`audio`: efectos sintetizados, sonidos y música de fondo).
-- **Cinemáticas (`scenes/cinematics`)**: planos 2.5D como *Strategy* (`CinematicShot`) compuestos por capas (`CinematicLayer`), que `VignetteScene` y `EndingScene` dibujan sobre el cuadro de cada viñeta.
+- **Cinemáticas (`scenes/cinematics`)**: planos 2.5D como *Strategy* (`CinematicShot`) compuestos por capas (`CinematicLayer`), que `VignetteScene` dibuja a pantalla completa en cada viñeta.
 
 ## Organización de carpetas
 
@@ -88,7 +89,6 @@ El juego sigue una arquitectura modular desacoplada por responsabilidades:
 distortium/
 ├── art_source/                 # Recursos gráficos fuente (ilustraciones, partes)
 ├── assets/                     # Recursos procesados listos para el juego
-│   ├── ending/                 # Cielo y estrellas del final
 │   ├── fonts/                  # Fuentes de la interfaz (Spectral y Noto Serif SC recortada, OFL)
 │   ├── layers/                 # Capas de parallax y atmósfera por piso
 │   ├── sounds/                 # Efectos de sonido
@@ -97,7 +97,7 @@ distortium/
 │   ├── tiles/                  # Tilesets de terreno
 │   ├── ui/                     # Interfaz: marcos, teclas, iconos del HUD y ornamentos
 │   ├── vfx/                    # Efectos visuales y partículas
-│   └── vignettes/              # Viñetas de la historia (imágenes fijas y arte 2.5D en story/)
+│   └── vignettes/              # Viñetas de la historia: intro/, final/ y efectos/
 ├── src/
 │   └── distortium/
 │       ├── __init__.py         # Punto de entrada `main()`

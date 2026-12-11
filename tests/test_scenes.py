@@ -21,18 +21,17 @@ from distortium.render.text import TextCache
 from distortium.scenes.cinematics.cinematic_layer import CameraMove, CinematicLayer, LayerMotion, ShotView
 from distortium.scenes.cinematics.cinematic_shot import CinematicShot
 from distortium.scenes.cinematics.cinematic_stage import CinematicStage
-from distortium.scenes.cinematics.effect_layers import FlashLayer, GlowLayer, ShadeLayer
-from distortium.scenes.cinematics.image_layers import BackgroundLayer, CharacterLayer, MistLayer, PropLayer
+from distortium.scenes.cinematics.effect_layers import FlashLayer, GlowLayer
+from distortium.scenes.cinematics.image_layers import BackgroundLayer, MistLayer
 from distortium.scenes.cinematics.story_shots import StoryShots
 from distortium.scenes.death_policy import GameOverPolicy
-from distortium.scenes.ending_scene import EndingScene
 from distortium.scenes.game_mode import ChallengeMode, StoryMode
 from distortium.scenes.game_over_scene import GameOverScene
 from distortium.scenes.main_menu_scene import MainMenuScene
 from distortium.scenes.menu_backdrop import AmbientBackdrop, IllustratedBackdrop, MistBands, PlainBackdrop
 from distortium.scenes.pause_scene import PauseScene
 from distortium.scenes.progression import Progression
-from distortium.scenes.vignette_layout import FramedLayout, FullScreenLayout
+from distortium.scenes.vignette_layout import FullScreenLayout
 from distortium.scenes.vignette_scene import VignetteScene
 from distortium.shared.asset_manager import AssetManager
 from distortium.shared.config import Config
@@ -169,7 +168,7 @@ def test_vignette_images_exist_at_frame_size(flow):
     intro = VignetteScene.intro(flow, lambda: None)
     assert isinstance(intro.layout, FullScreenLayout) and intro.frame_rect.size == (1280, 720)
     ending = VignetteScene.ending(flow, lambda: None)
-    assert isinstance(ending.layout, FramedLayout) and ending.frame_rect.size == (1120, 510)
+    assert isinstance(ending.layout, FullScreenLayout) and ending.frame_rect.size == (1280, 720)
     for scene in (intro, ending):
         for frame in scene.frames:
             assert flow.assets.load_image(frame.image).get_size() == scene.frame_rect.size
@@ -235,12 +234,11 @@ def test_particles_stay_inside_their_area(flow, renderer):
 
 
 def test_particles_use_the_frame_area_without_new_art(renderer, tmp_path):
-    scene = VignetteScene.ending(FakeFlow(assets_without_story(tmp_path)), lambda: None)
-    scene.index = 1                               # el escritorio, con el arte viejo por capas ausente
+    scene = VignetteScene.intro(FakeFlow(assets_without_effects(tmp_path)), lambda: None)
+    scene.index = 4                               # la niebla, sin su banda: el plano no está y queda la imagen
     render(renderer, scene)
-    area = VignetteScene.ENDING[1].particle_area
     assert scene.active_shot is None
-    assert scene._particles._view.topleft == (scene.frame_rect.left + area[0], scene.frame_rect.top + area[1])
+    assert scene._particles._view == scene.frame_rect        # sin plano, las partículas usan toda la viñeta
 
 
 # ---------------------------------------------------------------------- cinemáticas 2.5D
@@ -248,14 +246,12 @@ def test_particles_use_the_frame_area_without_new_art(renderer, tmp_path):
 BOX = pygame.Rect(80, 56, 1120, 510)       # el cuadro de las viñetas
 
 
-def assets_without_story(tmp_path : Path) -> AssetManager:
-    '''Una carpeta de assets sin el arte nuevo (``vignettes/story``): solo las imágenes fijas de siempre.'''
+def assets_without_effects(tmp_path : Path) -> AssetManager:
+    '''Una carpeta de assets sin los efectos de las viñetas (``vignettes/efectos``, la banda de niebla): el
+    plano que la usa no está disponible y la viñeta queda con su imagen quieta.'''
     root = Config.ASSETS_DIR
-    shutil.copytree(root / "vignettes", tmp_path / "vignettes", ignore=shutil.ignore_patterns("story"))
-    shutil.copytree(root / "sprites" / "profesor", tmp_path / "sprites" / "profesor")
-    shutil.copy(root / "sprites" / "diapason.png", tmp_path / "sprites" / "diapason.png")
+    shutil.copytree(root / "vignettes", tmp_path / "vignettes", ignore=shutil.ignore_patterns("efectos"))
     shutil.copytree(root / "vfx", tmp_path / "vfx")
-    shutil.copytree(root / "ending", tmp_path / "ending")
     shutil.copytree(root / "ui", tmp_path / "ui")
     return AssetManager(tmp_path)
 
@@ -276,7 +272,7 @@ class RecordingRenderer:
 def all_shots() -> list[tuple[str, CinematicShot]]:
     shots = [(f"intro {i + 1}", frame.shot) for i, frame in enumerate(VignetteScene.INTRO)]
     shots += [(f"final {i + 1}", frame.shot) for i, frame in enumerate(VignetteScene.ENDING)]
-    return shots + [("cielo", StoryShots.ending_sky(EndingScene.AUTO_ADVANCE_TIME))]
+    return shots
 
 
 def test_every_vignette_has_a_shot_made_of_shared_layer_classes(assets):
@@ -287,7 +283,7 @@ def test_every_vignette_has_a_shot_made_of_shared_layer_classes(assets):
         assert all(isinstance(layer, CinematicLayer) for layer in shot.layers), name
     # las capas comunes son clases reutilizables: el fondo, los personajes y el piso no se repiten en cada plano
     used = {type(layer) for _, shot in all_shots() for layer in shot.layers}
-    assert {BackgroundLayer, CharacterLayer, PropLayer, MistLayer, ShadeLayer, GlowLayer, FlashLayer} <= used
+    assert {BackgroundLayer, MistLayer, GlowLayer, FlashLayer} <= used
 
 
 def test_each_shot_draws_and_moves(renderer, assets):
@@ -317,7 +313,7 @@ def test_vignette_scene_draws_the_shots_and_the_matte_covers_what_overflows(flow
         ending.time = 3.0
         assert ending.active_shot is ending.frame.shot
         shot = render(renderer, ending)
-        assert shot.get_at((20, 300))[:3] == VignetteScene.BACKGROUND      # fuera del cuadro
+        assert shot.get_at((20, 300))[:3] != VignetteScene.BACKGROUND      # el final también llena la pantalla
 
 
 def test_camera_tracks_points_of_the_illustration():
@@ -375,16 +371,16 @@ def test_layer_motion_goes_from_start_to_end_with_eased_progress(assets):
 
 
 def test_vignettes_without_the_new_art_keep_their_flat_image(renderer, tmp_path):
-    flow = FakeFlow(assets_without_story(tmp_path))
+    flow = FakeFlow(assets_without_effects(tmp_path))
     scene = VignetteScene.intro(flow, lambda: None)
-    scene.index = 4                               # la niebla: sin su banda (arte por capas) queda la ilustración quieta
+    scene.index = 4                               # la niebla: sin su banda queda la ilustración quieta
     scene.time = 3.0
     assert scene.active_shot is None
     render(renderer, scene)
     done = []
     scene = VignetteScene.ending(flow, lambda: done.append(True))
-    for _ in scene.frames:
-        assert scene.active_shot is None
+    for _ in scene.frames:                        # el final no usa efectos: sus planos siguen disponibles
+        assert scene.active_shot is not None
         render(renderer, scene)
         tap(flow, scene, pygame.K_SPACE)
     assert done == [True]
@@ -402,52 +398,6 @@ def test_scenes_never_draw_with_pygame_draw():
 
 
 # ---------------------------------------------------------------------- final
-
-def test_ending_uses_the_story_sky_and_its_text(flow, renderer):
-    scene = EndingScene(flow, lambda: None)
-    assert scene.has_story_art
-    first = render(renderer, scene).copy()
-    for _ in range(int(2.0 / DT)):
-        scene.update(DT)
-    second = render(renderer, scene)
-    assert any(first.get_at((x, y)) != second.get_at((x, y)) for x in range(0, 1280, 20) for y in range(0, 720, 20))    # el zoom lento
-    lines = flow.text.wrap(EndingScene.LINE, EndingScene.STORY_LINE_SIZE, EndingScene.LINE_WIDTH)
-    assert len(lines) > 1 and all((line, EndingScene.STORY_LINE_SIZE) in flow.text._images for line in lines)
-    assert (EndingScene.STORY_HINT, EndingScene.STORY_HINT_SIZE) in flow.text._images
-
-
-def test_ending_without_the_new_art_keeps_the_old_sky(renderer, tmp_path):
-    flow = FakeFlow(assets_without_story(tmp_path))
-    scene = EndingScene(flow, lambda: None)
-    assert not scene.has_story_art
-    render(renderer, scene)
-    lines = flow.text.wrap(EndingScene.LINE, EndingScene.LINE_SIZE, EndingScene.LINE_WIDTH)
-    assert all((line, EndingScene.LINE_SIZE) in flow.text._images for line in lines)
-    assert (EndingScene.HINT, EndingScene.HINT_SIZE) in flow.text._images
-
-
-def test_ending_is_deterministic_and_continues_once(flow, renderer):
-    done = []
-    scene = EndingScene(flow, lambda: done.append(True))
-    other = EndingScene(flow, lambda: None)
-    assert scene.stars == other.stars and len(scene.stars) == EndingScene.STAR_COUNT
-    assert all(EndingScene.STAR_MIN_ALPHA <= scene.star_alpha(star) <= 255 for star in scene.stars)
-    render(renderer, scene)
-    tap(flow, scene, pygame.K_RETURN)
-    assert done == [True]
-    tap(flow, scene, pygame.K_RETURN)
-    assert done == [True]
-
-
-def test_ending_advances_by_itself(flow):
-    done = []
-    scene = EndingScene(flow, lambda: done.append(True))
-    for _ in range(int(EndingScene.AUTO_ADVANCE_TIME / DT) + 2):
-        scene.update(DT)
-    assert done == [True]
-
-
-# ---------------------------------------------------------------------- game over y pausa
 
 def test_game_over_retry_is_default_and_esc_goes_to_menu(flow, renderer):
     scene = GameOverScene(flow)

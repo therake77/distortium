@@ -57,7 +57,7 @@ class GameMode(ABC):
 
 class StoryMode(GameMode):
     '''El modo historia: la intro con viñetas, los pisos en orden (``Progression``) y, después del último,
-    el final (el cielo de estrellas y las viñetas finales, ``GameFlow.play_ending``). Al morir decide la
+    el final (un fundido de luz a las viñetas de la mañana, ``GameFlow.play_ending``). Al morir decide la
     ``DeathPolicy`` (hoy ``GameOverPolicy``: la pantalla de derrota). Abandonar vuelve al menú principal:
     por ahora no se guarda el progreso, la historia siempre empieza en el primer piso.
 

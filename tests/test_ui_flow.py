@@ -19,7 +19,6 @@ from distortium.levels.floor_one import FloorOneLevel
 from distortium.levels.level_events import LevelCompleted
 from distortium.scenes.challenge_result_scene import ChallengeResultScene
 from distortium.scenes.challenge_select_scene import ChallengeSelectScene
-from distortium.scenes.ending_scene import EndingScene
 from distortium.scenes.game_over_scene import GameOverScene
 from distortium.scenes.game_mode import ChallengeMode, StoryMode
 from distortium.scenes.gameplay_scene import GameplayScene
@@ -250,11 +249,9 @@ def test_story(driver):
         assert driver.wait_for(GameplayScene, limit=6)
         assert driver.game.flow.session.level == following
         scene = driver.scene
-    scene.level.events.emit(LevelCompleted())       # el último piso: el final
-    assert driver.wait_for(EndingScene, limit=6)
+    scene.level.events.emit(LevelCompleted())       # el último piso: la luz y las viñetas de la mañana
+    assert driver.wait_for(VignetteScene, limit=6)
     driver.game.draw()
-    driver.tap(pygame.K_RETURN)
-    assert driver.wait_for(VignetteScene, limit=6)  # las viñetas finales
     driver.tap(pygame.K_ESCAPE)
     assert driver.wait_for(MainMenuScene)
     assert driver.game.flow.session.mode is None

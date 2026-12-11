@@ -15,7 +15,7 @@ from distortium.scenes.cinematics.cinematic_shot import CinematicShot, FrameMatt
 from distortium.scenes.cinematics.cinematic_stage import CinematicStage
 from distortium.scenes.cinematics.story_shots import StoryShots
 from distortium.scenes.scene import Scene
-from distortium.scenes.vignette_layout import FramedLayout, FullScreenLayout, VignetteLayout
+from distortium.scenes.vignette_layout import FullScreenLayout, VignetteLayout
 from distortium.shared.config import Config
 from distortium.ui.key_hint import HintRow, KeyHint
 from distortium.ui.ui_skin import UiSkin
@@ -47,9 +47,9 @@ class VignetteFrame:
 class VignetteScene(Scene):
     '''Viñetas: ilustraciones con el texto de un narrador, que se pasan con un toque y se pueden saltar.
 
-    Dónde va la imagen y el texto lo decide su ``VignetteLayout``: la intro, a pantalla completa con el
-    texto como subtítulo (``FullScreenLayout``); el final, todavía con el arte viejo, en un cuadro con
-    marco (``FramedLayout``). El texto del narrador se parte en líneas (``TextCache.draw_paragraph``).
+    Dónde va la imagen y el texto lo decide su ``VignetteLayout`` (hoy, ``FullScreenLayout``: la ilustración a
+    pantalla completa y el texto como subtítulo). El texto del narrador se parte en líneas
+    (``TextCache.draw_paragraph``).
 
     Entrada: confirmar, atacar o derecha (o un clic) pasa a la siguiente; Esc (``Action.BACK``) o un clic en
     "saltar" terminan. Al terminar llama ``on_complete`` (que decide la escena siguiente) y traba la
@@ -103,12 +103,20 @@ class VignetteScene(Scene):
                       "sigue sonando, clara, en medio de tanto ruido.",
                       particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.weapon()),
     )
+    # El final es de mañana (pasó toda la noche): la luz entra a la oficina, un colega pregunta y el objeto
+    # pequeño sobre el escritorio cierra con las mismas palabras de la viñeta 6.
+    FINAL_DIR : str = "vignettes/final/"
     ENDING : tuple[VignetteFrame, ...] = (
-        VignetteFrame("vignettes/final_01_oficina.png",
-                      "Despierta con la cabeza sobre el escritorio. El reloj marca las 23:41: apenas ha pasado un minuto.",
-                      shot=StoryShots.waking()),
-        VignetteFrame("vignettes/final_02_escritorio.png", "Todo sigue igual que antes. Casi todo.",
-                      particles=ParticleTuning.VIGNETTE_FORK, particle_area=(540, 210, 220, 130), shot=StoryShots.desk_fork()),
+        VignetteFrame(FINAL_DIR + "f1_manana.png",
+                      "La luz de la mañana entra por la ventana y lo encuentra dormido sobre el escritorio.",
+                      shot=StoryShots.morning()),
+        VignetteFrame(FINAL_DIR + "f2_colega.png",
+                      "—¿Te quedaste toda la noche? —le pregunta un colega desde la puerta. Él asiente, confundido, sin "
+                      "saber muy bien qué responder.",
+                      shot=StoryShots.colleague()),
+        VignetteFrame(FINAL_DIR + "f3_objeto.png",
+                      "Junto al teclado hay un objeto pequeño, de metal frío. Vibra apenas, con una nota limpia.",
+                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.the_object()),
     )
 
     flow : GameFlow
@@ -163,8 +171,8 @@ class VignetteScene(Scene):
 
     @classmethod
     def ending(cls, flow : GameFlow, on_complete : Callable[[], None]) -> VignetteScene:
-        '''El final: de vuelta en la oficina, un minuto después (todavía con el arte viejo, en su cuadro).'''
-        return cls(flow, cls.ENDING, on_complete, FramedLayout())
+        '''El final: la oficina a la mañana siguiente, a pantalla completa.'''
+        return cls(flow, cls.ENDING, on_complete, FullScreenLayout())
 
     @property
     def frame(self) -> VignetteFrame:
