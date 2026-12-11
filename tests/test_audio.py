@@ -120,7 +120,6 @@ def test_menu_sounds(display, sounds):
     assert pygame.get_init()
 
 
-# ---------------------------------------------------------------------- capas físicas y diapasón lanzado
 
 def emit_move(player, event : MovementEvent) -> None:
     for listener in list(player.controller.listeners):

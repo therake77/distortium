@@ -108,7 +108,6 @@ def test_factory_builds_the_effect_for_world_impact(assets, kind):
     assert isinstance(effect, kind) and effect.position == Vector2(5, 6)
 
 
-# ---------------------------------------------------------------------- el tigre
 
 
 
@@ -233,7 +232,6 @@ def test_whispers_and_rising_pillars_are_announced_by_the_fight(assets):
     assert seen.index(TigerEvent.ROARED) < seen.index(TigerEvent.PILLARS_RISING) < seen.index(TigerEvent.WHISPERED)
 
 
-# ---------------------------------------------------------------------- el cofre
 
 
 
@@ -355,7 +353,6 @@ def test_defeat_plays_the_defeat_cue_and_the_final_impact(assets):
     assert ChestFeedback.PRESETS[ChestEvent.DISSOLVED] in rig.impacts
 
 
-# ---------------------------------------------------------------------- la rana
 
 
 class FrogRig_:
@@ -435,7 +432,6 @@ def test_frog_defeat_plays_the_defeat_cue_and_the_final_impact(assets):
     assert FrogFeedback.PRESETS[FrogEvent.DIED] in rig.impacts
 
 
-# ---------------------------------------------------------------------- M2: el mapa de feedback del plan
 
 
 
@@ -448,8 +444,8 @@ class Row:
     feedback : type
     event : object
     cues : tuple[SoundCue, ...]
-    own_vfx : bool = True           # la imagen sale del preset (efecto o partículas); False: la pone el código existente
-    camera : bool = True            # el mapa pide cámara; False: la fila lleva "—"
+    own_vfx : bool = True
+    camera : bool = True
 
 
 ROWS = (

@@ -58,9 +58,9 @@ class TutorialSystem(WorldSystem):
     steps : tuple[TutorialStep, ...]
     index : int
     finished : bool
-    wait : Timer                    # la espera entre un paso completado y el siguiente
-    elapsed : float                 # s en el paso activo
-    hold : float                    # s que lleva apretada la tecla de atrás desde la pulsación interceptada
+    wait : Timer
+    elapsed : float
+    hold : float
     holding : bool
     _origin_x : float
     _polls : dict[TutorialSignal, Callable[[], bool]]

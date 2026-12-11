@@ -56,8 +56,8 @@ class World:
     hud : Background
     systems : list[WorldSystem]
     trauma : float
-    zoom_kick : float       # golpe de zoom pedido (positivo acerca, negativo aleja)
-    quaking : float         # s de temblor sostenido pedidos
+    zoom_kick : float
+    quaking : float
     frozen : float          # s que quedan de congelamiento
     slowed : float          # s que quedan de cámara lenta
     slow_factor : float     # a qué fracción corre el tiempo mientras ``slowed`` > 0

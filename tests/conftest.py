@@ -61,6 +61,9 @@ class RecordingSounds:
         self.channels.append(channel)
         return channel
 
+    def release(self, channel : FakeChannel) -> None:
+        channel.stop()
+
     @property
     def open_loops(self) -> int:
         return sum(1 for channel in self.channels if channel.busy)

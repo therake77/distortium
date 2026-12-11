@@ -91,7 +91,6 @@ class Stage:
         return elapsed
 
 
-# ---------------------------------------------------------------------- vuelo
 
 def test_comes_back_to_the_hand_within_a_second(assets):
     stage = Stage(assets)
@@ -147,7 +146,6 @@ def test_throw_pose_and_events(assets):
     assert stage.events == [MovementEvent.THROWN, MovementEvent.CAUGHT]
 
 
-# ---------------------------------------------------------------------- golpes
 
 def test_hits_each_target_once_per_leg(assets):
     stage = Stage(assets)
@@ -230,7 +228,6 @@ def test_closed_chest_ignores_the_fork(assets):
     assert chest.health.current == start
 
 
-# ---------------------------------------------------------------------- controlador
 
 def test_throw_sets_fork_out_and_adds_the_fork(assets):
     inp, ctrl, _body, entity, world = make_controller()
@@ -313,7 +310,6 @@ def test_swing_in_recovery_is_cut_by_the_throw(assets):
     assert ctrl.fork_out and not ctrl.weapon.busy
 
 
-# ---------------------------------------------------------------------- pasos
 
 def run_right(steps : int):
     inp, ctrl, _body, entity, world = make_controller()

@@ -52,8 +52,8 @@ class GameplayScene(Scene):
     '''
 
     ARENA_PAN_TIME : float = 0.9
-    DEATH_ZOOM_FACTOR : float = 1.25        # cuánto se acerca al jugador al morir, sobre el zoom base
-    DEATH_ZOOM_TIME : float = 1.8           # s que tarda en acercarse
+    DEATH_ZOOM_FACTOR : float = 1.25
+    DEATH_ZOOM_TIME : float = 1.8
 
     flow : GameFlow
     level : Level

@@ -64,12 +64,11 @@ class TigerTuning:
     GLINT_PARRY : tuple[int, int, int] = (255, 214, 120)     # dorado pálido
     GLINT_DANGER : tuple[int, int, int] = (236, 44, 40)
 
-    # ------------------------------------------------------------------ feedback (ver ``TigerFeedback``)
-    CLAW_SIZE : float = 190.0               # ancho del zarpazo que se ve delante de la garra
+    CLAW_SIZE : float = 190.0
     CLAW_TIME : float = 0.24
-    CLAW_HIT_SIZE : float = 120.0           # el destello donde el zarpazo acierta
+    CLAW_HIT_SIZE : float = 120.0
     CLAW_HIT_TIME : float = 0.2
-    CLAW_RECOIL : tuple[float, float] = (640.0, 240.0)  # retroceso del jugador al acertarle el zarpazo (mayor que el golpe)
+    CLAW_RECOIL : tuple[float, float] = (640.0, 240.0)
     CLAW_RECOIL_TIME : float = 0.28
     SPEED_LINES_TIME : float = 0.45
     GROUND_WAVE_SIZE : float = 300.0

@@ -39,7 +39,7 @@ class CoinProjectile(Entity):
     time : float
     bounces : int
     deflected : bool
-    on_bounce : Callable[[], None] | None       # avisa en cada rebote (``ChestEvent.COIN_BOUNCED``)
+    on_bounce : Callable[[], None] | None
     _world : World | None
 
     def __init__(

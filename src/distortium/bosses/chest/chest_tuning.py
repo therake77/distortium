@@ -84,12 +84,11 @@ class ChestTuning:
     DISSOLVE_TIME : float = 2.00            # se deshace en polvo dorado
     DISSOLVE_PUFF_EVERY : float = 0.16
 
-    # ------------------------------------------------------------------ feedback (ver ``ChestFeedback``)
-    BITE_SPARK_SIZE : float = 120.0         # el destello donde cierra la mordida
+    BITE_SPARK_SIZE : float = 120.0
     BITE_SPARK_TIME : float = 0.2
-    COIN_SPARK_SIZE : float = 56.0          # la chispa dorada de una moneda al lanzarse o rebotar
+    COIN_SPARK_SIZE : float = 56.0
     COIN_SPARK_TIME : float = 0.18
-    GEM_CRACK_SIZE : float = 130.0          # la grieta roja que deja cada gema en el suelo
+    GEM_CRACK_SIZE : float = 130.0
     GEM_CRACK_TIME : float = 0.9
 
     # ------------------------------------------------------------------ colores

@@ -37,16 +37,16 @@ class PracticeDummy(Entity):
 
     DRAW_LAYER : int = 20
     SPRITE : str = "sprites/tutorial/atril.png"
-    WOBBLE_TIME : float = 0.5           # s que tarda en quedar quieto tras un golpe
-    WOBBLE_ANGLE : float = 9.0          # grados de la primera oscilación
-    WOBBLE_FREQUENCY : float = 22.0     # rad/s de la oscilación
-    MOUTH : float = 0.25                # fracción de la altura, desde arriba, de donde sale el pulso
+    WOBBLE_TIME : float = 0.5
+    WOBBLE_ANGLE : float = 9.0
+    WOBBLE_FREQUENCY : float = 22.0
+    MOUTH : float = 0.25
 
     target : Entity
     image : Surface
     pulsing : bool
     pulse_timer : Timer
-    wobble : float                      # 0 (quieto) a 1 (recién golpeado)
+    wobble : float
     listeners : list[Callable[[Attack], None]]
 
     def __init__(self, assets : AssetManager, foot : Vector2, target : Entity) -> None:

@@ -9,10 +9,10 @@ class TigerEvent(StrEnum):
     DISSOLVED = "dissolved"     # terminó de deshacerse en niebla
     WARNED_PARRY = "warned_parry"       # destelló dorado: el golpe que viene se puede rebatir
     WARNED_DANGER = "warned_danger"     # destelló rojo: el golpe que viene hay que esquivarlo
-    SWIPED = "swiped"           # el zarpazo llegó al punto de impacto (acierte o no)
-    CHARGED = "charged"         # arrancó la embestida
-    CRASHED = "crashed"         # la embestida chocó contra la pared
-    LANDED = "landed"           # aterrizó de un salto
-    PILLARS_RISING = "pillars_rising"   # los pilares empiezan a subir
-    CLAW_HIT = "claw_hit"       # el zarpazo dañó al jugador
-    WHISPERED = "whispered"     # una figura soltó un susurro
+    SWIPED = "swiped"
+    CHARGED = "charged"
+    CRASHED = "crashed"
+    LANDED = "landed"
+    PILLARS_RISING = "pillars_rising"
+    CLAW_HIT = "claw_hit"
+    WHISPERED = "whispered"

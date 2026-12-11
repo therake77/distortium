@@ -168,3 +168,11 @@ def test_pause_all_freezes_sounds_and_resume_all_restores_them(display):
     SoundLibrary.resume_all()
     assert channel.get_busy()
     library.stop_loops()
+
+
+def test_release_forgets_the_loop_so_it_is_not_stopped_twice(display):
+    library = SoundLibrary(AssetManager(Config.ASSETS_DIR))
+    channel = library.loop(SoundCue.FORK_SPIN)
+    library.release(channel)
+    assert not channel.get_busy()
+    assert library._loops == []
