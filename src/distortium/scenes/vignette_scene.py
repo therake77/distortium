@@ -9,6 +9,7 @@ from pygame import Rect, Surface, Vector2
 
 from distortium.audio.sound_cue import SoundCue
 from distortium.audio.sound_library import SoundLibrary
+from distortium.audio.voice_player import VoicePlayer
 from distortium.input.action import Action
 from distortium.render.renderer import Renderer
 from distortium.scenes.cinematics.cinematic_shot import CinematicShot, FrameMatte
@@ -42,6 +43,7 @@ class VignetteFrame:
     particles : AmbientSpec | None = None
     particle_area : tuple[int, int, int, int] | None = None
     shot : CinematicShot | None = None
+    voice : str | None = None
 
 
 class VignetteScene(Scene):
@@ -119,6 +121,7 @@ class VignetteScene(Scene):
     time : float                    # s que lleva a la vista la viñeta actual
     completed : bool
     sounds : SoundLibrary
+    _voice : VoicePlayer
     _stage : CinematicStage
     _shots : dict[int, CinematicShot | None]     # el plano que se usa en cada viñeta (``None``: la imagen sola)
     _particles : AmbientParticleLayer | None
@@ -144,6 +147,7 @@ class VignetteScene(Scene):
         self.on_complete = on_complete
         self.layout = layout if layout is not None else FullScreenLayout()
         self.sounds = sounds if sounds is not None else SoundLibrary.shared()
+        self._voice = VoicePlayer(flow.assets)
         self.index = 0
         self.time = 0.0
         self.completed = False
@@ -195,9 +199,11 @@ class VignetteScene(Scene):
     @override
     def enter(self) -> None:
         self.flow.music.duck()
+        self._voice.play(self.frame.voice)
 
     @override
     def exit(self) -> None:
+        self._voice.stop()
         self.flow.music.restore()
 
     @override
@@ -229,6 +235,7 @@ class VignetteScene(Scene):
             self.index += 1
             self.time = 0.0
             self._particles = None
+            self._voice.play(self.frame.voice)
             return
         self._finish()
 
@@ -240,6 +247,7 @@ class VignetteScene(Scene):
 
     def _finish(self) -> None:
         self.completed = True
+        self._voice.stop()
         self.flow.input.latch()
         self.on_complete()
 
