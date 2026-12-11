@@ -19,6 +19,7 @@ class StoryShots:
     INTRO_DIR : str = "vignettes/intro/"
     FINAL_DIR : str = "vignettes/final/"
     MIST : str = "vignettes/efectos/niebla.png"
+    INTERLUDE_DIR : str = "vignettes/interludes/"
 
     LIGHT_WARM : Color = (242, 222, 168)
     LIGHT_COLD : Color = (182, 206, 224)
@@ -35,7 +36,7 @@ class StoryShots:
         return cls._illustration(cls.INTRO_DIR + "v1_oficina.png", camera, (
             GlowLayer(GlowSpec(230, cls.LIGHT_COLD, 40, 12.0, 1.3), at=(0.71, 0.50), motion=camera.track((0.71, 0.50))),
             GlowLayer(GlowSpec(150, cls.LIGHT_WARM, 30), at=(0.78, 0.45), motion=camera.track((0.78, 0.45))),
-        ), duration=7.0)
+        ), duration=11.5)
 
     @classmethod
     def notice(cls) -> LayeredShot:
@@ -43,7 +44,7 @@ class StoryShots:
         camera = CameraMove.push((0.72, 0.52), 1.08)
         return cls._illustration(cls.INTRO_DIR + "v2_pantalla.png", camera, (
             GlowLayer(GlowSpec(300, cls.LIGHT_COLD, 38, 24.0, 2.2), at=(0.75, 0.53), motion=camera.track((0.75, 0.53))),
-        ), duration=7.0)
+        ), duration=15.0)
 
     @classmethod
     def leaving(cls) -> LayeredShot:
@@ -51,7 +52,7 @@ class StoryShots:
         camera = CameraMove.pan(60.0, 1.06)
         return cls._illustration(cls.INTRO_DIR + "v3_puerta.png", camera, (
             GlowLayer(GlowSpec(260, cls.LIGHT_COLD, 36), at=(0.91, 0.42), motion=camera.track((0.91, 0.42))),
-        ), duration=7.0)
+        ), duration=13.5)
 
     @classmethod
     def wandering(cls) -> LayeredShot:
@@ -59,7 +60,7 @@ class StoryShots:
         camera = CameraMove.pan(70.0, 1.06, eased=False)
         return cls._illustration(cls.INTRO_DIR + "v4_pasillo.png", camera, (
             GlowLayer(GlowSpec(170, cls.LIGHT_COLD, 8, 70.0, 19.0), at=(0.55, 0.21), motion=camera.track((0.55, 0.21))),
-        ), duration=8.0)
+        ), duration=20.5)
 
     @classmethod
     def mist_walk(cls) -> LayeredShot:
@@ -68,7 +69,7 @@ class StoryShots:
         return cls._illustration(cls.INTRO_DIR + "v5_niebla.png", camera, (
             GlowLayer(GlowSpec(170, cls.LIGHT_SICK, 26, 18.0, 2.4), at=(0.50, 0.21), motion=camera.track((0.50, 0.21))),
             MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 40.0), alpha=110, speed=22.0),
-        ), duration=8.0, particle_area=(0, 420, 1280, 220))
+        ), duration=17.7, particle_area=(0, 420, 1280, 220))
 
     @classmethod
     def object_found(cls) -> LayeredShot:
@@ -76,7 +77,7 @@ class StoryShots:
         camera = CameraMove.push((0.62, 0.72), 1.08)
         return cls._illustration(cls.INTRO_DIR + "v6_objeto.png", camera, (
             GlowLayer(GlowSpec(150, cls.LIGHT_PALE, 100, 90.0, 2.6), at=(0.643, 0.846), motion=camera.track((0.643, 0.846))),
-        ), duration=7.0, particle_area=(760, 560, 170, 90))
+        ), duration=13.8, particle_area=(760, 560, 170, 90))
 
     @classmethod
     def weapon(cls) -> LayeredShot:
@@ -85,7 +86,7 @@ class StoryShots:
         return cls._illustration(cls.INTRO_DIR + "v7_arma.png", camera, (
             GlowLayer(GlowSpec(260, cls.LIGHT_PALE, 80, 80.0, 3.0), at=(0.64, 0.53), motion=camera.track((0.64, 0.53))),
             FlashLayer(cls.LIGHT_PALE, 235, 1.1),
-        ), duration=7.0, particle_area=(760, 300, 170, 160))
+        ), duration=13.5, particle_area=(760, 300, 170, 160))
 
     @classmethod
     def _illustration(
@@ -100,6 +101,62 @@ class StoryShots:
         ``camera`` y, encima, ``effects``.'''
         background = BackgroundLayer(image, 1.0, motion=camera.image)
         return LayeredShot((background, *effects), duration=duration, particle_area=particle_area)
+
+    # ------------------------------------------------------------------ interludios (entre pisos)
+
+    @classmethod
+    def interlude_1a(cls) -> LayeredShot:
+        '''Interludio 1A: el profesor bajo la luz del pasillo con la llave y los borradores.'''
+        camera = CameraMove.push((0.50, 0.48), 1.07)
+        return cls._illustration(cls.INTERLUDE_DIR + "i1a_borradores.png", camera, (
+            GlowLayer(GlowSpec(220, cls.LIGHT_COLD, 40), at=(0.50, 0.08), motion=camera.track((0.50, 0.08))),
+            GlowLayer(GlowSpec(110, cls.LIGHT_WARM, 55, 45.0, 2.0), at=(0.467, 0.625), motion=camera.track((0.467, 0.625))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 40.0), alpha=85, speed=18.0),
+        ), duration=12.0)
+
+    @classmethod
+    def interlude_1b(cls) -> LayeredShot:
+        '''Interludio 1B: avanza hacia la puerta iluminada dejando atrás la niebla.'''
+        camera = CameraMove.pan(60.0, 1.06)
+        return cls._illustration(cls.INTERLUDE_DIR + "i1b_sin_escudo.png", camera, (
+            GlowLayer(GlowSpec(280, cls.LIGHT_WARM, 44), at=(0.81, 0.42), motion=camera.track((0.81, 0.42))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 40.0), alpha=95, speed=20.0),
+        ), duration=12.0)
+
+    @classmethod
+    def interlude_2a(cls) -> LayeredShot:
+        '''Interludio 2A: arrodillado entre marcos rotos con la perla luminosa en la mano.'''
+        camera = CameraMove.push((0.54, 0.50), 1.07)
+        return cls._illustration(cls.INTERLUDE_DIR + "i2a_estuche.png", camera, (
+            GlowLayer(GlowSpec(140, cls.LIGHT_WARM, 75, 55.0, 2.2), at=(0.568, 0.487), motion=camera.track((0.568, 0.487))),
+            GlowLayer(GlowSpec(260, cls.LIGHT_PALE, 34), at=(0.72, 0.12), motion=camera.track((0.72, 0.12))),
+        ), duration=12.0)
+
+    @classmethod
+    def interlude_2b(cls) -> LayeredShot:
+        '''Interludio 2B: frente al espejo agrietado en la sala de la escalera.'''
+        camera = CameraMove.push((0.70, 0.48), 1.06)
+        return cls._illustration(cls.INTERLUDE_DIR + "i2b_perla.png", camera, (
+            GlowLayer(GlowSpec(240, cls.LIGHT_COLD, 32), at=(0.79, 0.36), motion=camera.track((0.79, 0.36))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 45.0), alpha=80, speed=16.0),
+        ), duration=12.0)
+
+    @classmethod
+    def interlude_3a(cls) -> LayeredShot:
+        '''Interludio 3A: al fondo del pozo mirando hacia la abertura de luz.'''
+        camera = CameraMove.push((0.50, 0.45), 1.07)
+        return cls._illustration(cls.INTERLUDE_DIR + "i3a_pozo.png", camera, (
+            GlowLayer(GlowSpec(320, cls.LIGHT_WARM, 55, 30.0, 1.8), at=(0.50, 0.08), motion=camera.track((0.50, 0.08))),
+            MistLayer(cls.MIST, 0.5, at=(0.0, 1.0), pivot=(0.0, 1.0), offset=(0.0, 35.0), alpha=90, speed=18.0),
+        ), duration=12.0)
+
+    @classmethod
+    def interlude_3b(cls) -> LayeredShot:
+        '''Interludio 3B: plano cercano mirando la luz clara que entra desde arriba.'''
+        camera = CameraMove.push((0.53, 0.40), 1.07)
+        return cls._illustration(cls.INTERLUDE_DIR + "i3b_reconocerse.png", camera, (
+            GlowLayer(GlowSpec(300, cls.LIGHT_WARM, 50, 28.0, 1.6), at=(0.76, 0.12), motion=camera.track((0.76, 0.12))),
+        ), duration=12.0)
 
     # ------------------------------------------------------------------ final
 

@@ -10,6 +10,7 @@ from distortium.levels.tutorial.tutorial_host import TutorialHost
 from distortium.levels.tutorial.tutorial_system import TutorialSystem
 from distortium.scenes.death_policy import DeathPolicy
 from distortium.scenes.progression import Progression
+from distortium.scenes.vignette_scene import VignetteScene
 from distortium.shared.config import Config
 from distortium.tutorial.tutorial_layer import TeachesControls
 
@@ -64,7 +65,12 @@ class StoryMode(GameMode):
     ``prepare`` instala el tutorial (``TutorialSystem``) en el nivel que lo admite (``TutorialHost``, el piso 1)
     mientras ``Config.TUTORIAL_ENABLED`` y no se haya completado o saltado en esta partida
     (``GameSession.tutorial_done``). Con ``Config.TUTORIAL_SIGNS`` suma además los carteles del pasillo
-    (``TeachesControls``) al primer plano del mundo. El desafío nunca instala ninguno de los dos.'''
+    (``TeachesControls``) al primer plano del mundo. El desafío nunca instala ninguno de los dos.
+
+    Los jefes de los pisos 1 y 2 sueltan una llave al caer (``FLOOR_KEYS``); la rana no: su final es el
+    resplandor de la luna, que ya cubre la pantalla y lleva a las viñetas de la mañana.'''
+
+    FLOOR_KEYS : dict[str, str] = {"piso1": "llave_tigre", "piso2": "llave_cofre"}
 
     progression : Progression
     death_policy : DeathPolicy
@@ -88,14 +94,19 @@ class StoryMode(GameMode):
             TutorialSystem.attach(level, flow)
         if Config.TUTORIAL_SIGNS and isinstance(level, TeachesControls):
             level.world.foreground.layers.append(level.tutorial)
+        if key_id := self.FLOOR_KEYS.get(flow.session.level):
+            level.encounter.require_key(key_id)
 
     @override
     def on_level_completed(self, flow : GameFlow) -> None:
         following = self.progression.next_after(flow.session.level)
-        if following is None:
-            flow.play_ending()
-        else:
-            flow.advance_to(following)
+        if following is None:       # el último piso: desde la luz de la luna, su interludio y la mañana
+            if flow.session.level in VignetteScene.INTERLUDES:
+                flow.play_interlude(flow.session.level, flow.play_morning, from_light=True)
+            else:
+                flow.play_ending()
+            return
+        flow.play_interlude(flow.session.level, lambda: flow.advance_to(following))
 
     @override
     def on_player_died(self, flow : GameFlow) -> None:

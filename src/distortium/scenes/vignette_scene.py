@@ -9,6 +9,7 @@ from pygame import Rect, Surface, Vector2
 
 from distortium.audio.sound_cue import SoundCue
 from distortium.audio.sound_library import SoundLibrary
+from distortium.audio.voice_player import VoicePlayer
 from distortium.input.action import Action
 from distortium.render.renderer import Renderer
 from distortium.scenes.cinematics.cinematic_shot import CinematicShot, FrameMatte
@@ -42,6 +43,7 @@ class VignetteFrame:
     particles : AmbientSpec | None = None
     particle_area : tuple[int, int, int, int] | None = None
     shot : CinematicShot | None = None
+    voice : str | None = None
 
 
 class VignetteScene(Scene):
@@ -72,52 +74,88 @@ class VignetteScene(Scene):
     # El narrador cuenta en tercera persona y en presente (temp/historia.md). El arma no tiene nombre: es un
     # objeto extraño que suena limpio.
     INTRO_DIR : str = "vignettes/intro/"
+    INTERLUDE_DIR : str = "vignettes/interludes/"
     INTRO : tuple[VignetteFrame, ...] = (
         VignetteFrame(INTRO_DIR + "v1_oficina.png",
-                      "Muy entrada la noche, cuando la facultad ya se ha vaciado, un físico, profesor e investigador, "
-                      "se dispone a cerrar su jornada. Como todas las noches, es el último en irse.",
-                      shot=StoryShots.office_night()),
+                      "Muy entrada la noche, cuando la facultad ya se ha vaciado, me dispongo a cerrar la jornada. "
+                      "Como todas las noches, soy el último en irme.",
+                      shot=StoryShots.office_night(), voice="voice/intro/i1.ogg"),
         VignetteFrame(INTRO_DIR + "v2_pantalla.png",
-                      "Antes de apagar el monitor, un aviso lo detiene: uno de sus colegas acaba de publicar un artículo "
-                      "nuevo, en la misma revista que a él lleva años cerrándole la puerta.",
-                      shot=StoryShots.notice()),
+                      "Antes de apagar el monitor, un aviso me detiene: uno de mis colegas acaba de publicar un artículo "
+                      "nuevo, en la misma revista que a mí lleva años cerrándome la puerta.",
+                      shot=StoryShots.notice(), voice="voice/intro/i2.ogg"),
         VignetteFrame(INTRO_DIR + "v3_puerta.png",
-                      "Se levanta con un suspiro. ¿Cómo puede un equipo sin un solo trabajo en el tema firmar ese "
-                      "artículo? Conoce la respuesta, y eso es lo que más le pesa.",
-                      shot=StoryShots.leaving()),
+                      "¿Cómo puede un equipo sin un solo trabajo en el tema firmar ese artículo? Conozco la respuesta, "
+                      "y eso es lo que más me pesa.",
+                      shot=StoryShots.leaving(), voice="voice/intro/i3.ogg"),
         VignetteFrame(INTRO_DIR + "v4_pasillo.png",
-                      "Camina sin rumbo por los pasillos. El mundo académico no es justo, y él lo sabe: rumores que "
-                      "deciden reputaciones, cifras que valen más que las ideas, colegas encerrados en lo suyo. Y él, a "
-                      "pesar de todo su esfuerzo, sigue en el mismo lugar.",
-                      shot=StoryShots.wandering()),
+                      "Camino sin rumbo por los pasillos. El mundo académico no es justo, y lo sé: rumores que deciden "
+                      "reputaciones, cifras que valen más que las ideas, colegas encerrados en lo suyo. Y yo, a pesar "
+                      "de todo mi esfuerzo, sigo en el mismo lugar.",
+                      shot=StoryShots.wandering(), voice="voice/intro/i4.ogg"),
         VignetteFrame(INTRO_DIR + "v5_niebla.png",
-                      "¿Para qué sigue haciendo todo esto? Tan hundido va en la pregunta que no nota cuándo empezó la "
-                      "niebla. Sigue caminando, pero algo no cuadra: esa puerta ya la había pasado. Y la anterior también.",
-                      particles=ParticleTuning.VIGNETTE_MIST, shot=StoryShots.mist_walk()),
+                      "¿Para qué sigo haciendo todo esto? Tan hundido voy en la pregunta que no noto cuándo empezó la "
+                      "niebla. Sigo caminando, pero algo no cuadra: esa puerta ya la había pasado. Y la anterior también.",
+                      particles=ParticleTuning.VIGNETTE_MIST, shot=StoryShots.mist_walk(),
+                      voice="voice/intro/i5.ogg"),
         VignetteFrame(INTRO_DIR + "v6_objeto.png",
                       "Más adelante, algo brilla en el suelo, entre la niebla: un objeto extraño, de metal frío, que "
-                      "vibra solo con una nota limpia, como si lo estuviera esperando.",
-                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.object_found()),
+                      "vibra solo con una nota limpia, como si me estuviera esperando.",
+                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.object_found(),
+                      voice="voice/intro/i6.ogg"),
         VignetteFrame(INTRO_DIR + "v7_arma.png",
-                      "Al tomarlo, el metal se estira y se retuerce entre sus dedos hasta volverse un arma. La nota "
+                      "Al tomarlo, el metal se estira y se retuerce entre mis dedos hasta volverse un arma. La nota "
                       "sigue sonando, clara, en medio de tanto ruido.",
-                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.weapon()),
+                      particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.weapon(),
+                      voice="voice/intro/i7.ogg"),
     )
     # El final es de mañana (pasó toda la noche): la luz entra a la oficina, un colega pregunta y el objeto
     # pequeño sobre el escritorio cierra con las mismas palabras de la viñeta 6.
     FINAL_DIR : str = "vignettes/final/"
     ENDING : tuple[VignetteFrame, ...] = (
         VignetteFrame(FINAL_DIR + "f1_manana.png",
-                      "La luz de la mañana entra por la ventana y lo encuentra dormido sobre el escritorio.",
+                      "La luz de la mañana entra por la ventana y me encuentra dormido sobre el escritorio.",
                       shot=StoryShots.morning()),
         VignetteFrame(FINAL_DIR + "f2_colega.png",
-                      "—¿Te quedaste toda la noche? —le pregunta un colega desde la puerta. Él asiente, confundido, sin "
+                      "—¿Te quedaste toda la noche? —me pregunta un colega desde la puerta. Asiento, confundido, sin "
                       "saber muy bien qué responder.",
                       shot=StoryShots.colleague()),
         VignetteFrame(FINAL_DIR + "f3_objeto.png",
                       "Junto al teclado hay un objeto pequeño, de metal frío. Vibra apenas, con una nota limpia.",
                       particles=ParticleTuning.VIGNETTE_FORK, shot=StoryShots.the_object()),
     )
+    INTERLUDES : dict[str, tuple[VignetteFrame, ...]] = {
+        "piso1": (
+            VignetteFrame(INTERLUDE_DIR + "i1a_borradores.png",
+                          "Cuando las voces callan, el tigre desaparece. Y por primera vez, sin el ruido de los "
+                          "demás, miro mis propios borradores sin excusas: parte de mi trabajo realmente no era bueno.",
+                          shot=StoryShots.interlude_1a(), voice=None),
+            VignetteFrame(INTERLUDE_DIR + "i1b_sin_escudo.png",
+                          "Durante años usé los rumores como escudo para no admitir mis propios fallos. Duele "
+                          "aceptarlo, pero al menos esta vez no me estoy mintiendo.",
+                          shot=StoryShots.interlude_1b(), voice=None),
+        ),
+        "piso2": (
+            VignetteFrame(INTERLUDE_DIR + "i2a_estuche.png",
+                          "Me repetí que cada noche en vela garantizaba una recompensa. Hoy entiendo que no todos "
+                          "los esfuerzos traen un premio, ni todo mérito encuentra aplauso.",
+                          shot=StoryShots.interlude_2a(), voice=None),
+            VignetteFrame(INTERLUDE_DIR + "i2b_perla.png",
+                          "Me quejaba de quienes solo miraban el estuche, pero yo también trabajaba para brillar "
+                          "ante ellos. Si quito el prestigio, ¿qué queda que valga de verdad?",
+                          shot=StoryShots.interlude_2b(), voice=None),
+        ),
+        "piso3": (
+            VignetteFrame(INTERLUDE_DIR + "i3a_pozo.png",
+                          "No eran solo los demás quienes vivían encerrados en su pozo. Yo también medía mi vida "
+                          "entera por el tamaño del círculo que me dejaban ver.",
+                          shot=StoryShots.interlude_3a(), voice=None),
+            VignetteFrame(INTERLUDE_DIR + "i3b_reconocerse.png",
+                          "Ahora lo entiendo: la felicidad no viene de si te reconocen, sino de si te reconoces a "
+                          "ti mismo. No investigo para ganarles; investigo porque quiero comprender.",
+                          shot=StoryShots.interlude_3b(), voice=None),
+        ),
+    }
 
     flow : GameFlow
     frames : tuple[VignetteFrame, ...]
@@ -127,6 +165,7 @@ class VignetteScene(Scene):
     time : float                    # s que lleva a la vista la viñeta actual
     completed : bool
     sounds : SoundLibrary
+    _voice : VoicePlayer
     _stage : CinematicStage
     _shots : dict[int, CinematicShot | None]     # el plano que se usa en cada viñeta (``None``: la imagen sola)
     _particles : AmbientParticleLayer | None
@@ -152,6 +191,7 @@ class VignetteScene(Scene):
         self.on_complete = on_complete
         self.layout = layout if layout is not None else FullScreenLayout()
         self.sounds = sounds if sounds is not None else SoundLibrary.shared()
+        self._voice = VoicePlayer(flow.assets)
         self.index = 0
         self.time = 0.0
         self.completed = False
@@ -173,6 +213,11 @@ class VignetteScene(Scene):
     def ending(cls, flow : GameFlow, on_complete : Callable[[], None]) -> VignetteScene:
         '''El final: la oficina a la mañana siguiente, a pantalla completa.'''
         return cls(flow, cls.ENDING, on_complete, FullScreenLayout())
+
+    @classmethod
+    def interlude(cls, flow : GameFlow, level : str, on_complete : Callable[[], None]) -> VignetteScene:
+        '''Interludio tras derrotar al jefe de un piso, a pantalla completa.'''
+        return cls(flow, cls.INTERLUDES[level], on_complete, FullScreenLayout())
 
     @property
     def frame(self) -> VignetteFrame:
@@ -203,9 +248,11 @@ class VignetteScene(Scene):
     @override
     def enter(self) -> None:
         self.flow.music.duck()
+        self._voice.play(self.frame.voice)
 
     @override
     def exit(self) -> None:
+        self._voice.stop()
         self.flow.music.restore()
 
     @override
@@ -237,6 +284,7 @@ class VignetteScene(Scene):
             self.index += 1
             self.time = 0.0
             self._particles = None
+            self._voice.play(self.frame.voice)
             return
         self._finish()
 
@@ -248,6 +296,7 @@ class VignetteScene(Scene):
 
     def _finish(self) -> None:
         self.completed = True
+        self._voice.stop()
         self.flow.input.latch()
         self.on_complete()
 
@@ -309,9 +358,13 @@ class VignetteScene(Scene):
         '''La imagen de la viñeta al tamaño del cuadro (los PNG ya vienen a su tamaño; con otra vista se escalan).'''
         image = self._images.get(name)
         if image is None:
-            image = self.flow.assets.load_image(name)
-            if image.get_size() != box.size:
-                image = pygame.transform.smoothscale(image, box.size)
+            try:
+                image = self.flow.assets.load_image(name)
+                if image.get_size() != box.size:
+                    image = pygame.transform.smoothscale(image, box.size)
+            except (FileNotFoundError, pygame.error):
+                image = Surface(box.size)
+                image.fill(self.FRAME_COLOR)
             self._images[name] = image
         return image
 

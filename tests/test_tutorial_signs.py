@@ -86,6 +86,7 @@ class DoneFlow:
 
     class session:
         tutorial_done = True
+        level = "piso1"
 
 
 def test_signs_are_off_unless_config_turns_them_on(assets, monkeypatch):

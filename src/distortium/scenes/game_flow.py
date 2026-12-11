@@ -176,15 +176,32 @@ class GameFlow:
         '''Las viñetas de la intro; al terminarlas (o saltarlas) se llama ``on_complete``.'''
         self.scenes.change(lambda: VignetteScene.intro(self, on_complete), FadeTransition())
 
+    def play_interlude(self, level : str, on_complete : Callable[[], None], from_light : bool = False) -> None:
+        '''Las viñetas entre pisos de ``level`` y después ``on_complete``. Con ``from_light`` se entra desde la luz
+        del resplandor de la luna (el último piso), sin pasar por negro.'''
+        if level not in VignetteScene.INTERLUDES:
+            on_complete()
+            return
+        self.scenes.change(lambda: VignetteScene.interlude(self, level, on_complete),
+                           self._light_transition() if from_light else FadeTransition())
+
     def play_ending(self) -> None:
         '''El final de la historia: las viñetas de la mañana, y de vuelta al menú.
 
         Se llega desde el resplandor de la luna rota (``BrokenMoonBackdrop.flare``), que ya cubrió la pantalla
         con ``Config.ENDING_FADE_COLOR``: el fundido arranca cubierto (sin tiempo de salida, el cambio de escena
         es en el acto) y es la luz la que se retira (``ENDING_FADE_IN_TIME``) y deja ver la primera viñeta.'''
-        self.scenes.change(lambda: VignetteScene.ending(self, self.main_menu),
-                           FadeTransition(Config.ENDING_FADE_COLOR, out_time=Config.ENDING_FADE_OUT_TIME,
-                                          hold_time=Config.ENDING_FADE_HOLD_TIME, in_time=Config.ENDING_FADE_IN_TIME))
+        self.scenes.change(lambda: VignetteScene.ending(self, self.main_menu), self._light_transition())
+
+    def play_morning(self) -> None:
+        '''Las viñetas de la mañana después del interludio del último piso: un fundido normal.'''
+        self.scenes.change(lambda: VignetteScene.ending(self, self.main_menu), FadeTransition())
+
+    @staticmethod
+    def _light_transition() -> FadeTransition:
+        '''El fundido que arranca cubierto por la luz del resplandor y se retira.'''
+        return FadeTransition(Config.ENDING_FADE_COLOR, out_time=Config.ENDING_FADE_OUT_TIME,
+                              hold_time=Config.ENDING_FADE_HOLD_TIME, in_time=Config.ENDING_FADE_IN_TIME)
 
     def advance_to(self, level : str) -> None:
         '''Pasa a ``level`` (desde su inicio) con un fundido a negro.'''
