@@ -104,8 +104,7 @@ class PropLayer(ImageLayer):
 
 @dataclass(frozen=True)
 class TiledLayer(ImageLayer):
-    '''Una imagen que se repite a lo ancho del cuadro y puede deslizarse: el muro del pasillo que pasa, las
-    columnas, la niebla. ``speed`` px/s la corre hacia la izquierda; ``period`` es la distancia entre copias
+    '''Una imagen que se repite a lo ancho del cuadro y puede deslizarse (la niebla). ``speed`` px/s la corre hacia la izquierda; ``period`` es la distancia entre copias
     (0: el ancho de la imagen); con ``mirror`` las copias alternas se espejan, así el empalme no se nota;
     ``flip`` espeja todas.'''
 
@@ -130,12 +129,6 @@ class TiledLayer(ImageLayer):
             renderer.draw(image, Vector2(x, y), tint=self.tint, alpha=self.alpha, flip_x=self.flip ^ (self.mirror and index % 2 == 1))
             x += step
             index += 1
-
-
-@dataclass(frozen=True)
-class ForegroundLayer(TiledLayer):
-    '''El primer plano: lo que pasa más cerca de la cámara (las columnas del pasillo), oscurecido y con
-    separación fija entre copias. Es el que más se mueve en el parallax.'''
 
 
 @dataclass(frozen=True)

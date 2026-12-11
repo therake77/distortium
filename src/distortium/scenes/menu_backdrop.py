@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import override
 
-from pygame import Rect, Vector2
+from pygame import Rect, Surface, Vector2
 
 from distortium.render.renderer import Color, Renderer
 from distortium.shared.asset_manager import AssetManager
@@ -71,7 +71,7 @@ class MistBands:
     @classmethod
     def title(cls) -> MistBands:
         '''Cuatro bandas anchas y lentas (la pantalla de título de la rama).'''
-        return cls("ui/niebla_banda.png", 4, 0.2, 0.2, 0.6, 1.0, 14.0, 10, 4)
+        return cls("ui/niebla_banda.png", 4, 0.2, 0.2, 0.6, 1.0, 14.0, 16, 5)
 
     @classmethod
     def game_over(cls) -> MistBands:
@@ -82,11 +82,13 @@ class MistBands:
 class AmbientBackdrop(MenuBackdrop):
     '''Fondo con ambiente: color liso, bandas de niebla que ondulan (``MistBands``) y, si hay ``particles``,
     partículas que flotan por toda la pantalla (``AmbientParticleLayer``, p. ej. ``ParticleTuning.TITLE``).
+    Con ``color`` None no pinta el fondo: solo la niebla y las partículas, sobre lo que haya debajo (así lo
+    usa ``IllustratedBackdrop``).
 
     Las bandas son ``GradientLayer`` sobre el mismo PNG: cada paso se les cambia la altura y la opacidad.
     '''
 
-    color : Color
+    color : Color | None
     bands : MistBands
     time : float
     _layers : list[GradientLayer]
@@ -95,7 +97,7 @@ class AmbientBackdrop(MenuBackdrop):
     def __init__(
             self,
             assets : AssetManager,
-            color : Color,
+            color : Color | None,
             bands : MistBands,
             particles : AmbientSpec | None = None,
             rng : random.Random | None = None
@@ -125,7 +127,8 @@ class AmbientBackdrop(MenuBackdrop):
 
     @override
     def draw(self, renderer : Renderer, screen : Rect) -> None:
-        renderer.fill_rect(screen, self.color)
+        if self.color is not None:
+            renderer.fill_rect(screen, self.color)
         bands = self.bands
         for index, layer in enumerate(self._layers):
             layer.top = screen.height * (bands.start + bands.step * index) + math.sin(self.time * bands.speed + bands.phase * index) * bands.amplitude
@@ -133,3 +136,48 @@ class AmbientBackdrop(MenuBackdrop):
             layer.draw(renderer, Vector2(0, 0))
         if self._particles is not None:
             self._particles.draw(renderer, Vector2(0, 0))
+
+
+class IllustratedBackdrop(MenuBackdrop):
+    '''Una ilustración a pantalla completa (``assets/ui/fondo_*.png``, 1280x720) con el ambiente encima:
+    las bandas de niebla y las partículas de un ``AmbientBackdrop`` sin color de fondo (patrón Decorator sobre
+    la imagen). ``veil`` oscurece la ilustración si hace falta que el texto se lea mejor.
+
+    ``title``: el pasillo infinito con el profesor de espaldas (UI-02), para el menú principal; su tercio
+    izquierdo es oscuro y ahí va la columna del menú. ``game_over``: el profesor que se deshace en la niebla
+    (UI-08), a la derecha; el centro queda libre para el panel de la derrota.
+    '''
+
+    MENU : str = "ui/fondo_menu.png"
+    GAME_OVER : str = "ui/fondo_derrota.png"
+
+    image : Surface
+    ambient : AmbientBackdrop
+    veil : Color | None
+
+    def __init__(self, image : Surface, ambient : AmbientBackdrop, veil : Color | None = None) -> None:
+        self.image = image
+        self.ambient = ambient
+        self.veil = veil
+
+    @classmethod
+    def title(cls, assets : AssetManager) -> IllustratedBackdrop:
+        return cls(assets.load_image(cls.MENU), AmbientBackdrop(assets, None, MistBands.title(), ParticleTuning.TITLE))
+
+    @classmethod
+    def game_over(cls, assets : AssetManager) -> IllustratedBackdrop:
+        return cls(assets.load_image(cls.GAME_OVER), AmbientBackdrop(assets, None, MistBands.game_over()))
+
+    @override
+    def update(self, dt : float) -> None:
+        self.ambient.update(dt)
+
+    @override
+    def draw(self, renderer : Renderer, screen : Rect) -> None:
+        image = self.image
+        scale = max(screen.width / image.get_width(), screen.height / image.get_height())
+        # draw escala alrededor del centro: la imagen sin escalar se centra en la vista
+        renderer.draw(image, Vector2(screen.center) - Vector2(image.get_size()) / 2, scale=scale)
+        if self.veil is not None:
+            renderer.fill_rect(screen, self.veil)
+        self.ambient.draw(renderer, screen)

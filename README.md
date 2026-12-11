@@ -59,6 +59,8 @@ resto del código.
 
 - **Historia**: la introducción en viñetas, los tres pisos (`piso1`, `piso2`, `piso3`; cada uno termina en la arena
   de su jefe) y el final. Si el profesor muere, la pantalla de derrota deja reintentar desde el último punto de control.
+  En el pasillo del piso 1, unos carteles enseñan los controles a medida que el profesor avanza (moverse, atacar, la
+  onda, el dash, rebatir y la Armonía); las teclas que muestran salen de `Config`.
 - **Desafío**: cada jefe suelto en su arena (`jefe1`, `jefe2`, `jefe3`), con tiempo, golpes recibidos y récords guardados.
 
 ### Cinemáticas
@@ -87,12 +89,13 @@ distortium/
 ├── art_source/                 # Recursos gráficos fuente (ilustraciones, partes)
 ├── assets/                     # Recursos procesados listos para el juego
 │   ├── ending/                 # Cielo y estrellas del final
+│   ├── fonts/                  # Fuentes de la interfaz (Spectral y Noto Serif SC recortada, OFL)
 │   ├── layers/                 # Capas de parallax y atmósfera por piso
 │   ├── sounds/                 # Efectos de sonido
 │   ├── soundtrack/             # Música de fondo
 │   ├── sprites/                # Piezas de personajes y jefes
 │   ├── tiles/                  # Tilesets de terreno
-│   ├── ui/                     # Elementos de interfaz
+│   ├── ui/                     # Interfaz: marcos, teclas, iconos del HUD y ornamentos
 │   ├── vfx/                    # Efectos visuales y partículas
 │   └── vignettes/              # Viñetas de la historia (imágenes fijas y arte 2.5D en story/)
 ├── src/
@@ -113,7 +116,8 @@ distortium/
 │       ├── scenes/             # Escenas, transiciones, flujo de partida y cinemáticas
 │       ├── shared/             # Configuración (`Config`), gestión de assets y utilidades
 │       ├── tools/              # Herramientas auxiliares (importación de assets, paquetes de rig)
-│       ├── ui/                 # HUD, menús y botones
+│       ├── tutorial/           # Carteles del tutorial del piso 1
+│       ├── ui/                 # HUD (widgets), menús, botones, marcos y ayudas de teclas
 │       ├── vfx/                # Librería de efectos visuales y partículas
 │       └── world/              # Fondos, suelo y estructura del mundo
 ├── tests/                      # Pruebas (`uv run pytest`)

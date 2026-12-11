@@ -99,3 +99,50 @@ class CinematicLayer(ABC):
     @abstractmethod
     def draw(self, renderer : Renderer, view : ShotView) -> None:
         pass
+
+
+@dataclass(frozen=True)
+class CameraMove:
+    '''El movimiento de cámara sobre una ilustración que llena el cuadro: un zoom de ``zoom_from`` a
+    ``zoom_to`` (alrededor del centro) y un desplazamiento de ``start`` a ``end`` px, con el mismo avance.
+
+    ``image`` es el ``LayerMotion`` de la ilustración y ``track(at)`` el de algo pegado a un punto de ella
+    (un brillo en el monitor, en las púas del arma): como el zoom y el desplazamiento avanzan juntos, el
+    punto se mueve en línea recta y basta con un ``LayerMotion`` para seguirlo. Las cuentas usan el cuadro
+    a pantalla completa (``FRAME``).
+
+    ``push`` acerca la cámara a ``focus`` (fracciones del cuadro); ``pan`` la desliza ``distance`` px hacia
+    la derecha con un zoom fijo que deja margen para no mostrar los bordes.
+    '''
+
+    FRAME : ClassVar[tuple[int, int]] = (1280, 720)
+
+    zoom_from : float = 1.0
+    zoom_to : float = 1.0
+    start : tuple[float, float] = (0.0, 0.0)
+    end : tuple[float, float] = (0.0, 0.0)
+    eased : bool = True
+
+    @classmethod
+    def push(cls, focus : tuple[float, float], zoom : float, eased : bool = True) -> CameraMove:
+        width, height = cls.FRAME
+        end = ((0.5 - focus[0]) * width * (zoom - 1.0), (0.5 - focus[1]) * height * (zoom - 1.0))
+        return cls(1.0, zoom, (0.0, 0.0), end, eased)
+
+    @classmethod
+    def pan(cls, distance : float, zoom : float, eased : bool = True) -> CameraMove:
+        '''La imagen se corre hacia la izquierda (la cámara, hacia la derecha). ``distance`` no debe pasar de
+        ``(zoom - 1) * ancho``: más, y se vería el borde.'''
+        return cls(zoom, zoom, (distance / 2, 0.0), (-distance / 2, 0.0), eased)
+
+    @property
+    def image(self) -> LayerMotion:
+        return LayerMotion(self.start, self.end, self.zoom_from, self.zoom_to, eased=self.eased)
+
+    def track(self, at : tuple[float, float]) -> LayerMotion:
+        '''El movimiento de un punto ``at`` (fracciones del cuadro) de la ilustración.'''
+        width, height = self.FRAME
+        dx, dy = (at[0] - 0.5) * width, (at[1] - 0.5) * height
+        start = (dx * (self.zoom_from - 1.0) + self.start[0], dy * (self.zoom_from - 1.0) + self.start[1])
+        end = (dx * (self.zoom_to - 1.0) + self.end[0], dy * (self.zoom_to - 1.0) + self.end[1])
+        return LayerMotion(start, end, eased=self.eased)
